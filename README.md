@@ -32,12 +32,44 @@ A dependency-free browser virtual tabletop for running the Goblin Heist campaign
 - A watch-only Extended Display Mode that mirrors the DM tab onto a second screen in the same browser
 - Six PDF goblins with HP, AC, speed, abilities, exhaustion, and assignable gubbins
 - Weather, four selectable adventurers, pursuit thresholds, and adventurer placement
-- Location defense and resident rollers, stealth DC, inventory, notes, tri-state lock overrides, and entry rolls
+- A full-width below-map Entry & unlocking workflow with building selection, acting-goblin choice, defense rolls, entry rolls, DM overrides, and room-door controls
+- External lock status on town-building labels and in the location list, with Unresolved / Locked / Unlocked states
+- A full-width below-map Location world module with vivid descriptions, automatic contents, editable clutter and traps, live NPC cards, persistent NPC notes, and executable chaos hooks
+- Laptop-focused responsive grids, wider sidebars, larger controls, and a collapsible advanced-rules panel instead of an overloaded narrow location sidebar
 - Location-specific cozy discovery with PDF category boosts, Appendix A special cozies, and collectible shared inventory
 - Cozy shopping list, special cozy rolls, cozy points, gubbin rolls, and indoor/outdoor events
 - Persistent 30-minute pursuit and 5-minute general-purpose countdowns alongside the quarter clock
 - Quick placement for campaign goblins, the selected adventurer, custom creatures, and PDF villagers, Bodacious, cats, and mastiffs on any map
 - Santa quick placement inside building interiors only; the town-map button is disabled with an explanation
+
+## Below-map DM workflow and worldbuilding
+
+The map column now contains three DM-only areas directly below the map. Player view and watch-only Extended Display Mode hide all three.
+
+### Entry & unlocking
+
+Use the **Below-map location** selector to inspect any building without leaving the town map. The panel makes the sequence explicit:
+
+1. Roll the location’s defenses and residents, or enter a defense DC manually in Advanced rules.
+2. Choose the acting goblin; its entry modifier is shown in the selector.
+3. Roll d20 + entry against the DC, or use the clearly labelled DM Unlock / Lock override. Reset to Unresolved is also available.
+4. Open the building or an unlocked room door. A successful room entry roll unlocks and opens that room automatically.
+
+External and room cards show the current lock state, DC, defense dice, last result, and next available action. Town-building labels and the location list repeat external status so unresolved buildings are easy to spot. Resetting generated rolls preserves worldbuilding and collected loot.
+
+### Location world & NPCs
+
+The world module combines automatic map information with editable DM prompts:
+
+- A vivid read-aloud description for every village location, fully editable per building
+- Chapter 2 baseline inventory, furniture and feature labels, household magic, and discovered cozies
+- Custom contents with a name, room, visible detail, and optional booby trap or chaos effect
+- Live NPC cards with HP, AC, speed, stealth, sleep state, square, room, abilities, and persistent appearance/personality/quote/secret notes
+- Custom chaos hooks with a trigger, effect, Armed / Triggered state, Trigger chaos and Rearm controls
+
+**Generate & append prompts** adds 8–10 location-appropriate contents and 2–3 chaos hooks, then fills an empty description and empty NPC notes. These worldbuilding tables are **app-defined DM aids, not PDF rules**. Generation never overwrites a nonempty description, content, hook, or NPC note. Triggering a hook records its effect in the campaign interaction log; it does not automatically change pursuit, HP, or Heat. The DM decides those consequences using the existing controls.
+
+Advanced cozy, magic, stealth, inventory, and note controls remain in a collapsible full-width panel below the world module. Card grids expand to use the map column on a laptop and collapse to one column on smaller screens.
 
 ## Chapter 2 locations, locks, and cozies
 
@@ -86,11 +118,15 @@ Loot and distraction effects are recorded in the DM panel. Distractions can redu
 | Wake or put a resident to sleep | Use the DM sleep toggle; movement and stealth rolls never wake residents automatically |
 | Move a creature | Select it, then click an open square; arrow keys also work |
 | Reveal town fog | Move a goblin; surrounding squares are revealed automatically |
-| Generate a Chapter 2 location | Select the building in DM view and use Roll Chapter 2 location; Reset generated rolls starts it over |
+| Inspect another location without leaving town | Use Below-map location in Entry & unlocking or Location world |
+| Generate a Chapter 2 location | Select the building and use 1 · Roll location in Entry & unlocking; Reset generated rolls starts it over |
 | Enter or leave a building | Click its town marker or interior exit marker; locked player entry rolls d20 + the goblin’s entry modifier |
-| Resolve external or room locks | Use the Unresolved / Locked / Unlocked overrides and Attempt d20 controls in Location rules |
+| Resolve external or room locks | Use Roll entry d20, Roll d20, or the DM Unlock / Lock overrides in the below-map Entry & unlocking panel |
 | Open or close a room | Click an unlocked closed door; DMs can close rooms in Location rules. Locked and unresolved rooms stay closed. |
-| Determine and collect cozies | Choose category and result type, roll d100 contents, then Collect a discovered item |
+| Determine and collect cozies | Choose category and result type, roll d100 contents, then Collect a discovered item in Advanced location rules |
+| Generate or edit a location’s world | Use Generate & append prompts, Add clutter / trap, Add chaos hook, and the editable fields in Location world |
+| Write NPC personality and secrets | Edit the notes textarea on any NPC card in Location world; notes save when leaving the field |
+| Execute or reset a chaos hook | Use Trigger chaos, then Rearm if you want to run it again; effects are recorded in the interaction log |
 | Discover household magic | Move a goblin onto its hidden furniture square; hidden markers are visible only to the DM |
 | Take, use, or trigger magic | Click the revealed marker, or use Household magic in Location rules to let it run wild |
 | Preview player view | Press V or use the header toggle; press V or Escape to return |
@@ -138,16 +174,16 @@ The production app is written to `dist/` as static files. `vercel.json` configur
 
 ## Save data and scope
 
-Version 6 game state is stored under `goblin-heist-vtt:v6` in browser local storage. Extended Display Mode publishes revisioned snapshots under `goblin-heist-vtt:display-sync`; watch-only tabs read these snapshots but never write either key. Versions 1–5 are migrated where possible, restoring built-in resident/ambient roles and adding Chapter 2 fields without discarding custom tokens or campaign progress. Obsolete shopkeeper, Whisker, and fixed-family placements that contradict Chapter 2 are removed during migration. Town tokens and fog are scaled to the 30 × 20 grid without leaving gaps in fully hidden maps. Household magic, generated defenses and residents, room locks, entry and stealth checks, cozy discovery, duplicate inventory entries, pursuit, and interaction logs persist in the save. Reset quarters clears transient quarter, weather, Heat, pursuit, Urge, household magic, and improvised-loot state while preserving maps and cozy/location progress. Reset generated rolls affects only the current location. Reset campaign restores the original Little Humbleton setup.
+Version 7 game state is stored under `goblin-heist-vtt:v7` in browser local storage. Extended Display Mode publishes revisioned snapshots under `goblin-heist-vtt:display-sync`; watch-only tabs read these snapshots but never write either key. Versions 1–6 are migrated where possible, restoring built-in resident/ambient roles and adding Chapter 2 and worldbuilding fields without discarding custom tokens or campaign progress. Obsolete shopkeeper, Whisker, and fixed-family placements that contradict Chapter 2 are removed during migration. Town tokens and fog are scaled to the 30 × 20 grid without leaving gaps in fully hidden maps. Household magic, generated defenses and residents, room locks, entry and stealth checks, cozy discovery, duplicate inventory entries, world descriptions, custom contents, chaos hooks, NPC notes, pursuit, and interaction logs persist in the save. Reset quarters clears transient quarter, weather, Heat, pursuit, Urge, household magic, and improvised-loot state while preserving maps and cozy/location progress. Reset generated rolls affects only the selected location and preserves its world prompts and NPC notes. Reset campaign restores the original Little Humbleton setup.
 
 This is a local tabletop prototype, not a networked Owlbear Rodeo replacement. Player view and watch-only mode are not security boundaries. Extended Display Mode is the single same-browser, same-computer exception to the local-only scope. Real-time shared sessions across devices, authenticated DM/player permissions, remote map uploads, and remotely synchronized timers require a backend.
 
 ## Project structure
 
-- `src/data.js` — PDF characters, weather, Heat conditions, Urges, grids, maps, portals, doors, and location rules
-- `src/model.js` — pure movement, vision, quarters, Heat, pursuit, Urges, save migration, and timer rules
+- `src/data.js` — PDF characters, weather, Heat conditions, Urges, grids, maps, portals, doors, location rules, and app-defined world prompts
+- `src/model.js` — pure movement, vision, quarters, Heat, pursuit, Urges, world generation, chaos hooks, save migration, and timer rules
 - `src/room-images.js` — gritty interior artwork with worn floorboards, stained plaster, dark furniture, cozy storage, windows, and household-item furniture aligned to map coordinates
-- `src/app.js` — SVG rendering, DM panels, environmental markers, and browser interactions
+- `src/app.js` — SVG rendering, below-map entry and world panels, DM panels, environmental markers, and browser interactions
 - `src/display-sync.js` — revisioned same-browser display publishing, requests, and storage fallback
 - `assets/maps/` — supplied Little Humbleton town artwork
 - `tests/model.test.js` — Node test suite for campaign rules and map data

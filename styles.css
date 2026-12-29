@@ -243,7 +243,7 @@ h3,
 .workspace {
   padding: 22px 24px 18px;
   display: grid;
-  grid-template-columns: 235px minmax(420px, 1fr) 300px;
+  grid-template-columns: 260px minmax(500px, 1fr) 320px;
   grid-template-areas: "left table right";
   align-items: start;
   gap: 18px;
@@ -374,14 +374,14 @@ h3,
 
 .location-copy strong {
   overflow: hidden;
-  font-size: 12px;
+  font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .location-copy small {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .location-arrow {
@@ -491,11 +491,11 @@ h3,
 }
 
 .button {
-  min-height: 38px;
+  min-height: 40px;
   padding: 9px 13px;
   border: 1px solid transparent;
   border-radius: 9px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 750;
   line-height: 1.2;
   transition: 150ms ease;
@@ -1444,7 +1444,7 @@ h3,
 @media (max-width: 1240px) {
   .workspace {
     padding-inline: 17px;
-    grid-template-columns: 205px minmax(390px, 1fr) 270px;
+    grid-template-columns: 220px minmax(440px, 1fr) 280px;
     gap: 13px;
   }
 
@@ -1703,7 +1703,7 @@ h3,
   flex-direction: column;
   gap: 5px;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
 }
 
@@ -1717,7 +1717,7 @@ h3,
   border-radius: 7px;
   color: var(--text);
   background: #101a18;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
 }
 
@@ -1731,7 +1731,7 @@ h3,
 .gubbin-note {
   margin-bottom: 0;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 10px;
   line-height: 1.55;
 }
 
@@ -3208,6 +3208,604 @@ body.player-view {
 .door-lock-row > div {
   display: flex;
   gap: 5px;
+}
+
+.entry-panel,
+.location-world-panel,
+.location-rules-section {
+  margin-top: 14px;
+}
+
+.entry-panel {
+  border-color: rgba(111, 159, 146, 0.38);
+  background: linear-gradient(145deg, rgba(31, 47, 42, 0.98), rgba(18, 29, 26, 0.98));
+}
+
+.entry-panel h2,
+.location-world-panel h2 {
+  font-size: 22px;
+}
+
+.entry-map-picker {
+  margin-bottom: 14px;
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.entry-panel select,
+.location-world-panel select,
+.location-world-panel input,
+.location-world-panel textarea {
+  width: 100%;
+  min-height: 38px;
+  padding: 9px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  color: var(--text);
+  background: #101a18;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.location-world-panel textarea {
+  min-height: 64px;
+  resize: vertical;
+}
+
+.entry-town-summary {
+  padding: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.entry-town-summary strong {
+  font-size: 14px;
+}
+
+.entry-town-summary p {
+  max-width: 620px;
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.entry-status-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.entry-status-counts span {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.entry-status-counts .unlocked,
+.world-location-card.unlocked,
+.entry-external.unlocked,
+.entry-room.unlocked {
+  color: var(--player);
+  border-color: rgba(85, 199, 180, 0.42);
+}
+
+.entry-status-counts .locked,
+.world-location-card.locked,
+.entry-external.locked,
+.entry-room.locked {
+  color: var(--enemy);
+  border-color: rgba(228, 111, 97, 0.42);
+}
+
+.entry-status-counts .unresolved,
+.world-location-card.unresolved,
+.entry-external.unresolved,
+.entry-room.unresolved {
+  color: var(--npc);
+  border-color: rgba(215, 170, 91, 0.42);
+}
+
+.entry-sequence {
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+  list-style: none;
+}
+
+.entry-sequence li {
+  padding: 9px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  background: rgba(0, 0, 0, 0.1);
+  font-size: 11px;
+}
+
+.entry-sequence li span {
+  width: 23px;
+  height: 23px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 10px;
+}
+
+.entry-sequence li.complete {
+  color: var(--player);
+  border-color: rgba(85, 199, 180, 0.32);
+}
+
+.entry-sequence li.current {
+  color: var(--npc);
+  border-color: rgba(215, 170, 91, 0.38);
+}
+
+.entry-config {
+  margin-bottom: 12px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.entry-config > label,
+.entry-defense {
+  padding: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.entry-config label > span,
+.entry-defense > span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.entry-defense strong {
+  font-size: 18px;
+}
+
+.entry-defense small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.entry-external {
+  padding: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, auto);
+  align-items: center;
+  gap: 14px;
+  border: 1px solid var(--border-strong);
+  border-left-width: 4px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.13);
+}
+
+.entry-status-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.entry-status-copy > span {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.entry-status-copy strong {
+  color: var(--text);
+  font-size: 20px;
+}
+
+.entry-status-copy small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.entry-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.entry-room-list {
+  margin-top: 14px;
+}
+
+.entry-room-list h3,
+.world-section-heading h3 {
+  margin-bottom: 8px;
+  font-size: 15px;
+}
+
+.entry-room {
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.entry-room-heading,
+.world-card-heading,
+.world-section-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.entry-room-heading {
+  margin-bottom: 9px;
+  align-items: center;
+}
+
+.entry-room-heading strong,
+.world-card-heading strong {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.entry-room-heading small,
+.world-card-heading small {
+  margin-top: 3px;
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.entry-room-heading > span,
+.world-status {
+  padding: 4px 6px;
+  flex: 0 0 auto;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.entry-footer {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.entry-footer p {
+  max-width: 720px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.world-actions {
+  margin-bottom: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.world-description {
+  padding: 14px;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  color: var(--text);
+  background: rgba(111, 159, 146, 0.07);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.world-description-field {
+  margin: 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.world-description-field textarea {
+  min-height: 100px;
+  color: var(--text);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.world-details {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.09);
+}
+
+.world-details summary,
+.location-rules-section > summary {
+  color: var(--accent-bright);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.world-details > :not(summary) {
+  margin-top: 12px;
+}
+
+.world-section-heading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.world-baseline {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  background: rgba(111, 159, 146, 0.045);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.world-baseline p {
+  margin-bottom: 8px;
+  color: var(--muted);
+}
+
+.world-chip-list {
+  margin: 10px 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.world-chip-list > span {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  background: rgba(0, 0, 0, 0.12);
+  font-size: 11px;
+}
+
+.world-chip-list small {
+  margin-top: 2px;
+  display: block;
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.world-card-grid,
+.world-location-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 10px;
+}
+
+.world-content-card,
+.world-npc-card,
+.world-hook-card {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.018);
+}
+
+.world-card-heading label {
+  min-width: 0;
+  flex: 1;
+}
+
+.world-card-heading label > span,
+.world-content-card > label > span,
+.world-hook-card > label > span,
+.world-npc-card > label > span {
+  margin-bottom: 5px;
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.world-content-card > label,
+.world-hook-card > label,
+.world-npc-card > label {
+  margin-top: 9px;
+  display: block;
+}
+
+.world-stat-line {
+  margin: 9px 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.world-stat-line span {
+  padding: 4px 6px;
+  border-radius: 4px;
+  color: var(--accent-bright);
+  background: rgba(111, 159, 146, 0.08);
+  font-size: 10px;
+}
+
+.world-npc-card > p {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.world-status.armed {
+  color: var(--npc);
+}
+
+.world-status.awake {
+  color: var(--player);
+}
+
+.world-status.triggered {
+  color: var(--enemy);
+}
+
+.world-hook-card.triggered {
+  border-color: rgba(228, 111, 97, 0.35);
+  opacity: 0.78;
+}
+
+.world-hook-card .entry-actions {
+  margin-top: 10px;
+}
+
+.world-location-card {
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+  border-radius: 8px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.02);
+  font-size: 12px;
+  text-align: left;
+}
+
+.world-location-card small {
+  margin-top: 4px;
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.world-empty {
+  padding: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.location-rules-section > summary {
+  font-size: 14px;
+}
+
+.location-rules-section[open] > summary {
+  margin-bottom: 14px;
+}
+
+.location-rules-section #location-panel {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+}
+
+.location-rules-section #location-panel > .eyebrow,
+.location-rules-section #location-panel > h2,
+.location-rules-section #location-panel > .rules-note,
+.location-rules-section #location-panel > .location-numbers,
+.location-rules-section #location-panel > .stealth-dc {
+  grid-column: 1 / -1;
+}
+
+.house-label-subtitle.unlocked {
+  fill: #8fd0a5;
+}
+
+.house-label-subtitle.locked {
+  fill: #e46f61;
+}
+
+.house-label-subtitle.unresolved {
+  fill: #d7aa5b;
+}
+
+.location-button.unlocked .location-copy small {
+  color: var(--player);
+}
+
+.location-button.locked .location-copy small {
+  color: var(--enemy);
+}
+
+.location-button.unresolved .location-copy small {
+  color: var(--npc);
+}
+
+@media (max-width: 900px) {
+  .entry-external {
+    grid-template-columns: 1fr;
+  }
+
+  .entry-sequence {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .location-rules-section #location-panel {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .entry-map-picker,
+  .entry-config {
+    grid-template-columns: 1fr;
+  }
+
+  .entry-town-summary,
+  .entry-footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .entry-panel,
+  .location-world-panel {
+    padding: 14px;
+  }
+
+  .world-card-grid,
+  .world-location-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .token-inspector {

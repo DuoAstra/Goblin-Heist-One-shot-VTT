@@ -99,6 +99,82 @@ export const ORDINARY_COZIES = Object.freeze([
   { name: 'Velvet cushion', tags: ['general'] },
 ]);
 
+export const WORLD_CONTENT_PROMPTS = Object.freeze([
+  { name: 'Tower of mismatched crockery', detail: 'Every cup and plate is a different size, balanced in a wobbling tower beside the washbasin.', chaos: 'The tower collapses into a crashing, soap-slick avalanche.', tags: ['all'] },
+  { name: 'Sock drawer with no matching pairs', detail: 'Dozens of single socks are folded into precise little bundles. One is still warm.', chaos: 'The drawer sneezes out a snowstorm of socks and one indignant moth.', tags: ['house'] },
+  { name: 'Suspicious toy chest', detail: 'Wooden animals, dolls, and a jack-in-the-box are packed beneath a crooked lid.', chaos: 'The jack-in-the-box springs early, launching toys and a small snow cloud.', tags: ['house'] },
+  { name: 'Cupboard of expired preserves', detail: 'Jars of jam, pickles, and something labelled “winter pudding” crowd the shelves.', chaos: 'A jar bursts with sticky preserve and a smell nobody will forget.', tags: ['all'] },
+  { name: 'Laundry buried under more laundry', detail: 'Shirts, blankets, and long underwear form a soft mountain with a shoe on top.', chaos: 'The mountain avalanches, tangling limbs and revealing a hidden whoopee cushion.', tags: ['house'] },
+  { name: 'Grandfather clock with stage fright', detail: 'The pendulum ticks unevenly and the clock face is full of tiny worried eyes.', chaos: 'The clock strikes thirteen and every loose object rattles.', tags: ['house'] },
+  { name: 'Indoor snowdrift', detail: 'Wind has piled clean snow beneath a broken window, burying boots and a basket.', chaos: 'The drift collapses into a blizzard of powder and hidden mittens.', tags: ['all'] },
+  { name: 'Drawer of useless keys', detail: 'Hundreds of labelled keys hang from hooks. None of the labels match a visible lock.', chaos: 'The keys jangling summon a distant lock clicking somewhere in the building.', tags: ['all'] },
+  { name: 'Chair buried in knitting', detail: 'A half-finished scarf stretches from the chair across the floor and up a table leg.', chaos: 'The scarf unravels across the room like a soft, restrictive tripwire.', tags: ['house'] },
+  { name: 'Box of festive decorations', detail: 'Tangled lights, paper stars, and fragile ornaments are crammed into one corner.', chaos: 'The lights illuminate in sequence while ornaments bounce everywhere.', tags: ['all'] },
+  { name: 'Bookshelf of unread manuals', detail: 'Titles include “Advanced Soup,” “Goat Etiquette,” and “Locks for Beginners.”', chaos: 'A book flies open and a pressed flower, map, or rude drawing flutters out.', tags: ['all'] },
+  { name: 'Umbrella stand full of weird umbrellas', detail: 'One umbrella is inside out, one is full of spoons, and one is quietly growling.', chaos: 'The growling umbrella opens and clamps onto the nearest sleeve.', tags: ['all'] },
+  { name: 'Barrel of questionable apples', detail: 'Most are fresh. A few have faces. One is wearing a tiny hat.', chaos: 'The apples roll in every direction and the tiny hat squeaks.', tags: ['stable', 'store', 'burrow-house'] },
+  { name: 'Taproom lost-property basket', detail: 'Boots, tankards, a wooden leg, and three left gloves wait to be claimed.', chaos: 'The wooden leg walks off and the gloves applaud.', tags: ['tavern'] },
+  { name: 'Kitchen tower of pans', detail: 'Copper pans hang and stack at improbable angles above a stockpot.', chaos: 'The pans fall into a noisy percussion solo with a lid for a finale.', tags: ['tavern'] },
+  { name: 'Guest-room pillow fort', detail: 'Guests have built an elaborate pillow barricade around one bed.', chaos: 'The fort collapses into a feather explosion and a very offended sleeper.', tags: ['tavern'] },
+  { name: 'Shelf of unlabelled adventuring gear', detail: 'Ropes, snowshoes, pots, and mysterious devices overlap in a dangerous pile.', chaos: 'A spring-loaded device clicks and releases a cloud of harmless glitter.', tags: ['store'] },
+  { name: 'Sled loaded with awkward cargo', detail: 'The wooden sled is piled with winter coats, turnips, and one wrapped package.', chaos: 'The sled rolls forward, shedding cargo and the wrapped package quacks.', tags: ['store'] },
+  { name: 'Tack room of tangled straps', detail: 'Reins, harnesses, and blankets hang in a knot around a saddle.', chaos: 'The straps tighten into a silly knot around anything that moves.', tags: ['stable'] },
+  { name: 'Hayloft full of hidden things', detail: 'Hay bales conceal boots, eggs, a cat toy, and something that is breathing.', chaos: 'The hay erupts in a feathery puff and the breathing thing sneezes.', tags: ['stable'] },
+  { name: 'Forge tool wall with one live tool', detail: 'Tongs, hammers, and pokers hang in order except for one warm, twitching poker.', chaos: 'The poker draws a glowing rune that sets off a shower of sooty sparks.', tags: ['smithy'] },
+  { name: 'Moonwell offering shelf', detail: 'Cups, ribbons, coins, and tiny carved animals crowd the well’s edge.', chaos: 'The offerings float upward and the well burps a column of sparkling water.', tags: ['shrine'] },
+  { name: 'Root cellar of sentient vegetables', detail: 'Turnips and potatoes are stacked in rows that look deliberately organized.', chaos: 'The vegetables roll away in formation and one turnip blows a raspberry.', tags: ['burrow-house'] },
+  { name: 'Hearthside stocking avalanche', detail: 'Stockings overflow with sweets, coal, small tools, and folded notes.', chaos: 'Every stocking empties at once and the coal rolls toward the door.', tags: ['chimney-house', 'holly-house'] },
+]);
+
+export const WORLD_CHAOS_PROMPTS = Object.freeze([
+  { name: 'The house clears its throat', trigger: 'A floorboard creaks or a goblin says “it’s empty.”', effect: 'Every cupboard rattles, a dog howls outside, and something drops down the chimney.', tags: ['all'] },
+  { name: 'Festive object rebellion', trigger: 'Someone touches the wrong decoration.', effect: 'Lights flash, bells ring, and the decorations rearrange themselves into a rude word.', tags: ['all'] },
+  { name: 'Indoor weather', trigger: 'A window rattles or the fire pops.', effect: 'A tiny personalized blizzard swirls around the goblins while the residents pretend not to notice.', tags: ['all'] },
+  { name: 'Furniture ambush', trigger: 'The party crosses the room at speed.', effect: 'Chairs scoot, a rug bunches up, and a cupboard door swings open at an inconvenient moment.', tags: ['house'] },
+  { name: 'The residents compare notes', trigger: 'Two residents hear the same suspicious noise.', effect: 'They whisper loudly, point at entirely the wrong objects, and accidentally reveal a useful secret.', tags: ['all'] },
+  { name: 'A pet chooses violence', trigger: 'A cat or mastiff takes offense.', effect: 'The pet knocks over exactly one important object and then looks deeply satisfied.', tags: ['all'] },
+  { name: 'Last orders, first chaos', trigger: 'The barman reaches for a tankard.', effect: 'Every tankard foams over, the floor becomes slippery, and the fireplace applauds with sparks.', tags: ['tavern'] },
+  { name: 'Inventory comes alive', trigger: 'A goblin picks up adventuring gear.', effect: 'The gear rearranges itself into a Rube Goldberg machine with one final confusing step.', tags: ['store'] },
+  { name: 'Stampede adjacent', trigger: 'An animal hears a crash.', effect: 'Hooves, claws, and one pig create a moving obstacle course with room to improvise.', tags: ['stable'] },
+  { name: 'Sparks and soot', trigger: 'The forge bellows.', effect: 'A soot cloud blooms while harmless sparks write a brief message on the wall.', tags: ['smithy'] },
+  { name: 'Moonwell hiccup', trigger: 'Something is dropped into the well.', effect: 'The water hiccups upward, exchanging two objects and soaking one nearby sleeve.', tags: ['shrine'] },
+  { name: 'Chimney applause', trigger: 'Someone laughs beside the hearth.', effect: 'The chimney applauds with soot, stockings drop from nowhere, and the fire changes color.', tags: ['chimney-house'] },
+]);
+
+export const WORLD_ATMOSPHERE_PROMPTS = Object.freeze([
+  'Somewhere out of sight, a floorboard ticks like it is counting footsteps.',
+  'The firelight makes every hanging coat look briefly like a person.',
+  'A clock, dripping tap, or settling beam provides an uneven rhythmic countdown.',
+  'The smell of dust, wax, and old food hangs beneath the sharper scent of snow.',
+  'One small object moves whenever nobody is looking directly at it.',
+  'The room feels warm and crowded in a way that makes quiet movement feel precious.',
+]);
+
+export const NPC_WORLD_PROMPTS = Object.freeze([
+  { appearance: 'A knitted hat pulled down over worried eyes', mannerism: 'apologizes to furniture before moving it', quote: 'I heard that too. Let us both pretend we did not.', secret: 'They know which cupboard hides the good blankets.' },
+  { appearance: 'Flour on their sleeves and a spoon behind one ear', mannerism: 'offers food before answering questions', quote: 'Have you eaten? You look like a bad decision.', secret: 'A tray of leftovers can buy a moment of distraction.' },
+  { appearance: 'Enormous boots unsuited to the narrow room', mannerism: 'freezes whenever a floorboard creaks', quote: 'That was the house. The house does that.', secret: 'They are more frightened of the goblins than the goblins are of them.' },
+  { appearance: 'A dressing gown covered in tiny embroidered animals', mannerism: 'carries a candle even in bright rooms', quote: 'Mind the third step. It has opinions.', secret: 'The third step conceals a useful gap.' },
+  { appearance: 'Spectacles repaired with wire and string', mannerism: 'writes down every suspicious sound', quote: 'Yes, that can go in the report under “goblins.”', secret: 'Their notes reveal a patrol route or hidden key.' },
+  { appearance: 'A scarf wrapped around a much-too-long nose', mannerism: 'sniffs the air before every sentence', quote: 'I smell green. And mischief. Mostly mischief.', secret: 'They can track the party but will trade that information for snacks.' },
+  { appearance: 'A patch-covered coat with too many pockets', mannerism: 'quietly pockets small objects', quote: 'Finders keepers is an ancient village tradition.', secret: 'One pocket contains something the party actually needs.' },
+  { appearance: 'Rosy cheeks and a suspiciously innocent expression', mannerism: 'watches everyone over the rim of a mug', quote: 'No, I saw nothing. Why do you ask?', secret: 'They saw everything and will dramatically recount it if provoked.' },
+]);
+
+export const LOCATION_WORLD_DESCRIPTIONS = Object.freeze({
+  town: 'Snow softens Little Humbleton’s edges while chimney smoke stitches the roofs to the sky. Behind the quiet shutters, curtains twitch, dogs listen, and every warm window promises both shelter and witnesses.',
+  tavern: 'The Hooting Owlbear Inn smells of ale, woodsmoke, and something rich bubbling beyond the kitchen door. The taproom is warm and crowded; upstairs, five doors hold five different kinds of trouble.',
+  'general-store': 'Shelves climb into the rafters beneath a roof built for drying food. Snowshoes, rope, cookware, and winter coats crowd every gap while This, That, and It supervise from precisely the least helpful spots.',
+  stable: 'Animal breath curls in the cold air and straw shifts beneath hooves. Bodacious’s pigpen glows with the promise of an exceptionally warm blanket while the tack room creaks behind its door.',
+  smithy: 'The little forge breathes orange light across soot-black walls. Tools hang within easy reach, family beds sit too close to the sparks, and the back bedroom holds the kind of quiet that follows a hammer stopping.',
+  shrine: 'A small moonwell shines at the center of the home, reflecting faces that are not quite where they should be. Offerings, bedding, and family clutter crowd the edges of its strange blue light.',
+  'holly-house': 'Holly shadows tremble on the plaster and the hearth pops like it is trying not to laugh. Every cupboard looks freshly closed, every blanket recently moved, and the bedroom door is keeping its own counsel.',
+  'frost-house': 'The thatch keeps out most of the wind, but frost feathers the window frames and the front room never quite loses its chill. Warm bedding and drafty gaps make every hiding place a negotiation.',
+  'lantern-house': 'A lantern throws long amber shapes across the front room while the bedroom stays resolutely dark. Coats, cups, and comfortable clutter offer countless places for something small to disappear.',
+  'burrow-house': 'The low beams make the house feel half burrow, half hiding place. Roots creep around the cellar door, food chests sit within reach, and something in the corner is definitely breathing.',
+  'chimney-house': 'The great hearth dominates the room with crackle, smoke, and warm light. Stockings bulge, the upstairs bedroom creaks, and every soot mark looks like it could stand up and walk away.',
+});
+
 export const GUBBINS = Object.freeze([
   { name: 'Dread Helm', description: '+1 AC and advantage on Charisma (Intimidation) checks.' },
   { name: 'Brass Earhorn', description: 'Hear through a wall with a DC 10 Wisdom (Perception) check.' },
@@ -208,6 +284,7 @@ function party(mapId, positions = [[3, 6], [4, 6], [5, 6], [6, 6], [7, 6], [8, 6
     stealth: goblin.stealth,
     entry: goblin.entry,
     ability: goblin.ability,
+    notes: '',
     exhaustion: 0,
     sleeping: false,
     gubbinId: null,
@@ -231,6 +308,7 @@ function resident(mapId, id, name, x, y, options = {}) {
     stealth: options.stealth ?? 0,
     entry: options.entry ?? 0,
     ability: options.ability ?? 'Villager',
+    notes: options.notes ?? '',
     exhaustion: 0,
     sleeping: options.sleeping ?? true,
     gubbinId: null,

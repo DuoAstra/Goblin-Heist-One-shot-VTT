@@ -325,7 +325,7 @@ let browserSequence = 0;
 
 async function withFakeBrowser({ search = '', savedState = null, channel = null }, run) {
   const storage = new FakeStorage();
-  if (savedState) storage.setItem('goblin-heist-vtt:v6', JSON.stringify(savedState));
+  if (savedState) storage.setItem('goblin-heist-vtt:v7', JSON.stringify(savedState));
   storage.writes = [];
   const document = new FakeDocument();
   const window = new FakeElement();
@@ -373,7 +373,7 @@ test('DM header opens the player display and normal commits publish snapshots', 
     assert.match(features, /popup/);
 
     document.querySelector('#view-toggle').dispatch('click');
-    assert.ok(storage.writes.some((write) => write.key === 'goblin-heist-vtt:v6'));
+    assert.ok(storage.writes.some((write) => write.key === 'goblin-heist-vtt:v7'));
     const syncWrite = storage.writes.find((write) => write.key === DISPLAY_SYNC_KEY);
     assert.ok(syncWrite);
     assert.equal(JSON.parse(syncWrite.value).state.dmMode, false);
@@ -411,6 +411,8 @@ test('watch mode renders newer DM state, rejects stale state, and never writes o
     const quarterHtml = document.querySelector('#quarter-panel').innerHTML;
     const selectedHtml = document.querySelector('#selected-panel').innerHTML;
     const locationHtml = document.querySelector('#location-panel').innerHTML;
+    const entryHtml = document.querySelector('#entry-panel').innerHTML;
+    const worldHtml = document.querySelector('#location-world-panel').innerHTML;
     const tokenTarget = { dataset: { tokenId: token.id } };
     const cellTarget = { dataset: { cell: `${token.x + 1},${token.y}` } };
     const target = {
@@ -435,6 +437,20 @@ test('watch mode renders newer DM state, rejects stale state, and never writes o
     };
     document.querySelector('#location-panel').dispatch('change', { target: locationTarget });
     document.querySelector('#location-panel').dispatch('click', { target: locationTarget });
+    const dmTarget = {
+      closest: (selector) => {
+        if (selector === '[data-entry-map]') return { value: 'holly-house' };
+        if (selector === '[data-entry-override]') return { dataset: { value: 'true' } };
+        if (selector === '[data-world-generate]') return { dataset: {} };
+        if (selector === '[data-world-field]') return { dataset: { worldField: 'description' }, value: 'Changed' };
+        if (selector === '[data-npc-notes]') return { dataset: { npcNotes: 'holly-house-resident' }, value: 'Changed' };
+        return null;
+      },
+    };
+    document.querySelector('#entry-panel').dispatch('change', { target: dmTarget });
+    document.querySelector('#entry-panel').dispatch('click', { target: dmTarget });
+    document.querySelector('#location-world-panel').dispatch('change', { target: dmTarget });
+    document.querySelector('#location-world-panel').dispatch('click', { target: dmTarget });
     assert.equal(document.querySelector('#token-inspector').open, false);
     assert.equal(intervals.length, 1);
     intervals[0]();
@@ -442,6 +458,8 @@ test('watch mode renders newer DM state, rejects stale state, and never writes o
     assert.equal(document.querySelector('#quarter-panel').innerHTML, quarterHtml);
     assert.equal(document.querySelector('#selected-panel').innerHTML, selectedHtml);
     assert.equal(document.querySelector('#location-panel').innerHTML, locationHtml);
+    assert.equal(document.querySelector('#entry-panel').innerHTML, entryHtml);
+    assert.equal(document.querySelector('#location-world-panel').innerHTML, worldHtml);
     assert.equal(storage.writes.length, 0);
     assert.equal(window.location.search, '?display=player');
   });
@@ -527,7 +545,7 @@ test('player view hides magic until square entry then reveals take and use contr
   });
 });
 
-test('DM dashboard rolls Chapter 2 contents and applies external and room lock controls', async () => {
+test('advanced dashboard rolls Chapter 2 cozy contents', async () => {
   const high = () => 0.999999;
   let saved = rollLocation(navigate(createInitialState(), 'tavern'), 'tavern', high);
   saved = setRoomLock(saved, 'guest-1', false, 1);
@@ -537,10 +555,9 @@ test('DM dashboard rolls Chapter 2 contents and applies external and room lock c
     const target = (selector, props = {}) => ({
       closest: (candidate) => candidate === selector ? { dataset: {}, ...props } : null,
     });
-    assert.match(panel.innerHTML, /Chapter 2 location/);
+    assert.match(panel.innerHTML, /Advanced location rules/);
     assert.match(panel.innerHTML, /Appendix A/);
     assert.match(panel.innerHTML, /app-defined DM aids/);
-    assert.match(panel.innerHTML, /DC 1/);
     panel.dispatch('change', { target: target('[data-cozy-category]', { value: 'food' }) });
     assert.match(panel.innerHTML, /Roll d100 contents · 75%/);
     panel.dispatch('change', { target: target('[data-cozy-kind]', { value: 'ordinary' }) });
@@ -549,25 +566,95 @@ test('DM dashboard rolls Chapter 2 contents and applies external and room lock c
     assert.equal(next.campaign.locations.tavern.cozyDiscovery.category, 'food');
     assert.equal(next.campaign.locations.tavern.cozyDiscovery.chance, 75);
     assert.equal(next.campaign.locations.tavern.cozyDiscovery.kind, 'ordinary');
-    panel.dispatch('change', { target: target('[data-location-field]', { dataset: { locationField: 'unlocked' }, value: 'false' }) });
+    assert.ok(storage.writes.some((write) => write.key === 'goblin-heist-vtt:v7'));
+  });
+});
+
+test('below-map entry workflow unlocks a selected building directly from town', async () => {
+  const high = () => 0.999999;
+  let saved = rollLocation(createInitialState(), 'tavern', high);
+  saved = setRoomLock(saved, 'guest-1', false, 1, 'tavern');
+  await withFakeBrowser({ savedState: saved }, async ({ storage, document }) => {
+    const panel = document.querySelector('#entry-panel');
+    const latestState = () => JSON.parse(storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1).value).state;
+    const target = (selector, props = {}) => ({
+      closest: (candidate) => candidate === selector ? { dataset: {}, ...props } : null,
+    });
+    assert.match(panel.innerHTML, /Select a building above to unlock it from here/);
+    panel.dispatch('change', { target: target('[data-entry-map]', { value: 'tavern' }) });
+    assert.match(panel.innerHTML, /Entry & unlocking/);
+    assert.match(panel.innerHTML, /Roll defenses/);
+    assert.match(panel.innerHTML, /DC 1/);
+    panel.dispatch('click', { target: target('[data-entry-override]', { dataset: { value: 'false' } }) });
     assert.equal(latestState().campaign.locations.tavern.unlocked, false);
-    panel.dispatch('change', { target: target('[data-location-field]', { dataset: { locationField: 'unlocked' }, value: '' }) });
+    panel.dispatch('click', { target: target('[data-entry-override]', { dataset: { value: '' } }) });
     assert.equal(latestState().campaign.locations.tavern.unlocked, null);
-    panel.dispatch('click', { target: target('[data-room-attempt]', { dataset: { roomAttempt: 'guest-1' } }) });
-    next = latestState();
+    panel.dispatch('click', { target: target('[data-entry-room-attempt]', { dataset: { entryRoomAttempt: 'guest-1' } }) });
+    let next = latestState();
+    assert.equal(next.currentMapId, 'town');
     assert.equal(next.campaign.locations.tavern.lastEntryCheck.success, true);
     assert.equal(next.campaign.locations.tavern.lastEntryCheck.dc, 1);
     assert.equal(next.maps.tavern.doors['guest-1'], true);
-    panel.dispatch('change', { target: target('[data-room-lock-state]', { dataset: { roomLockState: 'guest-1' }, value: 'false' }) });
+    panel.dispatch('click', { target: target('[data-entry-room-override]', { dataset: { entryRoomOverride: 'guest-1', value: 'false' } }) });
     next = latestState();
     assert.equal(next.campaign.locations.tavern.roomLocks['guest-1'].unlocked, false);
     assert.equal(next.maps.tavern.doors['guest-1'], false);
     assert.equal(next.maps.tavern.fog.includes('0,0'), true);
-    panel.dispatch('click', { target: target('[data-reset-location]') });
+    panel.dispatch('click', { target: target('[data-entry-override]', { dataset: { value: 'true' } }) });
+    assert.equal(latestState().campaign.locations.tavern.unlocked, true);
+    panel.dispatch('click', { target: target('[data-entry-open-map]', { dataset: { entryOpenMap: 'tavern' } }) });
+    assert.equal(latestState().currentMapId, 'tavern');
+    panel.dispatch('click', { target: target('[data-entry-reset-location]') });
     next = latestState();
     assert.equal(next.campaign.locations.tavern.defenseDc, null);
-    assert.equal(next.campaign.locations.tavern.cozyDiscovery, null);
     assert.equal(next.maps.tavern.doors['guest-1'], false);
-    assert.ok(storage.writes.some((write) => write.key === 'goblin-heist-vtt:v6'));
+    assert.ok(storage.writes.some((write) => write.key === 'goblin-heist-vtt:v7'));
+  });
+});
+
+test('below-map world module generates and edits contents, NPC notes, and chaos from town', async () => {
+  await withFakeBrowser({ savedState: createInitialState() }, async ({ storage, document }) => {
+    const panel = document.querySelector('#location-world-panel');
+    const latestState = () => JSON.parse(storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1).value).state;
+    const target = (selector, props = {}) => ({
+      closest: (candidate) => candidate === selector ? { dataset: {}, ...props } : null,
+    });
+    assert.match(panel.innerHTML, /Village locations/);
+    panel.dispatch('change', { target: target('[data-entry-map]', { value: 'holly-house' }) });
+    assert.match(panel.innerHTML, /Holly House · world & NPCs/);
+    assert.match(panel.innerHTML, /Read-aloud description/);
+    assert.match(panel.innerHTML, /NPCs & residents/);
+    panel.dispatch('click', { target: target('[data-world-generate]') });
+    let next = latestState();
+    assert.equal(next.currentMapId, 'town');
+    assert.ok(next.campaign.locations['holly-house'].world.contents.length >= 8);
+    assert.ok(next.campaign.locations['holly-house'].world.hooks.length >= 2);
+    assert.ok(next.maps['holly-house'].tokens.filter((token) => token.kind !== 'player').every((token) => token.notes.length > 0));
+    panel.dispatch('change', { target: target('[data-world-field]', { dataset: { worldField: 'description' }, value: 'My haunted pantry' }) });
+    assert.equal(latestState().campaign.locations['holly-house'].world.description, 'My haunted pantry');
+    const contentCount = latestState().campaign.locations['holly-house'].world.contents.length;
+    panel.dispatch('click', { target: target('[data-world-add-content]') });
+    next = latestState();
+    assert.equal(next.campaign.locations['holly-house'].world.contents.length, contentCount + 1);
+    const content = next.campaign.locations['holly-house'].world.contents.at(-1);
+    panel.dispatch('change', { target: target('[data-world-content-field]', { dataset: { worldContentField: 'detail', contentId: content.id }, value: 'A cursed ladle' }) });
+    assert.equal(latestState().campaign.locations['holly-house'].world.contents.at(-1).detail, 'A cursed ladle');
+    panel.dispatch('change', { target: target('[data-npc-notes]', { dataset: { npcNotes: 'holly-house-resident' }, value: 'Nervous homeowner with a wooden spoon' }) });
+    assert.equal(latestState().maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').notes, 'Nervous homeowner with a wooden spoon');
+    const hook = latestState().campaign.locations['holly-house'].world.hooks[0];
+    const pursuit = latestState().campaign.pursuitLevel;
+    panel.dispatch('click', { target: target('[data-world-trigger-hook]', { dataset: { worldTriggerHook: hook.id } }) });
+    next = latestState();
+    assert.equal(next.campaign.locations['holly-house'].world.hooks[0].triggered, true);
+    assert.equal(next.campaign.pursuitLevel, pursuit);
+    assert.equal(next.campaign.heat.interactionLog[0].conditionId, `world:holly-house:${hook.id}`);
+    panel.dispatch('click', { target: target('[data-world-rearm-hook]', { dataset: { worldRearmHook: hook.id } }) });
+    assert.equal(latestState().campaign.locations['holly-house'].world.hooks[0].armed, true);
+    assert.equal(latestState().campaign.locations['holly-house'].world.hooks[0].triggered, false);
+    panel.dispatch('click', { target: target('[data-world-remove-content]', { dataset: { worldRemoveContent: content.id } }) });
+    assert.equal(latestState().campaign.locations['holly-house'].world.contents.length, contentCount);
+    panel.dispatch('click', { target: target('[data-world-open-map]', { dataset: { worldOpenMap: 'holly-house' } }) });
+    assert.equal(latestState().currentMapId, 'holly-house');
+    assert.ok(storage.writes.some((write) => write.key === 'goblin-heist-vtt:v7'));
   });
 });
