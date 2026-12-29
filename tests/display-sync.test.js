@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DISPLAY_SYNC_KEY, createDisplayBridge, readDisplayEnvelope } from '../src/display-sync.js';
 import { MAPS, WEATHER } from '../src/data.js';
-import { addToken, createInitialState } from '../src/model.js';
+import { addToken, createInitialState, navigate, rollLocation, setRoomLock } from '../src/model.js';
 
 class FakeStorage {
   constructor(initial = {}) {
@@ -325,7 +325,7 @@ let browserSequence = 0;
 
 async function withFakeBrowser({ search = '', savedState = null, channel = null }, run) {
   const storage = new FakeStorage();
-  if (savedState) storage.setItem('goblin-heist-vtt:v4', JSON.stringify(savedState));
+  if (savedState) storage.setItem('goblin-heist-vtt:v6', JSON.stringify(savedState));
   storage.writes = [];
   const document = new FakeDocument();
   const window = new FakeElement();
@@ -373,7 +373,7 @@ test('DM header opens the player display and normal commits publish snapshots', 
     assert.match(features, /popup/);
 
     document.querySelector('#view-toggle').dispatch('click');
-    assert.ok(storage.writes.some((write) => write.key === 'goblin-heist-vtt:v4'));
+    assert.ok(storage.writes.some((write) => write.key === 'goblin-heist-vtt:v6'));
     const syncWrite = storage.writes.find((write) => write.key === DISPLAY_SYNC_KEY);
     assert.ok(syncWrite);
     assert.equal(JSON.parse(syncWrite.value).state.dmMode, false);
@@ -410,6 +410,7 @@ test('watch mode renders newer DM state, rejects stale state, and never writes o
     const mapHtml = document.querySelector('#map-container').innerHTML;
     const quarterHtml = document.querySelector('#quarter-panel').innerHTML;
     const selectedHtml = document.querySelector('#selected-panel').innerHTML;
+    const locationHtml = document.querySelector('#location-panel').innerHTML;
     const tokenTarget = { dataset: { tokenId: token.id } };
     const cellTarget = { dataset: { cell: `${token.x + 1},${token.y}` } };
     const target = {
@@ -423,11 +424,24 @@ test('watch mode renders newer DM state, rejects stale state, and never writes o
     document.querySelector('#map-container').dispatch('keydown', { target, key: 'ArrowRight' });
     document.dispatch('keydown', { key: 'v', target });
     document.querySelector('#view-toggle').dispatch('click');
+    document.querySelector('#map-container').dispatch('contextmenu', { target });
+    const locationTarget = {
+      closest: (selector) => {
+        if (selector === '[data-cozy-category]') return { value: 'food' };
+        if (selector === '[data-roll-cozy]') return { dataset: {} };
+        if (selector === '[data-location-field]') return { dataset: { locationField: 'unlocked' }, value: 'false' };
+        return null;
+      },
+    };
+    document.querySelector('#location-panel').dispatch('change', { target: locationTarget });
+    document.querySelector('#location-panel').dispatch('click', { target: locationTarget });
+    assert.equal(document.querySelector('#token-inspector').open, false);
     assert.equal(intervals.length, 1);
     intervals[0]();
     assert.equal(document.querySelector('#map-container').innerHTML, mapHtml);
     assert.equal(document.querySelector('#quarter-panel').innerHTML, quarterHtml);
     assert.equal(document.querySelector('#selected-panel').innerHTML, selectedHtml);
+    assert.equal(document.querySelector('#location-panel').innerHTML, locationHtml);
     assert.equal(storage.writes.length, 0);
     assert.equal(window.location.search, '?display=player');
   });
@@ -444,5 +458,116 @@ test('watch mode applies storage fallback snapshots without saving them back', a
     assert.equal(document.querySelector('#map-title').textContent, interior.name);
     assert.equal(document.body.classList.contains('watch-display'), true);
     assert.equal(storage.writes.length, 0);
+  });
+});
+
+test('right-click stat blocks share HP changes with the DM dashboard', async () => {
+  const saved = createInitialState();
+  const token = saved.maps.town.tokens.find((item) => item.kind === 'player');
+  const cat = saved.maps.town.tokens.find((item) => item.templateId === 'cat');
+  await withFakeBrowser({ savedState: saved }, async ({ storage, document }) => {
+    const tokenTarget = { closest: (selector) => selector === '[data-token-id]' ? { dataset: { tokenId: token.id } } : null };
+    document.querySelector('#map-container').dispatch('contextmenu', { target: tokenTarget });
+    const inspector = document.querySelector('#token-inspector');
+    assert.equal(inspector.open, true);
+    assert.match(document.querySelector('#token-inspector-content').innerHTML, new RegExp(token.name));
+    assert.match(document.querySelector('#token-inspector-content').innerHTML, /Stealth/);
+    const hpTarget = {
+      closest: (selector) => selector === '[data-inspector-hp-delta]'
+        ? { dataset: { inspectorHpDelta: '-1', tokenId: token.id } }
+        : null,
+    };
+    document.querySelector('#token-inspector-content').dispatch('click', { target: hpTarget });
+    const syncWrite = storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1);
+    const next = JSON.parse(syncWrite.value).state;
+    assert.equal(next.maps.town.tokens.find((item) => item.id === token.id).hp, token.hp - 1);
+    assert.match(document.querySelector('#selected-panel').innerHTML, new RegExp(`${token.hp - 1} / ${token.maxHp}`));
+    assert.match(document.querySelector('#token-inspector-content').innerHTML, new RegExp(`${token.hp - 1} / ${token.maxHp}`));
+    const catTarget = { closest: (selector) => selector === '[data-token-id]' ? { dataset: { tokenId: cat.id } } : null };
+    document.querySelector('#map-container').dispatch('contextmenu', { target: catTarget });
+    assert.match(document.querySelector('#token-inspector-content').innerHTML, new RegExp(cat.name));
+    assert.match(document.querySelector('#token-inspector-content').innerHTML, /Cat/);
+  });
+});
+
+test('player view hides magic until square entry then reveals take and use controls', async () => {
+  const saved = createInitialState();
+  saved.currentMapId = 'holly-house';
+  saved.dmMode = false;
+  const definition = MAPS.find((map) => map.id === 'holly-house');
+  const item = definition.magicItem;
+  const player = saved.maps['holly-house'].tokens.find((token) => token.kind === 'player');
+  await withFakeBrowser({ savedState: saved }, async ({ storage, document }) => {
+    assert.doesNotMatch(document.querySelector('#map-container').innerHTML, /data-magic-id/);
+    const tokenTarget = { closest: (selector) => selector === '[data-token-id]' ? { dataset: { tokenId: player.id } } : null };
+    document.querySelector('#map-container').dispatch('click', { target: tokenTarget });
+    const cellTarget = { closest: (selector) => selector === '[data-cell]' ? { dataset: { cell: `${item.x},${item.y}` } } : null };
+    document.querySelector('#map-container').dispatch('click', { target: cellTarget });
+    let syncWrite = storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1);
+    let next = JSON.parse(syncWrite.value).state;
+    assert.equal(next.campaign.magicItems['holly-house'].status, 'revealed');
+    assert.equal(next.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').sleeping, true);
+    assert.match(document.querySelector('#map-container').innerHTML, /data-magic-id/);
+    const magicTarget = { closest: (selector) => selector === '[data-magic-id]' ? { dataset: { magicId: 'holly-house' } } : null };
+    document.querySelector('#map-container').dispatch('click', { target: magicTarget });
+    assert.equal(document.querySelector('#magic-item-dialog').open, true);
+    assert.match(document.querySelector('#magic-item-content').innerHTML, new RegExp(item.name));
+    const actionTarget = (action) => ({ closest: (selector) => selector === '[data-magic-action]' ? { dataset: { magicAction: action } } : null });
+    document.querySelector('#magic-item-content').dispatch('click', { target: actionTarget('take') });
+    syncWrite = storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1);
+    next = JSON.parse(syncWrite.value).state;
+    assert.equal(next.campaign.magicItems['holly-house'].status, 'taken');
+    assert.ok(next.campaign.inventory.includes(item.name));
+    assert.match(document.querySelector('#magic-item-content').innerHTML, /Use item/);
+    document.querySelector('#magic-item-content').dispatch('click', { target: actionTarget('use') });
+    syncWrite = storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1);
+    next = JSON.parse(syncWrite.value).state;
+    assert.equal(next.campaign.magicItems['holly-house'].status, 'used');
+    assert.equal(document.querySelector('#magic-item-dialog').open, false);
+  });
+});
+
+test('DM dashboard rolls Chapter 2 contents and applies external and room lock controls', async () => {
+  const high = () => 0.999999;
+  let saved = rollLocation(navigate(createInitialState(), 'tavern'), 'tavern', high);
+  saved = setRoomLock(saved, 'guest-1', false, 1);
+  await withFakeBrowser({ savedState: saved }, async ({ storage, document }) => {
+    const panel = document.querySelector('#location-panel');
+    const latestState = () => JSON.parse(storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1).value).state;
+    const target = (selector, props = {}) => ({
+      closest: (candidate) => candidate === selector ? { dataset: {}, ...props } : null,
+    });
+    assert.match(panel.innerHTML, /Chapter 2 location/);
+    assert.match(panel.innerHTML, /Appendix A/);
+    assert.match(panel.innerHTML, /app-defined DM aids/);
+    assert.match(panel.innerHTML, /DC 1/);
+    panel.dispatch('change', { target: target('[data-cozy-category]', { value: 'food' }) });
+    assert.match(panel.innerHTML, /Roll d100 contents · 75%/);
+    panel.dispatch('change', { target: target('[data-cozy-kind]', { value: 'ordinary' }) });
+    panel.dispatch('click', { target: target('[data-roll-cozy]') });
+    let next = latestState();
+    assert.equal(next.campaign.locations.tavern.cozyDiscovery.category, 'food');
+    assert.equal(next.campaign.locations.tavern.cozyDiscovery.chance, 75);
+    assert.equal(next.campaign.locations.tavern.cozyDiscovery.kind, 'ordinary');
+    panel.dispatch('change', { target: target('[data-location-field]', { dataset: { locationField: 'unlocked' }, value: 'false' }) });
+    assert.equal(latestState().campaign.locations.tavern.unlocked, false);
+    panel.dispatch('change', { target: target('[data-location-field]', { dataset: { locationField: 'unlocked' }, value: '' }) });
+    assert.equal(latestState().campaign.locations.tavern.unlocked, null);
+    panel.dispatch('click', { target: target('[data-room-attempt]', { dataset: { roomAttempt: 'guest-1' } }) });
+    next = latestState();
+    assert.equal(next.campaign.locations.tavern.lastEntryCheck.success, true);
+    assert.equal(next.campaign.locations.tavern.lastEntryCheck.dc, 1);
+    assert.equal(next.maps.tavern.doors['guest-1'], true);
+    panel.dispatch('change', { target: target('[data-room-lock-state]', { dataset: { roomLockState: 'guest-1' }, value: 'false' }) });
+    next = latestState();
+    assert.equal(next.campaign.locations.tavern.roomLocks['guest-1'].unlocked, false);
+    assert.equal(next.maps.tavern.doors['guest-1'], false);
+    assert.equal(next.maps.tavern.fog.includes('0,0'), true);
+    panel.dispatch('click', { target: target('[data-reset-location]') });
+    next = latestState();
+    assert.equal(next.campaign.locations.tavern.defenseDc, null);
+    assert.equal(next.campaign.locations.tavern.cozyDiscovery, null);
+    assert.equal(next.maps.tavern.doors['guest-1'], false);
+    assert.ok(storage.writes.some((write) => write.key === 'goblin-heist-vtt:v6'));
   });
 });
