@@ -3,18 +3,23 @@ import {
   GOBLIN_URGES,
   GUBBINS,
   HEAT_CONDITIONS,
+  LOCATION_WORLD_DESCRIPTIONS,
   MAPS,
+  NPC_WORLD_PROMPTS,
   ORDINARY_COZIES,
   REQUIRED_COZIES,
   SPECIAL_COZY_OPTIONS,
   SPECIAL_EVENTS,
   WEATHER,
+  WORLD_ATMOSPHERE_PROMPTS,
+  WORLD_CHAOS_PROMPTS,
+  WORLD_CONTENT_PROMPTS,
   getAdventurer,
   getCharacterTemplate,
   getMapDefinition,
 } from './data.js';
 
-export const STATE_VERSION = 6;
+export const STATE_VERSION = 7;
 export const TOKEN_KINDS = new Set(['player', 'enemy', 'npc']);
 
 const defaultColors = { player: '#55c7b4', enemy: '#e46f61', npc: '#d7aa5b' };
@@ -90,6 +95,15 @@ function startingFog(map) {
   return allCellKeys(map.id).filter((key) => !revealed.has(key));
 }
 
+function initialWorld(map) {
+  return {
+    description: LOCATION_WORLD_DESCRIPTIONS[map.id] ?? map.description ?? '',
+    contents: [],
+    hooks: [],
+    nextId: 1,
+  };
+}
+
 function initialLocation(map) {
   return {
     defenseDc: null,
@@ -107,6 +121,7 @@ function initialLocation(map) {
     guestRoomsOccupied: null,
     inventory: map.rules?.inventory ?? '',
     notes: map.rules?.special ?? '',
+    world: initialWorld(map),
     lastStealthCheck: null,
   };
 }
@@ -518,12 +533,11 @@ function setMapDoor(state, mapId, roomId, open) {
   return updateMap(state, mapId, { doors, fog: fogForDoors(definition, doors) });
 }
 
-export function setDoor(state, roomId, open) {
-  return setMapDoor(state, state.currentMapId, roomId, open);
+export function setDoor(state, roomId, open, mapId = state.currentMapId) {
+  return setMapDoor(state, mapId, roomId, open);
 }
 
-export function setRoomLock(state, roomId, unlocked, dc) {
-  const mapId = state.currentMapId;
+export function setRoomLock(state, roomId, unlocked, dc, mapId = state.currentMapId) {
   const definition = getMapDefinition(mapId);
   if (!definition.doorRooms.some((room) => room.id === roomId)) throw new Error('That door is not on this map.');
   if (unlocked !== null && typeof unlocked !== 'boolean') throw new Error('Lock state must be true, false, or null.');
@@ -757,6 +771,7 @@ export function addToken(state, details) {
     stealth: Number.isInteger(details.stealth) ? Math.max(-5, Math.min(20, details.stealth)) : 0,
     entry: Number.isInteger(details.entry) ? Math.max(-5, Math.min(20, details.entry)) : 0,
     ability: String(details.ability ?? '').slice(0, 300),
+    notes: String(details.notes ?? '').slice(0, 2000),
     exhaustion: Number.isInteger(details.exhaustion) ? Math.max(0, Math.min(6, details.exhaustion)) : 0,
     sleeping: details.sleeping === true,
     gubbinId: details.gubbinId ?? null,
@@ -795,6 +810,7 @@ export function addCampaignCharacter(state, templateId) {
     stealth: template.stealth ?? 0,
     entry: template.entry ?? 0,
     ability: template.ability,
+    notes: template.notes ?? '',
     sleeping: template.sleeping ?? false,
   });
 }
@@ -824,8 +840,7 @@ export function adjustHp(state, tokenId, delta) {
   });
 }
 
-export function updateTokenDetails(state, tokenId, patch) {
-  const mapId = state.currentMapId;
+export function updateTokenDetails(state, tokenId, patch, mapId = state.currentMapId) {
   const map = state.maps[mapId];
   const token = map.tokens.find((item) => item.id === tokenId);
   if (!token) {
@@ -837,6 +852,9 @@ export function updateTokenDetails(state, tokenId, patch) {
       throw new Error('Exhaustion must be between 0 and 6.');
     }
     update.exhaustion = patch.exhaustion;
+  }
+  if (Object.hasOwn(patch, 'notes')) {
+    update.notes = String(patch.notes).slice(0, 2000);
   }
   if (Object.hasOwn(patch, 'gubbinId')) {
     const gubbinId = patch.gubbinId;
@@ -906,6 +924,143 @@ export function updateLocation(state, mapId, patch) {
     }
   }
   return updateCampaign(state, { locations: { ...state.campaign.locations, [mapId]: next } });
+}
+
+export function updateLocationWorld(state, mapId, patch) {
+  const location = state.campaign.locations[mapId];
+  if (!location) throw new Error('That location does not have campaign rules.');
+  const definition = getMapDefinition(mapId);
+  const current = location.world ?? initialWorld(definition);
+  const world = normalizeWorld({ ...current, ...patch }, definition, current);
+  return updateCampaign(state, {
+    locations: {
+      ...state.campaign.locations,
+      [mapId]: { ...location, world },
+    },
+  });
+}
+
+function promptMatches(prompt, definition) {
+  return prompt.tags.includes('all')
+    || prompt.tags.includes(definition.id)
+    || prompt.tags.includes(definition.buildingType);
+}
+
+function randomItem(items, random) {
+  return items[Math.floor(random() * items.length)];
+}
+
+function nextWorldId(world, prefix) {
+  let nextId = Number.isInteger(world.nextId) ? world.nextId : 1;
+  let id = '';
+  do {
+    id = `${prefix}-${nextId}`;
+    nextId += 1;
+  } while ([...world.contents, ...world.hooks].some((item) => item.id === id));
+  world.nextId = nextId;
+  return id;
+}
+
+export function addLocationContent(state, mapId = state.currentMapId) {
+  const location = state.campaign.locations[mapId];
+  if (!location) throw new Error('That location does not have campaign rules.');
+  const world = { ...location.world, contents: [...location.world.contents], hooks: [...location.world.hooks] };
+  if (world.contents.length >= 60) throw new Error('This location has reached its 60-content limit.');
+  const id = nextWorldId(world, 'content');
+  return updateLocationWorld(state, mapId, {
+    contents: [...world.contents, { id, name: 'New clutter', detail: '', roomId: '', chaos: '' }],
+    nextId: world.nextId,
+  });
+}
+
+export function addLocationHook(state, mapId = state.currentMapId) {
+  const location = state.campaign.locations[mapId];
+  if (!location) throw new Error('That location does not have campaign rules.');
+  const world = { ...location.world, contents: [...location.world.contents], hooks: [...location.world.hooks] };
+  if (world.hooks.length >= 40) throw new Error('This location has reached its 40-chaos-hook limit.');
+  const id = nextWorldId(world, 'hook');
+  return updateLocationWorld(state, mapId, {
+    hooks: [...world.hooks, { id, name: 'New chaos hook', trigger: '', effect: '', armed: true, triggered: false }],
+    nextId: world.nextId,
+  });
+}
+
+export function generateLocationWorld(state, mapId = state.currentMapId, random = Math.random) {
+  const definition = getMapDefinition(mapId);
+  const location = state.campaign.locations[mapId];
+  if (!definition?.parent || !location) throw new Error('World generation is available inside buildings.');
+  const current = location.world ?? initialWorld(definition);
+  const world = {
+    ...current,
+    contents: [...current.contents],
+    hooks: [...current.hooks],
+  };
+  const contentPrompts = WORLD_CONTENT_PROMPTS.filter((prompt) => promptMatches(prompt, definition));
+  const contentCount = Math.min(8 + Math.floor(random() * 3), 60 - world.contents.length);
+  if (contentCount <= 0) throw new Error('This location has reached its 60-content limit.');
+  for (let index = 0; index < contentCount; index += 1) {
+    const prompt = randomItem(contentPrompts, random);
+    const roomId = definition.doorRooms.length && random() < 0.55 ? randomItem(definition.doorRooms, random).id : '';
+    world.contents.push({
+      id: nextWorldId(world, 'content'),
+      name: prompt.name,
+      detail: prompt.detail,
+      roomId,
+      chaos: prompt.chaos && random() < 0.55 ? prompt.chaos : '',
+    });
+  }
+  const hookPrompts = WORLD_CHAOS_PROMPTS.filter((prompt) => promptMatches(prompt, definition));
+  const hookCount = Math.min(2 + Math.floor(random() * 2), 40 - world.hooks.length);
+  for (let index = 0; index < hookCount; index += 1) {
+    const prompt = randomItem(hookPrompts, random);
+    world.hooks.push({
+      id: nextWorldId(world, 'hook'),
+      name: prompt.name,
+      trigger: prompt.trigger,
+      effect: prompt.effect,
+      armed: true,
+      triggered: false,
+    });
+  }
+  const description = current.description.trim()
+    ? current.description
+    : `${LOCATION_WORLD_DESCRIPTIONS[mapId] ?? definition.description} ${randomItem(WORLD_ATMOSPHERE_PROMPTS, random)}`;
+  let next = updateLocationWorld(state, mapId, {
+    description,
+    contents: world.contents,
+    hooks: world.hooks,
+    nextId: world.nextId,
+  });
+  const tokens = next.maps[mapId].tokens.map((token) => {
+    if (token.kind === 'player' || token.notes?.trim()) return token;
+    const prompt = randomItem(NPC_WORLD_PROMPTS, random);
+    return {
+      ...token,
+      notes: `Appearance: ${prompt.appearance}\nMannerism: ${prompt.mannerism}\nQuote: “${prompt.quote}”\nHook: ${prompt.secret}`,
+    };
+  });
+  next = updateMap(next, mapId, { tokens });
+  return next;
+}
+
+export function triggerLocationHook(state, mapId = state.currentMapId, hookId) {
+  const location = state.campaign.locations[mapId];
+  const hook = location?.world?.hooks.find((item) => item.id === hookId);
+  if (!hook) throw new Error('That chaos hook is not in this location.');
+  if (hook.triggered) throw new Error('That chaos hook has already been triggered. Rearm it first.');
+  if (!hook.armed) throw new Error('That chaos hook is not armed.');
+  const next = updateLocationWorld(state, mapId, {
+    hooks: location.world.hooks.map((item) => item.id === hookId ? { ...item, armed: false, triggered: true } : item),
+  });
+  return updateCampaign(next, {
+    heat: {
+      ...next.campaign.heat,
+      interactionLog: [
+        { conditionId: `world:${mapId}:${hook.id}`, quarter: next.campaign.quarter.number, text: `${hook.name} · ${hook.effect}` },
+        ...next.campaign.heat.interactionLog,
+      ].slice(0, 20),
+    },
+  });
 }
 
 function rollFormulaDetails(formula, random) {
@@ -1059,19 +1214,20 @@ export function resetLocationGeneration(state, mapId = state.currentMapId) {
   const kept = map.tokens.filter((token) => token.role !== 'resident');
   const ids = new Set(kept.map((token) => token.id));
   const occupied = new Set(kept.map((token) => cellKey(token.x, token.y)));
+  const savedNotes = new Map(map.tokens.map((token) => [token.id, token.notes ?? '']));
   const residents = definition.tokens.filter((token) => {
     const key = cellKey(token.x, token.y);
     if (token.role !== 'resident' || ids.has(token.id) || occupied.has(key)) return false;
     ids.add(token.id);
     occupied.add(key);
     return true;
-  }).map((token) => ({ ...token }));
+  }).map((token) => ({ ...token, notes: savedNotes.get(token.id) ?? token.notes ?? '' }));
   const doors = createDoors(definition);
   const next = updateMap(state, mapId, { tokens: [...kept, ...residents], doors, fog: fogForDoors(definition, doors) });
   return updateCampaign(next, {
     locations: {
       ...next.campaign.locations,
-      [mapId]: { ...initialLocation(definition), inventory: location.inventory, notes: location.notes },
+      [mapId]: { ...initialLocation(definition), inventory: location.inventory, notes: location.notes, world: location.world },
     },
   });
 }
@@ -1330,6 +1486,7 @@ function normalizeToken(token, mapId) {
     stealth: Number.isInteger(token.stealth) ? Math.max(-5, Math.min(20, token.stealth)) : getCharacterTemplate(token.templateId)?.stealth ?? 0,
     entry: Number.isInteger(token.entry) ? Math.max(-5, Math.min(20, token.entry)) : getCharacterTemplate(token.templateId)?.entry ?? 0,
     ability: String(token.ability ?? '').slice(0, 300),
+    notes: String(token.notes ?? '').slice(0, 2000),
     exhaustion: Number.isInteger(token.exhaustion) ? Math.max(0, Math.min(6, token.exhaustion)) : 0,
     sleeping: token.sleeping === true,
     gubbinId: token.gubbinId !== null && Number.isInteger(gubbinIndex) && gubbinIndex >= 0 && gubbinIndex < GUBBINS.length ? String(gubbinIndex) : null,
@@ -1499,6 +1656,30 @@ function normalizeCozyDiscovery(discovery) {
   };
 }
 
+function normalizeWorld(world, map, fallback) {
+  const contents = (Array.isArray(world?.contents) ? world.contents : fallback.contents).slice(0, 60).map((item, index) => ({
+    id: typeof item?.id === 'string' && item.id ? item.id.slice(0, 80) : `content-${index + 1}`,
+    name: String(item?.name ?? '').slice(0, 120),
+    detail: String(item?.detail ?? '').slice(0, 1200),
+    roomId: map.doorRooms.some((room) => room.id === item?.roomId) ? item.roomId : '',
+    chaos: String(item?.chaos ?? '').slice(0, 1200),
+  })).filter((item, index, items) => items.findIndex((candidate) => candidate.id === item.id) === index);
+  const hooks = (Array.isArray(world?.hooks) ? world.hooks : fallback.hooks).slice(0, 40).map((item, index) => ({
+    id: typeof item?.id === 'string' && item.id ? item.id.slice(0, 80) : `hook-${index + 1}`,
+    name: String(item?.name ?? '').slice(0, 120),
+    trigger: String(item?.trigger ?? '').slice(0, 600),
+    effect: String(item?.effect ?? '').slice(0, 1200),
+    armed: item?.triggered === true ? false : item?.armed !== false,
+    triggered: item?.triggered === true,
+  })).filter((item, index, items) => items.findIndex((candidate) => candidate.id === item.id) === index);
+  return {
+    description: String(world?.description ?? fallback.description).slice(0, 4000),
+    contents,
+    hooks,
+    nextId: Number.isInteger(world?.nextId) && world.nextId > 0 && world.nextId <= 100000 ? world.nextId : fallback.nextId,
+  };
+}
+
 function normalizeCampaign(campaign, fallback) {
   const cozy = campaign?.cozy ?? {};
   const locations = {};
@@ -1527,6 +1708,7 @@ function normalizeCampaign(campaign, fallback) {
       guestRoomsOccupied: Number.isInteger(saved.guestRoomsOccupied) && saved.guestRoomsOccupied >= 0 && saved.guestRoomsOccupied <= 4 ? saved.guestRoomsOccupied : null,
       inventory: String(saved.inventory ?? '').slice(0, 2000),
       notes: String(saved.notes ?? '').slice(0, 2000),
+      world: normalizeWorld(saved.world, map, fallbackLocation.world),
       lastStealthCheck: normalizeStealthCheck(saved.lastStealthCheck),
     };
   }
@@ -1714,6 +1896,10 @@ function migrateVersion5(value) {
   return { ...value, version: STATE_VERSION, maps };
 }
 
+function migrateVersion6(value) {
+  return { ...value, version: STATE_VERSION };
+}
+
 function migrateLegacyState(value) {
   const migrated = createInitialState();
   migrated.dmMode = typeof value.dmMode === 'boolean' ? value.dmMode : true;
@@ -1746,6 +1932,7 @@ export function normalizeState(value) {
     if (value?.version === 3) value = migrateVersion3(value);
     if (value?.version === 4) value = migrateVersion4(value);
     if (value?.version === 5) value = migrateVersion5(value);
+    if (value?.version === 6) value = migrateVersion6(value);
   }
   const initial = createInitialState();
   if (!value || value.version !== STATE_VERSION || !value.maps || typeof value.maps !== 'object') {

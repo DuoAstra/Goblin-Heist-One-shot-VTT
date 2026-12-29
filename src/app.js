@@ -4,6 +4,7 @@ import {
   GOBLIN_URGES,
   GUBBINS,
   HEAT_CONDITIONS,
+  LOCATION_WORLD_DESCRIPTIONS,
   MAPS,
   MAP_DIMENSIONS,
   PDF_CREATURES,
@@ -19,6 +20,8 @@ import { renderRoomArt } from './room-images.js';
 import { DISPLAY_CHANNEL_NAME, createDisplayBridge, readDisplayEnvelope } from './display-sync.js';
 import {
   addCampaignCharacter,
+  addLocationContent,
+  addLocationHook,
   addToken,
   adjustHp,
   adjustPursuit,
@@ -33,6 +36,7 @@ import {
   cozyOutcome,
   createInitialState,
   elapsedSeconds,
+  generateLocationWorld,
   heatInteractionKey,
   interactHeat,
   missUrge,
@@ -75,14 +79,16 @@ import {
   takeMagicItem,
   triggerFinalPursuit,
   triggerHeat,
+  triggerLocationHook,
   urgeNextRemaining,
   updateLocation,
+  updateLocationWorld,
   updateTokenDetails,
   useMagicItem,
 } from './model.js';
 
-const STORAGE_KEY = 'goblin-heist-vtt:v6';
-const LEGACY_STORAGE_KEYS = ['goblin-heist-vtt:v5', 'goblin-heist-vtt:v4', 'goblin-heist-vtt:v3', 'goblin-heist-vtt:v2', 'goblin-heist-vtt:v1'];
+const STORAGE_KEY = 'goblin-heist-vtt:v7';
+const LEGACY_STORAGE_KEYS = ['goblin-heist-vtt:v6', 'goblin-heist-vtt:v5', 'goblin-heist-vtt:v4', 'goblin-heist-vtt:v3', 'goblin-heist-vtt:v2', 'goblin-heist-vtt:v1'];
 const watchOnly = new URLSearchParams(window.location.search).get('display') === 'player';
 const sender = globalThis.crypto?.randomUUID?.() ?? `tab-${Math.random().toString(36).slice(2)}`;
 const elements = {
@@ -96,6 +102,8 @@ const elements = {
   campaignPanel: document.querySelector('#campaign-panel'),
   urgePanel: document.querySelector('#urge-panel'),
   locationPanel: document.querySelector('#location-panel'),
+  entryPanel: document.querySelector('#entry-panel'),
+  worldPanel: document.querySelector('#location-world-panel'),
   breadcrumb: document.querySelector('#breadcrumb'),
   mapTitle: document.querySelector('#map-title'),
   mapDescription: document.querySelector('#map-description'),
@@ -154,6 +162,8 @@ let activeTool = 'move';
 let activeFilter = 'all';
 let cozyCategory = 'general';
 let cozyKind = 'random';
+let entryMapId = 'town';
+let entryActorId = null;
 let fogPainting = false;
 let focusTokenAfterRender = null;
 let toastTimeout = null;
@@ -290,6 +300,8 @@ function showToast(message) {
 
 function navigateTo(mapId) {
   if (watchOnly) return;
+  entryMapId = mapId;
+  entryActorId = null;
   try {
     const definition = getMapDefinition(mapId);
     if (!state.dmMode && definition.parent && mapId !== state.currentMapId && state.campaign.locations[mapId]?.unlocked !== true) {
@@ -357,10 +369,12 @@ function renderLocations() {
   elements.locationList.innerHTML = MAPS.map((map, index) => {
     const active = map.id === state.currentMapId;
     const locked = state.campaign.heat.chaseActive && map.id !== 'town';
+    const entry = map.parent ? state.campaign.locations[map.id] : null;
+    const entryClass = entry ? entry.unlocked === true ? ' unlocked' : entry.unlocked === false ? ' locked' : ' unresolved' : '';
     return `
-      <button class="location-button${active ? ' active' : ''}${locked ? ' locked' : ''}" type="button" data-map-id="${escapeHtml(map.id)}"${active ? ' aria-current="page"' : ''}${locked ? ' disabled title="The final pursuit must stay in town"' : ''}>
+      <button class="location-button${active ? ' active' : ''}${locked ? ' locked' : ''}${entryClass}" type="button" data-map-id="${escapeHtml(map.id)}"${active ? ' aria-current="page"' : ''}${locked ? ' disabled title="The final pursuit must stay in town"' : ''}>
         <span class="location-index">${String(index + 1).padStart(2, '0')}</span>
-        <span class="location-copy"><strong>${escapeHtml(map.shortName)}</strong><small>${escapeHtml(map.subtitle)}</small></span>
+        <span class="location-copy"><strong>${escapeHtml(map.shortName)}</strong><small>${escapeHtml(map.subtitle)}${entry ? ` · ${lockText(entry.unlocked)}` : ''}</small></span>
         <span class="location-arrow" aria-hidden="true">›</span>
       </button>
     `;
@@ -443,6 +457,9 @@ function renderPortals(definition, grid, exits = false) {
   return portals.map((portal) => {
     const metrics = portalMetrics(portal, grid);
     const { compact, anchorX, anchorY, zoneWidth, zoneHeight, labelWidth, labelHeight, labelX, labelY } = metrics;
+    const entry = exits ? null : state.campaign.locations[portal.target];
+    const entryClass = entry ? entry.unlocked === true ? ' unlocked' : entry.unlocked === false ? ' locked' : ' unresolved' : '';
+    const entryLabel = exits ? 'TOWN' : lockText(entry?.unlocked).toUpperCase();
     return `
       <g class="house-marker${exits ? ' exit-marker' : ''}">
         ${compact ? `<path class="house-leader" d="M${anchorX} ${anchorY}L${labelX} ${labelY}"/>` : ''}
@@ -450,7 +467,7 @@ function renderPortals(definition, grid, exits = false) {
         <g transform="translate(${labelX} ${labelY})">
           <rect class="house-label-bg" x="${-labelWidth / 2}" y="${-labelHeight / 2}" width="${labelWidth}" height="${labelHeight}" rx="${compact ? 5 : 7}"/>
           <text class="house-label-title${compact ? ' compact' : ''}" text-anchor="middle" y="${compact ? -2 : -3}">${escapeHtml(portal.label.toUpperCase())}</text>
-          <text class="house-label-subtitle${compact ? ' compact' : ''}" text-anchor="middle" y="${compact ? 9 : 13}">${exits ? 'TOWN' : 'ENTER'}</text>
+          <text class="house-label-subtitle${compact ? ' compact' : ''}${entryClass}" text-anchor="middle" y="${compact ? 9 : 13}">${entryLabel}</text>
         </g>
       </g>
     `;
@@ -905,8 +922,139 @@ function entryCheckHtml(check) {
   return `<div class="stealth-result ${check.success ? 'success' : 'failure'}"><strong>${escapeHtml(check.actorName)} · ${escapeHtml(check.scope)} · d20 ${check.roll} ${check.modifier >= 0 ? '+' : ''}${check.modifier} = ${check.total} vs DC ${check.dc}</strong><span>${check.success ? 'Success · Entry unlocked.' : 'Failure · Entry remains locked.'}</span></div>`;
 }
 
+function focusedDefinition() {
+  const mapId = state.currentMapId === 'town' ? entryMapId : state.currentMapId;
+  return getMapDefinition(mapId) ?? getMapDefinition('town');
+}
+
+function focusedLocation(definition) {
+  return definition.parent ? state.campaign.locations[definition.id] : null;
+}
+
+function focusedActor() {
+  const players = currentRuntimeMap().tokens.filter((token) => token.kind === 'player');
+  const selected = players.find((token) => token.id === selectedTokenId);
+  return selected ?? players.find((token) => token.id === entryActorId) ?? players[0] ?? null;
+}
+
+function locationSelector(definition) {
+  return `<label class="entry-map-picker"><span>Below-map location</span><select data-entry-map>${MAPS.map((map) => `<option value="${escapeHtml(map.id)}"${map.id === definition.id ? ' selected' : ''}>${escapeHtml(map.name)}</option>`).join('')}</select></label>`;
+}
+
+function renderEntry() {
+  const definition = focusedDefinition();
+  const location = focusedLocation(definition);
+  const actor = focusedActor();
+  const buildings = MAPS.filter((map) => map.parent);
+  const statusCounts = {
+    unlocked: buildings.filter((map) => state.campaign.locations[map.id].unlocked === true).length,
+    locked: buildings.filter((map) => state.campaign.locations[map.id].unlocked === false).length,
+    unresolved: buildings.filter((map) => state.campaign.locations[map.id].unlocked === null).length,
+  };
+  let body = '';
+  if (!location) {
+    body = `<div class="entry-town-summary"><div><strong>Select a building above to unlock it from here.</strong><p>You do not need to open the building first. Choose its defenses, acting goblin, entry roll or DM override, then open its map when ready.</p></div><div class="entry-status-counts"><span class="unlocked">${statusCounts.unlocked} unlocked</span><span class="locked">${statusCounts.locked} locked</span><span class="unresolved">${statusCounts.unresolved} unresolved</span></div></div>`;
+  } else {
+    const check = location.lastEntryCheck;
+    const externalCheck = check && !check.roomId ? check : null;
+    const overrideValue = location.unlocked === true ? 'false' : 'true';
+    body = `
+      <ol class="entry-sequence" aria-label="Entry sequence">
+        <li class="${location.defenseDc !== null ? 'complete' : 'current'}"><span>1</span>Roll defenses</li>
+        <li class="${actor ? 'complete' : 'current'}"><span>2</span>Choose goblin</li>
+        <li class="${location.unlocked === true ? 'complete' : 'current'}"><span>3</span>Roll or override</li>
+        <li><span>4</span>Open / enter</li>
+      </ol>
+      <div class="entry-config">
+        <label><span>Acting goblin</span><select data-entry-actor${currentRuntimeMap().tokens.some((token) => token.kind === 'player') ? '' : ' disabled'}>${currentRuntimeMap().tokens.filter((token) => token.kind === 'player').map((token) => `<option value="${escapeHtml(token.id)}"${actor?.id === token.id ? ' selected' : ''}>${escapeHtml(token.name)} · entry ${token.entry >= 0 ? '+' : ''}${token.entry ?? 0}</option>`).join('')}</select></label>
+        <div class="entry-defense"><span>Defense / stealth</span><strong>DC ${location.defenseDc ?? '—'} / ${location.residents === null ? '—' : 10 + location.residents}</strong><small>${location.defenseRolls.length ? escapeHtml(defenseRollText(location.defenseRolls, definition.rules.defense)) : escapeHtml(definition.rules.defense.label)}</small></div>
+      </div>
+      <div class="entry-external ${location.unlocked === true ? 'unlocked' : location.unlocked === false ? 'locked' : 'unresolved'}">
+        <div class="entry-status-copy"><span>External entry</span><strong>${lockText(location.unlocked)}</strong><small>${location.unlocked === true ? 'Players can enter. Open the map or let them click the building.' : location.defenseDc === null ? 'Roll the location first, or use a DM override.' : 'Roll d20 + entry against the DC, or override it as DM.'}</small></div>
+        <div class="entry-actions">
+          <button class="button secondary" type="button" data-entry-roll-location${location.defenseDc !== null ? ' disabled' : ''}>${location.defenseDc === null ? '1 · Roll location' : 'Location rolled'}</button>
+          <button class="button primary" type="button" data-entry-attempt="external"${location.defenseDc === null || location.unlocked === true || !actor ? ' disabled' : ''}>Roll entry d20</button>
+          <button class="button secondary" type="button" data-entry-override="external" data-value="${overrideValue}">DM · ${location.unlocked === true ? 'Lock' : 'Unlock'}</button>
+          ${location.unlocked !== null ? '<button class="button quiet" type="button" data-entry-override="external" data-value="">Reset to unresolved</button>' : ''}
+          ${location.unlocked === true && state.currentMapId !== definition.id ? `<button class="button primary" type="button" data-entry-open-map="${escapeHtml(definition.id)}">Open ${escapeHtml(definition.shortName)}</button>` : ''}
+        </div>
+      </div>
+      ${externalCheck ? entryCheckHtml(externalCheck) : ''}
+      <div class="entry-room-list"><h3>Room doors & locks</h3>${definition.doorRooms.map((room) => {
+        const lock = location.roomLocks[room.id];
+        const dc = lock.dc ?? location.defenseDc;
+        const open = state.maps[definition.id].doors[room.id];
+        const roomCheck = check?.roomId === room.id ? check : null;
+        return `<article class="entry-room ${lock.unlocked === true ? 'unlocked' : lock.unlocked === false ? 'locked' : 'unresolved'}"><div class="entry-room-heading"><div><strong>${escapeHtml(room.name)}</strong><small>${open ? 'Open' : 'Closed'} · ${lockText(lock.unlocked)} · DC ${dc ?? '—'}${lock.rolls.length ? ` · ${escapeHtml(defenseRollText(lock.rolls, definition.rules.defense))}` : ''}</small></div><span>${open ? 'OPEN' : lockText(lock.unlocked).toUpperCase()}</span></div><div class="entry-actions"><button class="button secondary" type="button" data-entry-room-attempt="${escapeHtml(room.id)}"${dc === null || lock.unlocked === true || !actor ? ' disabled' : ''}>Roll d20</button><button class="button secondary" type="button" data-entry-room-override="${escapeHtml(room.id)}" data-value="${lock.unlocked === true ? 'false' : 'true'}">DM · ${lock.unlocked === true ? 'Lock' : 'Unlock'}</button><button class="button quiet" type="button" data-entry-room-door="${escapeHtml(room.id)}"${!open && lock.unlocked !== true ? ' disabled' : ''}>${open ? 'Close door' : 'Open door'}</button>${lock.unlocked !== null ? `<button class="button quiet" type="button" data-entry-room-override="${escapeHtml(room.id)}" data-value="">Unresolved</button>` : ''}</div>${roomCheck ? entryCheckHtml(roomCheck) : ''}</article>`;
+      }).join('')}</div>
+      <div class="entry-footer"><p>Entry succeeds when the total meets or beats DC. A successful room roll unlocks and opens that door. DM overrides never roll.</p><button class="button quiet" type="button" data-entry-reset-location>Reset generated rolls</button></div>
+    `;
+  }
+  elements.entryPanel.innerHTML = `
+    <div class="section-heading"><div><p class="eyebrow">DM workflow · directly below the map</p><h2>Entry & unlocking</h2></div><span class="count-badge">Roll → choose → unlock → enter</span></div>
+    ${locationSelector(definition)}
+    ${body}
+  `;
+}
+
+function roomNameAt(definition, x, y) {
+  return definition.doorRooms.find((room) => x >= room.x && x < room.x + room.width && y >= room.y && y < room.y + room.height)?.name ?? 'Main area';
+}
+
+function npcWorldCard(token, definition) {
+  const room = roomNameAt(definition, token.x, token.y);
+  return `<article class="world-npc-card"><div class="world-card-heading"><div><strong>${escapeHtml(token.name)}</strong><small>${escapeHtml(formatKind(token))} · ${token.sleeping ? 'Sleeping' : 'Awake'} · ${escapeHtml(room)}</small></div><span class="world-status ${token.sleeping ? 'sleeping' : 'awake'}">${token.sleeping ? 'Z' : 'AWAKE'}</span></div><div class="world-stat-line"><span>HP ${token.hp}/${token.maxHp}</span><span>AC ${token.ac ?? '—'}</span><span>Speed ${token.speed ?? '—'}</span><span>Stealth ${token.stealth >= 0 ? '+' : ''}${token.stealth ?? 0}</span><span>Square ${token.x + 1}, ${token.y + 1}</span></div><p>${escapeHtml(token.ability || 'No special abilities recorded.')}</p><label><span>Appearance, personality, quote & secrets</span><textarea rows="3" data-npc-notes="${escapeHtml(token.id)}" placeholder="What should the DM remember or riff from?">${escapeHtml(token.notes ?? '')}</textarea></label></article>`;
+}
+
+function renderWorld() {
+  const definition = focusedDefinition();
+  const location = focusedLocation(definition);
+  const runtime = state.maps[definition.id];
+  const npcs = runtime.tokens.filter((token) => token.kind !== 'player');
+  const openGroups = [...elements.worldPanel.querySelectorAll('details')].map((group) => group.open);
+  const openAttribute = (index) => (openGroups[index] ?? true) ? ' open' : '';
+  const openMapButton = state.currentMapId !== definition.id ? `<button class="button primary" type="button" data-world-open-map="${escapeHtml(definition.id)}">Open ${escapeHtml(definition.shortName)} map</button>` : '';
+  let body = '';
+  if (!location) {
+    body = `
+      <p class="world-description">${escapeHtml(LOCATION_WORLD_DESCRIPTIONS.town)}</p>
+      <div class="world-section-heading"><div><h3>Village locations</h3><p>Select any building to inspect its entry workflow and world below the town map.</p></div></div>
+      <div class="world-location-grid">${MAPS.filter((map) => map.parent).map((map) => {
+        const entry = state.campaign.locations[map.id];
+        return `<button type="button" class="world-location-card ${entry.unlocked === true ? 'unlocked' : entry.unlocked === false ? 'locked' : 'unresolved'}" data-world-select-map="${escapeHtml(map.id)}"><span><strong>${escapeHtml(map.name)}</strong><small>${lockText(entry.unlocked)} · ${entry.residents === null ? 'Residents not rolled' : `${entry.residents} residents`}</small></span><span>Inspect →</span></button>`;
+      }).join('')}</div>
+      <details class="world-details"${openAttribute(0)}><summary>NPCs & creatures in town · ${npcs.length}</summary><div class="world-card-grid">${npcs.map((token) => npcWorldCard(token, definition)).join('')}</div></details>
+    `;
+  } else {
+    const world = location.world;
+    const known = [...definition.features, ...definition.furniture].filter((item) => item.label).map((item) => ({ label: item.label, room: roomNameAt(definition, item.x, item.y) })).filter((item, index, items) => items.findIndex((candidate) => candidate.label === item.label && candidate.room === item.room) === index);
+    const discovery = location.cozyDiscovery;
+    body = `
+      <div class="world-actions"><button class="button primary" type="button" data-world-generate>Generate & append prompts</button><button class="button secondary" type="button" data-world-add-content>Add clutter / trap</button><button class="button secondary" type="button" data-world-add-hook>Add chaos hook</button>${openMapButton}</div>
+      <p class="rules-note">Generation appends app-defined prompts and fills empty descriptions and NPC notes. Nonempty descriptions, contents, hooks, and NPC writing are preserved. Field edits save when you leave the field.</p>
+      <label class="world-description-field"><span>Read-aloud description & atmosphere · edit freely</span><textarea rows="4" data-world-field="description">${escapeHtml(world.description)}</textarea></label>
+      <details class="world-details"${openAttribute(0)}><summary>Contents, furniture & booby traps · ${world.contents.length} custom</summary>
+        <div class="world-baseline"><strong>Chapter 2 baseline</strong><p>${escapeHtml(location.generatedInventory)}</p><div class="world-chip-list">${known.map((item) => `<span>${escapeHtml(item.label)}<small>${escapeHtml(item.room)}</small></span>`).join('')}</div><p><strong>Household magic:</strong> ${escapeHtml(definition.magicItem.name)} · ${escapeHtml(state.campaign.magicItems[definition.id].status)} · ${escapeHtml(definition.magicItem.result)}</p>${discovery?.success ? `<p><strong>Discovered cozy:</strong> ${escapeHtml(discovery.items.map((item) => `${item.name}${item.collected ? ' (collected)' : ''}`).join(', '))}</p>` : ''}</div>
+        <div class="world-card-grid">${world.contents.map((item) => `<article class="world-content-card"><div class="world-card-heading"><label><span>Contents / object</span><input data-world-content-field="name" data-content-id="${escapeHtml(item.id)}" value="${escapeHtml(item.name)}"></label><button class="icon-button" type="button" data-world-remove-content="${escapeHtml(item.id)}" aria-label="Remove ${escapeHtml(item.name)}">×</button></div><label><span>Room or area</span><select data-world-content-field="roomId" data-content-id="${escapeHtml(item.id)}"><option value="">Main area</option>${definition.doorRooms.map((room) => `<option value="${escapeHtml(room.id)}"${item.roomId === room.id ? ' selected' : ''}>${escapeHtml(room.name)}</option>`).join('')}</select></label><label><span>Visible detail</span><textarea rows="3" data-world-content-field="detail" data-content-id="${escapeHtml(item.id)}" placeholder="What do the players notice?">${escapeHtml(item.detail)}</textarea></label><label><span>Optional booby trap / chaos</span><textarea rows="2" data-world-content-field="chaos" data-content-id="${escapeHtml(item.id)}" placeholder="Trigger, effect, and how players can exploit it">${escapeHtml(item.chaos)}</textarea></label></article>`).join('')}</div>
+        ${world.contents.length ? '' : '<p class="world-empty">No custom clutter yet. Generate a packed room or add one object and trap at a time.</p>'}
+      </details>
+      <details class="world-details"${openAttribute(1)}><summary>NPCs & residents · ${npcs.length}</summary><div class="world-card-grid">${npcs.map((token) => npcWorldCard(token, definition)).join('')}</div>${npcs.length ? '' : '<p class="world-empty">No NPCs on this map. Use the placement picker to add residents or creatures.</p>'}</details>
+      <details class="world-details"${openAttribute(2)}><summary>Executable chaos hooks · ${world.hooks.filter((hook) => hook.armed && !hook.triggered).length} armed</summary><div class="world-card-grid">${world.hooks.map((hook) => `<article class="world-hook-card${hook.triggered ? ' triggered' : ''}"><div class="world-card-heading"><label><span>Chaos hook</span><input data-world-hook-field="name" data-hook-id="${escapeHtml(hook.id)}" value="${escapeHtml(hook.name)}"></label><span class="world-status ${hook.triggered ? 'triggered' : hook.armed ? 'armed' : ''}">${hook.triggered ? 'TRIGGERED' : hook.armed ? 'ARMED' : 'SAFE'}</span></div><label><span>Trigger</span><textarea rows="2" data-world-hook-field="trigger" data-hook-id="${escapeHtml(hook.id)}">${escapeHtml(hook.trigger)}</textarea></label><label><span>Effect & improvisation opportunity</span><textarea rows="3" data-world-hook-field="effect" data-hook-id="${escapeHtml(hook.id)}">${escapeHtml(hook.effect)}</textarea></label><div class="entry-actions"><button class="button primary" type="button" data-world-trigger-hook="${escapeHtml(hook.id)}"${hook.triggered || !hook.armed ? ' disabled' : ''}>Trigger chaos</button>${hook.triggered ? `<button class="button secondary" type="button" data-world-rearm-hook="${escapeHtml(hook.id)}">Rearm</button>` : ''}<button class="button quiet" type="button" data-world-remove-hook="${escapeHtml(hook.id)}">Remove</button></div></article>`).join('')}</div>${world.hooks.length ? '' : '<p class="world-empty">No chaos hooks yet. Generate prompts or add a trigger and effect of your own.</p>'}</details>
+    `;
+  }
+  elements.worldPanel.innerHTML = `
+    <div class="section-heading"><div><p class="eyebrow">DM worldbuilding · directly below the map</p><h2>${escapeHtml(definition.name)} · world & NPCs</h2></div><span class="count-badge">DM only · editable</span></div>
+    ${locationSelector(definition)}
+    ${body}
+  `;
+}
+
 function renderLocation() {
   const definition = currentDefinition();
+  if (focusedDefinition().id !== definition.id) {
+    elements.locationPanel.innerHTML = `<p class="rules-note">Advanced controls follow the open map. ${escapeHtml(focusedDefinition().name)} is ready in the entry and world panels above; use its Open map button to edit these advanced rules.</p>`;
+    return;
+  }
   if (!definition.parent) {
     const weather = getWeather(state.campaign.weather);
     elements.locationPanel.innerHTML = `
@@ -928,31 +1076,18 @@ function renderLocation() {
   const cozyRules = definition.cozyRules;
   const cozyChance = cozyRules.boostCategory === cozyCategory ? cozyRules.boostChance : cozyRules.chance;
   elements.locationPanel.innerHTML = `
-    <p class="eyebrow">Chapter 2 location</p><h2>Defenses & residents</h2>
+    <p class="eyebrow">Advanced location rules</p><h2>Cozy, magic & residents</h2>
     <p class="rules-note">${escapeHtml(definition.rules.defense.label)} · ${escapeHtml(definition.rules.residents.label)}</p>
     <div class="location-numbers">
       <label class="compact-field">Defense DC<input type="number" min="0" max="999" data-location-field="defenseDc" value="${location.defenseDc ?? ''}" placeholder="Roll"></label>
       <label class="compact-field">Residents<input type="number" min="0" max="99" data-location-field="residents" value="${location.residents ?? ''}" placeholder="Roll"></label>
     </div>
-    <div class="lock-summary ${location.unlocked === true ? 'unlocked' : location.unlocked === false ? 'locked' : 'unresolved'}">
-      <span>External entry</span><strong>${lockText(location.unlocked)}</strong>
-    </div>
-    <label class="compact-field">External lock override<select data-location-field="unlocked">
-      <option value=""${location.unlocked === null ? ' selected' : ''}>Unresolved</option>
-      <option value="false"${location.unlocked === false ? ' selected' : ''}>Locked</option>
-      <option value="true"${location.unlocked === true ? ' selected' : ''}>Unlocked</option>
-    </select></label>
     <p class="stealth-dc">Stealth DC <strong>${stealthDc}</strong> · 10 + residents</p>
     ${location.defenseRolls.length ? `<p class="rules-note">Defense dice: <strong>${defenseRollText(location.defenseRolls, definition.rules.defense)}</strong> = DC ${location.defenseDc}.</p>` : ''}
-    <button class="button secondary full-width" type="button" data-roll-location${location.defenseDc !== null ? ' disabled' : ''}>${location.defenseDc === null ? 'Roll Chapter 2 location' : 'Location generated'}</button>
-    <button class="button secondary full-width" type="button" data-attempt-external${location.defenseDc === null || location.unlocked === true ? ' disabled' : ''}>Attempt external entry d20</button>
-    <p class="rules-note">Entry rolls use the selected goblin, or the first goblin on this map when none is selected.</p>
-    ${entryCheckHtml(location.lastEntryCheck)}
     ${location.stableHand ? '<p class="rules-note">Stable hand working late · The stable is brightly lit.</p>' : ''}
     ${location.lighting ? `<p class="rules-note">Stable lighting: <strong>${escapeHtml(location.lighting)}</strong>.</p>` : ''}
     ${location.guestRoomsOccupied !== null ? `<p class="rules-note">Occupied guest rooms: <strong>${location.guestRoomsOccupied}</strong> · Separate defense rolled for every tavern room.</p>` : ''}
     ${state.campaign.pursuitLevel === 0 && definition.id === 'tavern' ? `<p class="rules-note">Pursuit is 0 · ${escapeHtml(getAdventurer(state.campaign.adventurerId).name)} is in the taproom.</p>` : ''}
-    <button class="button quiet full-width" type="button" data-reset-location>Reset generated rolls</button>
     <div class="cozy-discovery">
       <h3>Contents & cozy discovery</h3>
       <p class="rules-note"><strong>PDF baseline:</strong> ${escapeHtml(location.generatedInventory)}</p>
@@ -969,12 +1104,6 @@ function renderLocation() {
       ${discovery ? `<div class="stealth-result ${discovery.success ? 'success' : 'failure'}"><strong>d100 ${discovery.roll} vs ${discovery.chance}% · ${discovery.success ? 'Contents found' : 'No extra cozy found'}</strong><span>${escapeHtml(discovery.category)} · ${escapeHtml(discovery.kind)}</span></div>` : ''}
       ${discovery?.items.map((cozy, index) => `<div class="cozy-item"><span>${escapeHtml(cozy.name)}<small>${cozy.special ? `Special cozy · Appendix A #${escapeHtml(cozy.id ?? '—')}` : cozy.shopping ? 'Shopping list · app-defined placement' : 'Ordinary cozy · app-defined table'}</small></span><button type="button" data-collect-cozy="${index}"${cozy.collected ? ' disabled' : ''}>${cozy.collected ? 'Collected' : 'Collect'}</button></div>`).join('') ?? ''}
     </div>
-    <div class="door-controls"><h3>Room doors & locks</h3><p class="rules-note">Tavern rooms roll separate PDF defenses. Other interior doors start unlocked; use the override if your table needs a lock.</p>${definition.doorRooms.map((room) => {
-      const lock = location.roomLocks[room.id];
-      const dc = lock.dc ?? location.defenseDc;
-      const open = currentRuntimeMap().doors[room.id];
-      return `<div class="door-lock-row"><button type="button" data-door-toggle="${escapeHtml(room.id)}" class="${open ? 'open' : 'closed'}"${!open && lock.unlocked !== true ? ' disabled' : ''}><span>${escapeHtml(room.name)}</span><strong>${open ? 'Open' : 'Closed'} · ${lockText(lock.unlocked)} · DC ${dc ?? '—'}${lock.rolls.length ? ` (${defenseRollText(lock.rolls, definition.rules.defense)})` : ''}</strong></button><div><label class="compact-field">Override<select data-room-lock-state="${escapeHtml(room.id)}"><option value=""${lock.unlocked === null ? ' selected' : ''}>Unresolved</option><option value="false"${lock.unlocked === false ? ' selected' : ''}>Locked</option><option value="true"${lock.unlocked === true ? ' selected' : ''}>Unlocked</option></select></label><button type="button" data-room-attempt="${escapeHtml(room.id)}"${dc === null || lock.unlocked === true ? ' disabled' : ''}>Attempt d20</button></div></div>`;
-    }).join('')}</div>
     <div class="magic-controls">
       <h3>Household magic</h3>
       <p class="rules-note">${escapeHtml(item.name)} · <strong>${escapeHtml(magic.status)}</strong></p>
@@ -1115,6 +1244,8 @@ function render() {
   renderQuarter();
   renderCampaign();
   renderUrge();
+  renderEntry();
+  renderWorld();
   renderLocation();
   renderCountdown();
   renderTimer();
@@ -1646,6 +1777,182 @@ elements.campaignPanel.addEventListener('click', (event) => {
   }
 });
 
+function changeFocusedMap(mapId) {
+  entryMapId = mapId;
+  entryActorId = null;
+  if (state.currentMapId !== 'town' && mapId !== state.currentMapId) navigateTo(mapId);
+  else render();
+}
+
+function attemptFocusedEntry(mapId, roomId = null) {
+  const actor = focusedActor();
+  const next = attemptEntry(state, mapId, roomId, actor?.id ?? null);
+  const check = next.campaign.locations[mapId].lastEntryCheck;
+  if (!check) {
+    showToast('That entry is already unlocked.');
+    return;
+  }
+  commit(next, `${check.actorName} · ${roomId ?? 'external entry'} · ${check.total} vs DC ${check.dc} · ${check.success ? 'Success · Unlocked.' : 'Failure · Still locked.'}`);
+}
+
+elements.entryPanel.addEventListener('change', (event) => {
+  if (watchOnly || !state.dmMode) return;
+  const mapSelect = event.target.closest('[data-entry-map]');
+  if (mapSelect) {
+    changeFocusedMap(mapSelect.value);
+    return;
+  }
+  const actorSelect = event.target.closest('[data-entry-actor]');
+  if (actorSelect) {
+    entryActorId = actorSelect.value;
+    selectedTokenId = actorSelect.value;
+    render();
+  }
+});
+
+elements.entryPanel.addEventListener('click', (event) => {
+  if (watchOnly || !state.dmMode) return;
+  const mapId = focusedDefinition().id;
+  try {
+    const openMap = event.target.closest('[data-entry-open-map]');
+    if (openMap) {
+      navigateTo(openMap.dataset.entryOpenMap);
+      return;
+    }
+    if (event.target.closest('[data-entry-roll-location]')) {
+      const next = rollLocation(state, mapId);
+      const location = next.campaign.locations[mapId];
+      commit(next, `${focusedDefinition().name} · Defense DC ${location.defenseDc} · ${location.residents} residents · ${lockText(location.unlocked)}.`);
+      return;
+    }
+    const attempt = event.target.closest('[data-entry-attempt]');
+    if (attempt) {
+      attemptFocusedEntry(mapId);
+      return;
+    }
+    const override = event.target.closest('[data-entry-override]');
+    if (override) {
+      const unlocked = override.dataset.value === '' ? null : override.dataset.value === 'true';
+      commit(updateLocation(state, mapId, { unlocked }), `${focusedDefinition().name} external entry marked ${lockText(unlocked).toLowerCase()} by the DM.`);
+      return;
+    }
+    const roomAttempt = event.target.closest('[data-entry-room-attempt]');
+    if (roomAttempt) {
+      attemptFocusedEntry(mapId, roomAttempt.dataset.entryRoomAttempt);
+      return;
+    }
+    const roomOverride = event.target.closest('[data-entry-room-override]');
+    if (roomOverride) {
+      const roomId = roomOverride.dataset.entryRoomOverride;
+      const unlocked = roomOverride.dataset.value === '' ? null : roomOverride.dataset.value === 'true';
+      commit(setRoomLock(state, roomId, unlocked, undefined, mapId), `${roomId} marked ${lockText(unlocked).toLowerCase()} by the DM.`);
+      return;
+    }
+    const roomDoor = event.target.closest('[data-entry-room-door]');
+    if (roomDoor) {
+      const roomId = roomDoor.dataset.entryRoomDoor;
+      const open = !state.maps[mapId].doors[roomId];
+      commit(setDoor(state, roomId, open, mapId), `${roomId} ${open ? 'opened' : 'closed'}.`);
+      return;
+    }
+    if (event.target.closest('[data-entry-reset-location]')) {
+      commit(resetLocationGeneration(state, mapId), `${focusedDefinition().name} generated rolls reset · World prompts and collected loot preserved.`);
+    }
+  } catch (error) {
+    showToast(error.message);
+  }
+});
+
+elements.worldPanel.addEventListener('change', (event) => {
+  if (watchOnly || !state.dmMode) return;
+  const mapSelect = event.target.closest('[data-entry-map]');
+  if (mapSelect) {
+    changeFocusedMap(mapSelect.value);
+    return;
+  }
+  const mapId = focusedDefinition().id;
+  const location = state.campaign.locations[mapId];
+  try {
+    const description = event.target.closest('[data-world-field]');
+    if (description && location) {
+      commit(updateLocationWorld(state, mapId, { description: description.value }));
+      return;
+    }
+    const contentField = event.target.closest('[data-world-content-field]');
+    if (contentField && location) {
+      const contents = location.world.contents.map((item) => item.id === contentField.dataset.contentId ? { ...item, [contentField.dataset.worldContentField]: contentField.value } : item);
+      commit(updateLocationWorld(state, mapId, { contents }));
+      return;
+    }
+    const hookField = event.target.closest('[data-world-hook-field]');
+    if (hookField && location) {
+      const hooks = location.world.hooks.map((item) => item.id === hookField.dataset.hookId ? { ...item, [hookField.dataset.worldHookField]: hookField.value } : item);
+      commit(updateLocationWorld(state, mapId, { hooks }));
+      return;
+    }
+    const npcNotes = event.target.closest('[data-npc-notes]');
+    if (npcNotes) commit(updateTokenDetails(state, npcNotes.dataset.npcNotes, { notes: npcNotes.value }, mapId));
+  } catch (error) {
+    showToast(error.message);
+  }
+});
+
+elements.worldPanel.addEventListener('click', (event) => {
+  if (watchOnly || !state.dmMode) return;
+  try {
+    const selectMap = event.target.closest('[data-world-select-map]');
+    if (selectMap) {
+      entryMapId = selectMap.dataset.worldSelectMap;
+      entryActorId = null;
+      render();
+      return;
+    }
+    const openMap = event.target.closest('[data-world-open-map]');
+    if (openMap) {
+      navigateTo(openMap.dataset.worldOpenMap);
+      return;
+    }
+    const mapId = focusedDefinition().id;
+    const location = state.campaign.locations[mapId];
+    if (event.target.closest('[data-world-generate]')) {
+      const next = generateLocationWorld(state, mapId);
+      commit(next, `${focusedDefinition().name} · ${next.campaign.locations[mapId].world.contents.length} contents and ${next.campaign.locations[mapId].world.hooks.length} chaos hooks · Empty NPC notes filled.`);
+      return;
+    }
+    if (event.target.closest('[data-world-add-content]')) {
+      commit(addLocationContent(state, mapId), 'New clutter added · Edit its detail, room, and optional trap.');
+      return;
+    }
+    if (event.target.closest('[data-world-add-hook]')) {
+      commit(addLocationHook(state, mapId), 'New chaos hook added · Add a trigger and effect, then arm it when ready.');
+      return;
+    }
+    const removeContent = event.target.closest('[data-world-remove-content]');
+    if (removeContent && location) {
+      commit(updateLocationWorld(state, mapId, { contents: location.world.contents.filter((item) => item.id !== removeContent.dataset.worldRemoveContent) }), 'Clutter removed.');
+      return;
+    }
+    const removeHook = event.target.closest('[data-world-remove-hook]');
+    if (removeHook && location) {
+      commit(updateLocationWorld(state, mapId, { hooks: location.world.hooks.filter((item) => item.id !== removeHook.dataset.worldRemoveHook) }), 'Chaos hook removed.');
+      return;
+    }
+    const trigger = event.target.closest('[data-world-trigger-hook]');
+    if (trigger) {
+      const next = triggerLocationHook(state, mapId, trigger.dataset.worldTriggerHook);
+      commit(next, next.campaign.heat.interactionLog[0]?.text ?? 'Chaos triggered.');
+      return;
+    }
+    const rearm = event.target.closest('[data-world-rearm-hook]');
+    if (rearm && location) {
+      const hooks = location.world.hooks.map((item) => item.id === rearm.dataset.worldRearmHook ? { ...item, armed: true, triggered: false } : item);
+      commit(updateLocationWorld(state, mapId, { hooks }), 'Chaos hook rearmed.');
+    }
+  } catch (error) {
+    showToast(error.message);
+  }
+});
+
 elements.locationPanel.addEventListener('change', (event) => {
   if (watchOnly) return;
   const category = event.target.closest('[data-cozy-category]');
@@ -1660,21 +1967,10 @@ elements.locationPanel.addEventListener('change', (event) => {
     renderLocation();
     return;
   }
-  const roomLock = event.target.closest('[data-room-lock-state]');
-  if (roomLock) {
-    const unlocked = roomLock.value === '' ? null : roomLock.value === 'true';
-    try {
-      commit(setRoomLock(state, roomLock.dataset.roomLockState, unlocked), `${currentDefinition().doorRooms.find((room) => room.id === roomLock.dataset.roomLockState)?.name ?? 'Door'} marked ${lockText(unlocked).toLowerCase()} by the DM.`);
-    } catch (error) {
-      showToast(error.message);
-    }
-    return;
-  }
   const field = event.target.closest('[data-location-field]');
   if (!field || !currentDefinition().parent) return;
   const name = field.dataset.locationField;
   let value = field.value;
-  if (name === 'unlocked') value = value === '' ? null : value === 'true';
   if (name === 'defenseDc' || name === 'residents') value = value === '' ? null : Number(value);
   try {
     commit(updateLocation(state, state.currentMapId, { [name]: value }));
@@ -1685,14 +1981,6 @@ elements.locationPanel.addEventListener('change', (event) => {
 
 elements.locationPanel.addEventListener('click', (event) => {
   if (watchOnly) return;
-  if (event.target.closest('[data-reset-location]')) {
-    try {
-      commit(resetLocationGeneration(state), 'Generated defenses, residents, locks, cozy discovery, and room doors reset · Collected inventory is kept.');
-    } catch (error) {
-      showToast(error.message);
-    }
-    return;
-  }
   if (event.target.closest('[data-roll-cozy]')) {
     try {
       const next = rollCozyDiscovery(state, state.currentMapId, { category: cozyCategory, kind: cozyKind });
@@ -1710,23 +1998,6 @@ elements.locationPanel.addEventListener('click', (event) => {
       const discovery = next.campaign.locations[state.currentMapId].cozyDiscovery;
       const item = discovery.items[Number(collectButton.dataset.collectCozy)];
       commit(next, `${item.name} collected · Added to the shared campaign inventory.`);
-    } catch (error) {
-      showToast(error.message);
-    }
-    return;
-  }
-  const externalAttempt = event.target.closest('[data-attempt-external]');
-  const roomAttempt = event.target.closest('[data-room-attempt]');
-  if (externalAttempt || roomAttempt) {
-    const roomId = roomAttempt?.dataset.roomAttempt ?? null;
-    try {
-      const next = attemptEntry(state, state.currentMapId, roomId, selectedTokenId);
-      const check = next.campaign.locations[state.currentMapId].lastEntryCheck;
-      if (!check) {
-        showToast('That entry is already unlocked.');
-        return;
-      }
-      commit(next, `${check.actorName} · ${roomId ?? 'external entry'} · ${check.total} vs DC ${check.dc} · ${check.success ? 'Success · Unlocked.' : 'Failure · Still locked.'}`);
     } catch (error) {
       showToast(error.message);
     }
@@ -1763,26 +2034,6 @@ elements.locationPanel.addEventListener('click', (event) => {
       showToast(error.message);
     }
     return;
-  }
-  const doorButton = event.target.closest('[data-door-toggle]');
-  if (doorButton) {
-    const room = currentDefinition().doorRooms.find((item) => item.id === doorButton.dataset.doorToggle);
-    if (!room) return;
-    const open = !currentRuntimeMap().doors[room.id];
-    try {
-      commit(setDoor(state, room.id, open), `${room.name} ${open ? 'opened' : 'closed'}.`);
-    } catch (error) {
-      showToast(error.message);
-    }
-    return;
-  }
-  if (!event.target.closest('[data-roll-location]')) return;
-  try {
-    const next = rollLocation(state);
-    const location = next.campaign.locations[state.currentMapId];
-    commit(next, `Defense DC ${location.defenseDc} · ${location.residents} residents · ${lockText(location.unlocked)} · Stealth DC ${10 + location.residents} · Baseline contents updated.`);
-  } catch (error) {
-    showToast(error.message);
   }
 });
 

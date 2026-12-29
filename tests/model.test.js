@@ -6,6 +6,7 @@ import {
   GOBLINS,
   GOBLIN_URGES,
   HEAT_CONDITIONS,
+  LOCATION_WORLD_DESCRIPTIONS,
   MAPS,
   MAP_DIMENSIONS,
   ORDINARY_COZIES,
@@ -19,6 +20,8 @@ import {
 import { renderRoomArt } from '../src/room-images.js';
 import {
   addCampaignCharacter,
+  addLocationContent,
+  addLocationHook,
   addToken,
   adjustHp,
   adjustPursuit,
@@ -35,6 +38,7 @@ import {
   cozyOutcome,
   createInitialState,
   elapsedSeconds,
+  generateLocationWorld,
   heatInteractionKey,
   interactHeat,
   missUrge,
@@ -77,8 +81,10 @@ import {
   takeMagicItem,
   triggerFinalPursuit,
   triggerHeat,
+  triggerLocationHook,
   urgeNextRemaining,
   updateLocation,
+  updateLocationWorld,
   updateTokenDetails,
   useMagicItem,
 } from '../src/model.js';
@@ -105,6 +111,23 @@ test('campaign data contains ten visitable buildings including the inn', () => {
   for (const house of houses) {
     assert.ok(house.tokens.some((token) => token.kind === 'npc' && token.sleeping), house.id);
   }
+});
+
+test('entry and world modules are full-width below-map DM-only sections', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const leftStart = html.indexOf('<aside class="sidebar left-sidebar');
+  const tableStart = html.indexOf('<section class="table-area"');
+  const left = html.slice(leftStart, tableStart);
+  const mapFrame = html.indexOf('id="map-frame"');
+  const entry = html.indexOf('id="entry-panel"');
+  const world = html.indexOf('id="location-world-panel"');
+  const advanced = html.indexOf('id="location-panel"');
+  const right = html.indexOf('<aside class="sidebar right-sidebar');
+  assert.ok(mapFrame < entry && entry < world && world < advanced && advanced < right);
+  assert.match(html.slice(entry - 100, entry), /dm-only/);
+  assert.match(html.slice(world - 100, world), /dm-only/);
+  assert.equal(left.includes('id="location-panel"'), false);
+  assert.match(html.slice(advanced - 160, advanced), /location-rules-section dm-only/);
 });
 
 test('PDF creature templates use the Appendix B stats', () => {
@@ -253,7 +276,7 @@ test('town artwork is readable and every interior renders distinct data-driven a
 
 test('initial town fog leaves starting vision clear and interiors fog only closed rooms', () => {
   const state = createInitialState();
-  assert.equal(state.version, 6);
+  assert.equal(state.version, 7);
   assert.ok(state.maps.town.fog.length > 0);
   assert.ok(state.maps.town.fog.length < 600);
   for (const token of getMapDefinition('town').tokens.filter((item) => item.kind === 'player')) {
@@ -742,6 +765,90 @@ test('reset location generation clears rolls and doors but preserves custom toke
   assert.throws(() => resetLocationGeneration(createInitialState(), 'town'), /generated rules/);
 });
 
+test('world generation appends packed prompts off-map without overwriting DM writing', () => {
+  const initial = createInitialState();
+  for (const map of MAPS) assert.ok(LOCATION_WORLD_DESCRIPTIONS[map.id], map.id);
+  let state = updateLocationWorld(initial, 'holly-house', { description: 'My custom read-aloud text' });
+  state = updateTokenDetails(state, 'holly-house-resident', { notes: 'Keep this NPC writing' }, 'holly-house');
+  state = addLocationContent(state, 'holly-house');
+  state = addLocationHook(state, 'holly-house');
+  const existingContent = state.campaign.locations['holly-house'].world.contents[0];
+  const existingHook = state.campaign.locations['holly-house'].world.hooks[0];
+  const generated = generateLocationWorld(state, 'holly-house', low);
+  const world = generated.campaign.locations['holly-house'].world;
+  assert.equal(generated.currentMapId, 'town');
+  assert.equal(generated.maps.town.tokens.length, initial.maps.town.tokens.length);
+  assert.equal(world.description, 'My custom read-aloud text');
+  assert.equal(world.contents.length, 9);
+  assert.equal(world.hooks.length, 3);
+  assert.deepEqual(world.contents[0], existingContent);
+  assert.deepEqual(world.hooks[0], existingHook);
+  assert.equal(new Set([...world.contents, ...world.hooks].map((item) => item.id)).size, world.contents.length + world.hooks.length);
+  assert.ok(world.contents.slice(1).every((item) => item.name && item.detail && item.chaos && item.roomId === 'bedroom'));
+  assert.equal(generated.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').notes, 'Keep this NPC writing');
+  assert.match(generated.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-cat-holly').notes, /Appearance:/);
+  assert.deepEqual(normalizeState(generated).campaign.locations['holly-house'].world, world);
+  const reset = resetLocationGeneration(generated, 'holly-house');
+  assert.deepEqual(reset.campaign.locations['holly-house'].world, world);
+  assert.equal(reset.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').notes, 'Keep this NPC writing');
+  const cleared = updateLocationWorld(initial, 'holly-house', { description: '' });
+  const refreshed = generateLocationWorld(cleared, 'holly-house', low);
+  assert.match(refreshed.campaign.locations['holly-house'].world.description, /Somewhere out of sight/);
+  assert.throws(() => generateLocationWorld(state, 'town', low), /inside buildings/);
+});
+
+test('chaos hooks trigger, log, and rearm without changing pursuit automatically', () => {
+  const generated = generateLocationWorld(createInitialState(), 'stable', low);
+  const hook = generated.campaign.locations.stable.world.hooks[0];
+  const pursuit = generated.campaign.pursuitLevel;
+  const triggered = triggerLocationHook(generated, 'stable', hook.id);
+  const triggeredHook = triggered.campaign.locations.stable.world.hooks[0];
+  assert.equal(triggeredHook.triggered, true);
+  assert.equal(triggeredHook.armed, false);
+  assert.equal(triggered.campaign.pursuitLevel, pursuit);
+  assert.equal(triggered.campaign.heat.interactionLog[0].conditionId, `world:stable:${hook.id}`);
+  assert.match(triggered.campaign.heat.interactionLog[0].text, /Every cupboard rattles/);
+  assert.throws(() => triggerLocationHook(triggered, 'stable', hook.id), /already been triggered/);
+  const rearmed = updateLocationWorld(triggered, 'stable', {
+    hooks: triggered.campaign.locations.stable.world.hooks.map((item) => item.id === hook.id ? { ...item, armed: true, triggered: false } : item),
+  });
+  assert.equal(rearmed.campaign.locations.stable.world.hooks[0].armed, true);
+  assert.equal(rearmed.campaign.locations.stable.world.hooks[0].triggered, false);
+  assert.throws(() => triggerLocationHook(rearmed, 'stable', 'missing'), /not in this location/);
+});
+
+test('version 6 saves gain world descriptions and NPC notes without losing progress', () => {
+  const current = createInitialState();
+  const locations = Object.fromEntries(Object.entries(current.campaign.locations).map(([mapId, location]) => {
+    const copy = { ...location };
+    delete copy.world;
+    return [mapId, copy];
+  }));
+  const version6 = {
+    ...current,
+    version: 6,
+    maps: {
+      ...current.maps,
+      'holly-house': {
+        ...current.maps['holly-house'],
+        tokens: current.maps['holly-house'].tokens.map((token) => {
+          const copy = { ...token };
+          delete copy.notes;
+          return copy;
+        }),
+      },
+    },
+    campaign: { ...current.campaign, inventory: ['Keep me'], locations },
+  };
+  const migrated = normalizeState(version6);
+  assert.equal(migrated.version, 7);
+  assert.deepEqual(migrated.campaign.inventory, ['Keep me']);
+  assert.equal(migrated.campaign.locations['holly-house'].world.description, LOCATION_WORLD_DESCRIPTIONS['holly-house']);
+  assert.deepEqual(migrated.campaign.locations['holly-house'].world.contents, []);
+  assert.deepEqual(migrated.campaign.locations['holly-house'].world.hooks, []);
+  assert.equal(migrated.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').notes, '');
+});
+
 test('gubbin and special event tables use their PDF ranges', () => {
   const state = createInitialState();
   assert.equal(rollGubbin(state, low).campaign.lastGubbin, 1);
@@ -837,7 +944,7 @@ test('legacy local tables migrate town coordinates to the smaller grid', () => {
     timer: { elapsedSeconds: 12, running: false, startedAt: null },
   };
   const migrated = normalizeState(legacy);
-  assert.equal(migrated.version, 6);
+  assert.equal(migrated.version, 7);
   assert.equal(migrated.dmMode, false);
   assert.equal(migrated.maps.town.tokens[0].x, 3);
   assert.equal(migrated.maps.town.tokens[0].y, 3);
@@ -896,7 +1003,7 @@ test('version 3 saves scale town tokens and fog without losing residents or cove
     },
   };
   const migrated = normalizeState(version3);
-  assert.equal(migrated.version, 6);
+  assert.equal(migrated.version, 7);
   assert.equal(migrated.maps.town.tokens[0].x, 10);
   assert.equal(migrated.maps.town.tokens[0].y, 10);
   assert.equal(migrated.maps.town.fog.length, 600);
@@ -923,7 +1030,7 @@ test('version 4 saves gain ambient creatures, baseline residents, and hidden mag
     campaign: { ...current.campaign, magicItems: undefined },
   };
   const migrated = normalizeState(version4);
-  assert.equal(migrated.version, 6);
+  assert.equal(migrated.version, 7);
   assert.equal(migrated.maps.town.tokens.find((token) => token.id === custom.id).hp, 3);
   assert.ok(migrated.maps.town.tokens.filter((token) => token.templateId === 'cat').length >= 8);
   assert.ok(migrated.maps['holly-house'].tokens.some((token) => token.id === 'holly-house-resident'));
@@ -968,7 +1075,7 @@ test('version 5 saves migrate to Chapter 2 without losing custom tokens or campa
     },
   };
   const migrated = normalizeState(version5);
-  assert.equal(migrated.version, 6);
+  assert.equal(migrated.version, 7);
   assert.equal(migrated.campaign.weather, 'blizzard');
   assert.deepEqual(migrated.campaign.inventory, ['Keep me']);
   assert.equal(migrated.maps.town.tokens.find((token) => token.id === custom.id).hp, 3);
@@ -1337,7 +1444,7 @@ test('version 2 saves gain new mechanics without losing campaign progress', () =
     countdown: { durationSeconds: 10800, remainingSeconds: 10800, running: false, startedAt: null, label: '3 hours', effect: 'failure' },
   };
   const migrated = normalizeState(version2);
-  assert.equal(migrated.version, 6);
+  assert.equal(migrated.version, 7);
   assert.equal(migrated.campaign.weather, 'blizzard');
   assert.equal(migrated.campaign.pursuitLevel, 7);
   assert.equal(migrated.campaign.forcedOutcome, null);
