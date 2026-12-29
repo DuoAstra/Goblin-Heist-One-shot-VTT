@@ -2487,3 +2487,248 @@ body.player-view {
 .location-button.locked {
   opacity: 0.35;
 }
+
+.weather-roll-card {
+  margin: 10px 0 6px;
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.weather-roll-card.rolled {
+  border-color: rgba(185, 216, 232, 0.35);
+  background: rgba(185, 216, 232, 0.06);
+}
+
+.weather-die {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 42px;
+  border: 1px solid rgba(185, 216, 232, 0.45);
+  border-radius: 10px;
+  color: #e5f3f6;
+  background: #263b47;
+  box-shadow: inset 0 0 12px rgba(185, 216, 232, 0.08);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 23px;
+  font-weight: 800;
+}
+
+.weather-roll-card > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.weather-roll-card small {
+  color: var(--muted);
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.weather-roll-card strong {
+  margin-top: 2px;
+  color: #e5f3f6;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 16px;
+}
+
+.weather-roll-card p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 8px;
+  line-height: 1.35;
+}
+
+.weather-effect {
+  margin: 6px 0;
+  color: var(--muted);
+  font-size: 8px;
+  line-height: 1.45;
+}
+
+.weather-reroll {
+  margin-top: 3px;
+}
+
+.quarter-reset-actions {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.quarter-reset-actions .button {
+  padding: 7px 3px;
+  font-size: 8px;
+}
+
+.danger-quiet {
+  color: var(--enemy) !important;
+}
+
+.character-templates {
+  max-height: 360px;
+  padding-right: 2px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.character-template.pdf-template {
+  border-color: rgba(143, 208, 165, 0.2);
+}
+
+.template-note {
+  grid-column: 1 / -1;
+  margin: 5px 2px 1px;
+  color: var(--muted);
+  font-size: 8px;
+  line-height: 1.45;
+}
+
+.sleep-toggle {
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px;
+  border: 1px solid rgba(185, 216, 232, 0.25);
+  border-radius: 8px;
+  color: #c9e2eb;
+  background: rgba(185, 216, 232, 0.06);
+  font-size: 9px;
+  font-weight: 750;
+}
+
+.sleep-toggle.sleeping {
+  color: var(--accent-bright);
+  border-color: rgba(229, 182, 92, 0.3);
+  background: rgba(229, 182, 92, 0.07);
+}
+
+.token-ring {
+  stroke-width: var(--token-ring-width, 4);
+}
+
+.token:hover .token-ring,
+.token:focus .token-ring,
+.token.selected .token-ring {
+  stroke-width: var(--token-ring-hover, 5);
+}
+
+.token.sleeping .token-body {
+  opacity: 0.52;
+}
+
+.token.sleeping .token-ring {
+  stroke-dasharray: 3 2;
+}
+
+.token-sleep-badge {
+  pointer-events: none;
+}
+
+.token-sleep-badge circle {
+  fill: #263b47;
+  stroke: #c9e2eb;
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+}
+
+.token-sleep-badge text {
+  fill: #f2fbff;
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 900;
+}
+
+.town-map .house-zone {
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.house-label-title.compact {
+  font-size: 5px;
+  letter-spacing: 0.02em;
+}
+
+.house-label-subtitle.compact {
+  font-size: 3.5px;
+  letter-spacing: 0.04em;
+}
+
+.room-map .grid-lines {
+  stroke: rgba(244, 213, 138, 0.15);
+  stroke-width: 0.7;
+  stroke-dasharray: 3 5;
+}
+
+.window-marker {
+  pointer-events: none;
+}
+
+.door-frame {
+  fill: none;
+  stroke: #1c1714;
+  stroke-width: 5;
+}
+
+.door-slab {
+  fill: #8a5a36;
+  stroke: #e5b65c;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.door-marker.open .door-slab {
+  fill: #5f8f78;
+  stroke: #55c7b4;
+}
+
+.door-knob {
+  fill: #f4d58a;
+  stroke: #3c2d1c;
+  stroke-width: 1;
+}
+
+.door-light-spill {
+  fill: #f4d58a;
+  opacity: 0.09;
+}
+
+.door-marker .door-label {
+  font-size: 7px;
+  letter-spacing: 0.04em;
+}
+
+.heat-marker .heat-hit-area {
+  fill: transparent;
+  stroke: none;
+}
+
+.heat-marker .heat-dot {
+  stroke: rgba(255, 244, 214, 0.85);
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+}
+
+.heat-marker:hover .heat-hit-area,
+.heat-marker:focus .heat-hit-area {
+  stroke: none;
+}
+
+.heat-marker:hover .heat-dot,
+.heat-marker:focus .heat-dot {
+  stroke: #fff7d6;
+  stroke-width: 2;
+}
+
+.town-map .heat-marker text {
+  font-size: 5px;
+  stroke-width: 0.6px;
+}

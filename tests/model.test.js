@@ -8,6 +8,7 @@ import {
   HEAT_CONDITIONS,
   MAPS,
   MAP_DIMENSIONS,
+  PDF_CREATURES,
   SANTA,
   getAdventurer,
   getMapDefinition,
@@ -42,11 +43,14 @@ import {
   removeToken,
   resolvePursuit,
   resetCountdown,
+  resetQuarters,
   resetTimer,
+  restartQuarter,
   rollGubbin,
   rollLocation,
   rollSpecialCozies,
   rollSpecialEvent,
+  rollWeather,
   setAdventurer,
   setAllFog,
   setCozyPoints,
@@ -56,6 +60,7 @@ import {
   setDoor,
   setFogCell,
   setSpecialCozy,
+  setTokenSleep,
   setWeather,
   satisfyUrge,
   startCountdown,
@@ -80,12 +85,26 @@ test('campaign data contains ten visitable buildings including the inn', () => {
   assert.equal(GOBLINS.length, 6);
   assert.equal(ADVENTURERS.length, 4);
   assert.equal(SANTA.name, 'Santa');
+  const houses = buildings.filter((map) => map.buildingType === 'house');
+  assert.equal(houses.length, 7);
+  for (const house of houses) {
+    assert.ok(house.tokens.some((token) => token.kind === 'npc' && token.sleeping), house.id);
+  }
 });
 
-test('town uses a 24 by 16 grid and interiors retain larger squares', () => {
+test('PDF creature templates use the Appendix B stats', () => {
+  assert.deepEqual(PDF_CREATURES.map(({ id, hp, ac, speed, kind }) => ({ id, hp, ac, speed, kind })), [
+    { id: 'villager', hp: 11, ac: 12, speed: 30, kind: 'npc' },
+    { id: 'bodacious', hp: 19, ac: 10, speed: 30, kind: 'npc' },
+    { id: 'cat', hp: 2, ac: 12, speed: 40, kind: 'npc' },
+    { id: 'mastiff', hp: 5, ac: 12, speed: 40, kind: 'enemy' },
+  ]);
+});
+
+test('town uses a 30 by 20 grid and interiors retain larger squares', () => {
   const town = getMapDefinition('town');
-  assert.deepEqual(town.grid, { columns: 24, rows: 16, cellSize: 40 });
-  assert.equal(allCellKeys('town').length, 384);
+  assert.deepEqual(town.grid, { columns: 30, rows: 20, cellSize: 32 });
+  assert.equal(allCellKeys('town').length, 600);
   assert.equal(MAP_DIMENSIONS.width, 960);
   assert.equal(MAP_DIMENSIONS.height, 640);
   for (const map of MAPS.filter((item) => item.parent)) {
@@ -111,7 +130,7 @@ test('town portals are valid, unique, and do not overlap starting goblins', () =
   for (const token of town.tokens) {
     assert.equal(portalCells.has(cellKey(token.x, token.y)), false, `${token.name} starts on a portal`);
   }
-  const startingRow = town.tokens.filter((token) => token.y === 8).map((token) => token.x).sort((a, b) => a - b);
+  const startingRow = town.tokens.filter((token) => token.y === 10).map((token) => token.x).sort((a, b) => a - b);
   assert.ok(startingRow.length >= 2);
   assert.ok(startingRow.some((x, index) => index > 0 && x === startingRow[index - 1] + 1));
 });
@@ -142,6 +161,9 @@ test('town artwork is readable and every interior renders distinct data-driven a
     const svg = renderRoomArt(map);
     assert.match(svg, /room-art/);
     assert.match(svg, /room-feature-label|room-name-label/);
+    assert.doesNotMatch(svg, /floor-lines/);
+    assert.equal((svg.match(/class="window-marker"/g) ?? []).length, map.windows.length);
+    assert.ok(map.windows.length >= 3, map.id);
     artwork.add(svg);
   }
   assert.equal(artwork.size, 10);
@@ -149,9 +171,9 @@ test('town artwork is readable and every interior renders distinct data-driven a
 
 test('initial town fog leaves starting vision clear and interiors fog only closed rooms', () => {
   const state = createInitialState();
-  assert.equal(state.version, 3);
+  assert.equal(state.version, 4);
   assert.ok(state.maps.town.fog.length > 0);
-  assert.ok(state.maps.town.fog.length < 384);
+  assert.ok(state.maps.town.fog.length < 600);
   for (const token of getMapDefinition('town').tokens) {
     assert.equal(state.maps.town.fog.includes(cellKey(token.x, token.y)), false);
   }
@@ -176,7 +198,7 @@ test('goblin movement permanently reveals the surrounding town fog', () => {
   assert.equal(next.maps.town.fog.includes(cellKey(2, 2)), false);
   assert.equal(next.maps.town.fog.includes(cellKey(3, 3)), false);
   assert.equal(next.maps.town.fog.includes(cellKey(5, 5)), false);
-  assert.equal(next.maps.town.fog.includes(cellKey(23, 15)), true);
+  assert.equal(next.maps.town.fog.includes(cellKey(29, 19)), true);
   assert.equal(state.maps.town.fog.includes(cellKey(2, 2)), true);
 });
 
@@ -185,18 +207,18 @@ test('enemy movement does not reveal fog and player placement does', () => {
   const adventurer = addCampaignCharacter(state, 'bill');
   const hidden = setAllFog(adventurer.state, true);
   const moved = moveToken(hidden, adventurer.token.id, 0, 0);
-  assert.equal(moved.maps.town.fog.length, 384);
+  assert.equal(moved.maps.town.fog.length, 600);
   const player = addToken(hidden, { name: 'Extra goblin', kind: 'player', maxHp: 10 });
-  assert.ok(player.state.maps.town.fog.length < 384);
+  assert.ok(player.state.maps.town.fog.length < 600);
   assert.equal(player.state.maps.town.fog.includes(cellKey(player.token.x, player.token.y)), false);
 });
 
 test('movement validates map-specific bounds, occupancy, and unknown tokens', () => {
   const state = createInitialState();
-  assert.throws(() => moveToken(state, 'town-stubtoe', 24, 0), /inside the map/);
-  assert.throws(() => moveToken(state, 'town-stubtoe', 0, 16), /inside the map/);
+  assert.throws(() => moveToken(state, 'town-stubtoe', 30, 0), /inside the map/);
+  assert.throws(() => moveToken(state, 'town-stubtoe', 0, 20), /inside the map/);
   assert.throws(() => moveToken(state, 'missing', 0, 0), /Select a creature/);
-  assert.throws(() => moveToken(state, 'town-stubtoe', 10, 8), /occupied/);
+  assert.throws(() => moveToken(state, 'town-stubtoe', 12, 10), /occupied/);
   const interior = navigate(state, 'tavern');
   assert.throws(() => moveToken(interior, 'tavern-stubtoe', 12, 0), /inside the map/);
 });
@@ -214,6 +236,49 @@ test('closed rooms block entry until their door opens', () => {
   assert.equal(closed.maps['holly-house'].fog.length, 12);
 });
 
+test('DMs can toggle resident sleep and sleeping survives save normalization', () => {
+  const state = navigate(createInitialState(), 'holly-house');
+  const residentId = 'holly-house-resident';
+  assert.equal(state.maps['holly-house'].tokens.find((token) => token.id === residentId).sleeping, true);
+  const awake = setTokenSleep(state, residentId, false);
+  assert.equal(awake.maps['holly-house'].tokens.find((token) => token.id === residentId).sleeping, false);
+  const asleep = setTokenSleep(awake, residentId, true);
+  assert.equal(normalizeState(asleep).maps['holly-house'].tokens.find((token) => token.id === residentId).sleeping, true);
+  assert.throws(() => setTokenSleep(state, 'holly-house-stubtoe', true), /Player characters/);
+  assert.throws(() => setTokenSleep(state, residentId, 'yes'), /true or false/);
+  assert.throws(() => setTokenSleep(state, 'missing', true), /not on this map/);
+});
+
+test('nearby goblin movement wakes sleepers in the same room', () => {
+  const state = navigate(createInitialState(), 'holly-house');
+  const opened = setDoor(state, 'bedroom', true);
+  const moved = moveToken(opened, 'holly-house-stubtoe', 2, 2);
+  assert.equal(moved.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').sleeping, false);
+});
+
+test('sleepers do not wake through walls or from moving enemies', () => {
+  const state = navigate(createInitialState(), 'holly-house');
+  const map = state.maps['holly-house'];
+  const arranged = {
+    ...state,
+    maps: {
+      ...state.maps,
+      'holly-house': {
+        ...map,
+        tokens: map.tokens.map((token) => token.id === 'holly-house-resident' ? { ...token, x: 3, y: 1 } : token),
+      },
+    },
+  };
+  const outside = moveToken(arranged, 'holly-house-stubtoe', 4, 2);
+  assert.equal(outside.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').sleeping, true);
+  const opened = setDoor(outside, 'bedroom', true);
+  const inside = moveToken(opened, 'holly-house-stubtoe', 3, 2);
+  assert.equal(inside.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').sleeping, false);
+  const stable = navigate(createInitialState(), 'stable');
+  const enemyMoved = moveToken(stable, 'stable-mastiff', 6, 5);
+  assert.equal(enemyMoved.maps.stable.tokens.find((token) => token.id === 'stable-bodacious').sleeping, true);
+});
+
 test('manual fog controls are rejected inside buildings and doors are rejected in town', () => {
   const state = createInitialState();
   assert.throws(() => setDoor(state, 'bedroom', true), /not on this map/);
@@ -228,12 +293,13 @@ test('town fog brushes hide and reveal individual cells and the whole map', () =
   assert.equal(hidden.maps.town.fog.includes(cellKey(0, 0)), true);
   const revealed = setFogCell(hidden, 0, 0, false);
   assert.equal(revealed.maps.town.fog.includes(cellKey(0, 0)), false);
-  assert.equal(setAllFog(state, true).maps.town.fog.length, 384);
+  assert.equal(setAllFog(state, true).maps.town.fog.length, 600);
   assert.equal(setAllFog(state, false).maps.town.fog.length, 0);
-  assert.throws(() => setFogCell(state, 24, 0, true), /outside the map/);
+  assert.throws(() => setFogCell(state, 30, 0, true), /outside the map/);
 });
 
-test('Santa and adventurers can be placed on any building map', () => {
+test('Santa is restricted to buildings while adventurers can be placed inside', () => {
+  assert.throws(() => addCampaignCharacter(createInitialState(), 'santa'), /only be added inside a building, not the town map/);
   const state = navigate(createInitialState(), 'general-store');
   const santa = addCampaignCharacter(state, 'santa');
   assert.equal(santa.token.name, 'Santa');
@@ -246,6 +312,24 @@ test('Santa and adventurers can be placed on any building map', () => {
   assert.equal(bill.token.hp, 85);
   assert.equal(bill.token.ac, 14);
   assert.throws(() => addCampaignCharacter(state, 'missing'), /does not exist/);
+});
+
+test('every PDF creature can be placed quickly on every map', () => {
+  for (const map of MAPS) {
+    for (const creature of PDF_CREATURES) {
+      const state = navigate(createInitialState(), map.id);
+      const result = addCampaignCharacter(state, creature.id);
+      assert.equal(result.token.name, creature.name, `${map.id}/${creature.id}`);
+      assert.equal(result.token.kind, creature.kind);
+      assert.equal(result.token.hp, creature.hp);
+      assert.equal(result.token.maxHp, creature.hp);
+      assert.equal(result.token.ac, creature.ac);
+      assert.equal(result.token.speed, creature.speed);
+      assert.equal(result.token.templateId, creature.id);
+      assert.equal(result.token.sleeping, false);
+      assert.equal(result.state.currentMapId, map.id);
+    }
+  }
 });
 
 test('HP, exhaustion, gubbins, and removal update only the selected token', () => {
@@ -413,12 +497,43 @@ test('legacy local tables migrate town coordinates to the smaller grid', () => {
     timer: { elapsedSeconds: 12, running: false, startedAt: null },
   };
   const migrated = normalizeState(legacy);
-  assert.equal(migrated.version, 3);
+  assert.equal(migrated.version, 4);
   assert.equal(migrated.dmMode, false);
-  assert.equal(migrated.maps.town.tokens[0].x, 2);
-  assert.equal(migrated.maps.town.tokens[0].y, 2);
+  assert.equal(migrated.maps.town.tokens[0].x, 3);
+  assert.equal(migrated.maps.town.tokens[0].y, 3);
+  assert.equal(migrated.maps.town.fog.length, 4);
+  assert.ok(migrated.maps.town.fog.includes(cellKey(3, 3)));
   assert.equal(migrated.timer.elapsedSeconds, 12);
   assert.equal(migrated.campaign.pursuitLevel, 2);
+});
+
+test('version 3 saves scale town tokens and fog without losing residents or coverage', () => {
+  const current = createInitialState();
+  const version3 = {
+    ...current,
+    version: 3,
+    maps: {
+      ...current.maps,
+      town: {
+        ...current.maps.town,
+        tokens: [{ id: 'legacy', name: 'Legacy', kind: 'player', x: 8, y: 8, hp: 5, maxHp: 5, color: '#55c7b4' }],
+        fog: allCellKeys('town').filter((key) => {
+          const [x, y] = key.split(',').map(Number);
+          return x < 24 && y < 16;
+        }),
+      },
+      'holly-house': {
+        ...current.maps['holly-house'],
+        tokens: current.maps['holly-house'].tokens.map((token) => token.id === 'holly-house-resident' ? { ...token, sleeping: false } : token),
+      },
+    },
+  };
+  const migrated = normalizeState(version3);
+  assert.equal(migrated.version, 4);
+  assert.equal(migrated.maps.town.tokens[0].x, 10);
+  assert.equal(migrated.maps.town.tokens[0].y, 10);
+  assert.equal(migrated.maps.town.fog.length, 600);
+  assert.equal(migrated.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').sleeping, true);
 });
 
 test('Heat and Urge data cover every requested condition with valid town positions', () => {
@@ -430,7 +545,7 @@ test('Heat and Urge data cover every requested condition with valid town positio
     assert.ok(condition.interactionLabel);
     assert.ok(condition.result);
     for (const [x, y] of condition.positions) {
-      assert.ok(x >= 0 && x < 24 && y >= 0 && y < 16, condition.id);
+      assert.ok(x >= 0 && x < 30 && y >= 0 && y < 20, condition.id);
     }
   }
   assert.deepEqual(GOBLIN_URGES.map((urge) => urge.id), ['hunger', 'thirst', 'greed', 'curiosity', 'toilet', 'attention']);
@@ -447,6 +562,80 @@ test('quarter start rolls weather and schedules Urges without triggering Heat', 
   assert.equal(quarterRemaining(state.campaign.quarter, 0), 1800);
   assert.equal(quarterRemaining(state.campaign.quarter, 1000), 1799);
   assert.equal(urgeNextRemaining(state.campaign.urge, 0), 300);
+});
+
+test('DM weather re-rolls show a new d4 result without advancing or triggering anything', () => {
+  assert.throws(() => rollWeather(createInitialState(), high), /Begin the quarter/);
+  let state = beginQuarter(createInitialState(), 1, low, 0);
+  state = triggerHeat(state, 1);
+  const rerolled = rollWeather(state, high);
+  assert.equal(rerolled.campaign.weather, 'blizzard');
+  assert.equal(rerolled.campaign.quarter.weatherRoll, 4);
+  assert.equal(rerolled.campaign.quarter.number, 1);
+  assert.equal(rerolled.campaign.quarter.startedAt, 0);
+  assert.equal(rerolled.campaign.heat.triggered, 1);
+  assert.equal(rerolled.campaign.heat.unlocked, 1);
+  assert.equal(rerolled.campaign.urge.nextRollAt, 300000);
+  const completed = advanceQuarters(rerolled, 7200000, high);
+  assert.throws(() => rollWeather(completed, low), /complete/);
+});
+
+test('DMs can restart a quarter timer without resetting weather or Heat', () => {
+  assert.throws(() => restartQuarter(createInitialState(), 0), /Begin the quarter/);
+  let state = beginQuarter(createInitialState(), 1, low, 0);
+  state = triggerHeat(state, 1);
+  state = advanceQuarters(state, 1800000, high);
+  const restarted = restartQuarter(state, 2000000);
+  assert.equal(restarted.campaign.quarter.number, 2);
+  assert.equal(restarted.campaign.quarter.startedAt, 2000000);
+  assert.equal(restarted.campaign.quarter.durationSeconds, 1800);
+  assert.equal(quarterRemaining(restarted.campaign.quarter, 2000000), 1800);
+  assert.equal(quarterRemaining(restarted.campaign.quarter, 2001000), 1799);
+  assert.equal(restarted.campaign.weather, 'blizzard');
+  assert.equal(restarted.campaign.quarter.weatherRoll, 4);
+  assert.equal(restarted.campaign.heat.triggered, 1);
+  assert.equal(restarted.campaign.heat.unlocked, 2);
+  assert.equal(restarted.campaign.urge, state.campaign.urge);
+  const completed = advanceQuarters(beginQuarter(createInitialState(), 1, low, 0), 7200000, high);
+  const restartedFinal = restartQuarter({ ...completed, campaign: { ...completed.campaign, urge: { ...completed.campaign.urge, penalty: 2 } } }, 8000000);
+  assert.equal(restartedFinal.campaign.quarter.number, 4);
+  assert.equal(restartedFinal.campaign.quarter.completed, false);
+  assert.equal(restartedFinal.campaign.quarter.startedAt, 8000000);
+  assert.equal(restartedFinal.campaign.urge.nextRollAt, 8300000);
+  assert.equal(restartedFinal.campaign.urge.penalty, 2);
+});
+
+test('full quarter reset clears transient mechanics but preserves maps and campaign progress', () => {
+  let state = beginQuarter(createInitialState(), 1, low, 0);
+  state = triggerHeat(state, 1);
+  state = advanceUrge(state, 300000, low);
+  state = missUrge(state);
+  state = adjustPursuit(state, 2);
+  state = setCozyRequired(state, 'blankets', true);
+  state = navigate(state, 'tavern');
+  state = updateLocation(state, 'tavern', { notes: 'Keep this note' });
+  state = {
+    ...state,
+    campaign: { ...state.campaign, inventory: ['Homemade spud gun'] },
+  };
+  const reset = resetQuarters(state);
+  assert.equal(reset.campaign.quarter.number, 1);
+  assert.equal(reset.campaign.quarter.startedAt, null);
+  assert.equal(reset.campaign.quarter.weatherRoll, null);
+  assert.equal(reset.campaign.quarter.completed, false);
+  assert.equal(reset.campaign.weather, 'snowing');
+  assert.equal(reset.campaign.pursuitLevel, 2);
+  assert.equal(reset.campaign.heat.unlocked, 1);
+  assert.equal(reset.campaign.heat.triggered, 0);
+  assert.equal(reset.campaign.heat.finalThresholdUnlocked, false);
+  assert.equal(reset.campaign.heat.chaseActive, false);
+  assert.deepEqual(reset.campaign.urge, { nextRollAt: null, current: null, penalty: 0 });
+  assert.deepEqual(reset.campaign.inventory, []);
+  assert.equal(reset.maps, state.maps);
+  assert.equal(reset.timer, state.timer);
+  assert.equal(reset.currentMapId, 'tavern');
+  assert.equal(reset.campaign.cozy.required.blankets, true);
+  assert.equal(reset.campaign.locations.tavern.notes, 'Keep this note');
 });
 
 test('automatic quarter transitions roll weather and unlock without triggering', () => {
@@ -624,6 +813,7 @@ test('version 2 saves gain new mechanics without losing campaign progress', () =
   const version2 = {
     ...current,
     version: 2,
+    maps: {},
     campaign: {
       ...current.campaign,
       weather: 'blizzard',
@@ -637,7 +827,7 @@ test('version 2 saves gain new mechanics without losing campaign progress', () =
     countdown: { durationSeconds: 10800, remainingSeconds: 10800, running: false, startedAt: null, label: '3 hours', effect: 'failure' },
   };
   const migrated = normalizeState(version2);
-  assert.equal(migrated.version, 3);
+  assert.equal(migrated.version, 4);
   assert.equal(migrated.campaign.weather, 'blizzard');
   assert.equal(migrated.campaign.pursuitLevel, 7);
   assert.equal(migrated.campaign.forcedOutcome, null);

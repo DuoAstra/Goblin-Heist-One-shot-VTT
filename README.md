@@ -5,7 +5,8 @@ A dependency-free browser virtual tabletop for running the Goblin Heist campaign
 ## Campaign structure
 
 - Four consecutive 30-minute quarters, with automatic transitions and a DM override
-- A fresh d4 weather roll at the start of every quarter
+- A fresh d4 weather roll at the start of every quarter, with a clearly displayed result and DM re-roll
+- DM controls to restart the current quarter timer or reset all quarters after confirmation
 - Heat thresholds unlocked by quarters but triggered separately by the DM or gameplay
 - Persistent, cumulative Heat 1–3 environmental conditions with clickable town interactions
 - A lower Quarter 4 pursuit threshold that does not auto-alert the adventurer
@@ -14,9 +15,10 @@ A dependency-free browser virtual tabletop for running the Goblin Heist campaign
 
 ## Map and campaign tools
 
-- A 24 × 16 town grid with half-size tokens, allowing goblins to stand side by side along streets
-- Ten visitable locations: Hooting Owlbear Inn, General Store, Stable, Smithy, Shrine, and six houses
-- Distinct data-driven interior artwork with aligned walls, furniture, exits, and room doors
+- A 30 × 20 town grid with smaller tokens and compact markers, allowing goblins to stand side by side along narrow streets
+- Ten visitable locations: seven residential houses plus Hooting Owlbear Inn, General Store, and Stable
+- Distinct data-driven interior artwork with textured floors, detailed furniture, wall gaps at doors, framed windows, and a separate movable grid overlay
+- A sleeping resident in every house, with DM wake/sleep controls and automatic awakening when a goblin moves nearby in the same room or open area
 - Automatic fog removal around goblins when they move or are placed on the town map
 - Town-only fog brushes; interiors reveal only rooms whose doors are open
 - A full-screen, map-only player view for movement, doors, exits, and environmental interactions
@@ -25,7 +27,8 @@ A dependency-free browser virtual tabletop for running the Goblin Heist campaign
 - Location defense and resident rollers, stealth DC, inventory, notes, and door controls
 - Cozy shopping list, special cozy rolls, cozy points, gubbin rolls, and indoor/outdoor events
 - Persistent 30-minute pursuit and 5-minute general-purpose countdowns alongside the quarter clock
-- Quick placement for campaign goblins, the selected adventurer, custom creatures, and Santa on any map
+- Quick placement for campaign goblins, the selected adventurer, custom creatures, and PDF villagers, Bodacious, cats, and mastiffs on any map
+- Santa quick placement inside building interiors only; the town-map button is disabled with an explanation
 
 ## Heat interactions
 
@@ -42,16 +45,20 @@ Loot and distraction effects are recorded in the DM panel. Distractions can redu
 | Action | Control |
 | --- | --- |
 | Begin or transition a quarter | Use the Adventure quarters button; transitions also occur automatically |
+| Re-roll weather | Use Re-roll weather d4; the timer, Heat, and pursuit do not change |
+| Restart or reset quarters | Use Restart Qn timer for the current 30 minutes, or Reset quarters for a confirmed return to Quarter 1 |
 | Trigger Heat | Use Trigger Heat in the Quarter panel after its threshold is unlocked |
 | Interact with the environment | Click a triggered town marker or its DM-panel interaction button |
 | Select a creature | Click its map token or DM roster row |
+| Wake or put a creature to sleep | Select a non-player creature and use its DM sleep toggle; nearby goblin movement also wakes sleepers |
 | Move a creature | Select it, then click an open square; arrow keys also work |
 | Reveal town fog | Move a goblin; surrounding squares are revealed automatically |
 | Enter or leave a building | Click its town marker or interior exit marker |
 | Open or close a room | Click a closed door; DMs can close rooms in Location rules |
 | Preview player view | Press V or use the header toggle; press V or Escape to return |
 | Satisfy an Urge | Use Satisfy urge in the Goblin Urge panel to reset its penalty |
-| Place Santa or a goblin | Open Place campaign character in the DM panel |
+| Place a goblin, villager, or PDF creature | Open Place goblins, villagers & creatures in the DM panel |
+| Place Santa | Use the same picker inside a building; Santa cannot be placed on the town map |
 | Place the adventurer | Choose an adventurer in Campaign, then Place on this map |
 | Resolve the final chase | Use Resolve confrontation in Campaign after the town pursuit begins |
 
@@ -79,7 +86,7 @@ The production app is written to `dist/` as static files. `vercel.json` configur
 
 ## Save data and scope
 
-Version 3 game state is stored under `goblin-heist-vtt:v3` in browser local storage. Version 1 and 2 tables are migrated where possible; version 2 campaigns retain their maps and PDF progress while gaining Quarter 1, locked Heat, and an unscheduled Urge. Reset campaign restores the original Little Humbleton setup.
+Version 4 game state is stored under `goblin-heist-vtt:v4` in browser local storage. Versions 1–3 are migrated where possible. Town tokens and fog are scaled to the 30 × 20 grid without leaving gaps in fully hidden maps, built-in residents receive their updated stats and sleeping states, and custom tokens and campaign progress are retained. Reset quarters clears transient quarter, weather, Heat, pursuit, Urge, and improvised-loot state while preserving maps and cozy/location progress. Reset campaign restores the original Little Humbleton setup.
 
 This is a local tabletop prototype, not a networked Owlbear Rodeo replacement. Player view is a local preview, not a security boundary. Real-time shared sessions, authenticated DM/player permissions, remote map uploads, and synchronized timers require a backend.
 
@@ -87,7 +94,7 @@ This is a local tabletop prototype, not a networked Owlbear Rodeo replacement. P
 
 - `src/data.js` — PDF characters, weather, Heat conditions, Urges, grids, maps, portals, doors, and location rules
 - `src/model.js` — pure movement, vision, quarters, Heat, pursuit, Urges, save migration, and timer rules
-- `src/room-images.js` — data-driven interior artwork aligned to map coordinates
+- `src/room-images.js` — textured data-driven interior artwork, furniture, wall gaps, and windows aligned to map coordinates
 - `src/app.js` — SVG rendering, DM panels, environmental markers, and browser interactions
 - `assets/maps/` — supplied Little Humbleton town artwork
 - `tests/model.test.js` — Node test suite for campaign rules and map data

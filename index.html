@@ -36,7 +36,7 @@
                 <p class="eyebrow">Little Humbleton</p>
                 <h2>Locations</h2>
               </div>
-              <span class="count-badge" id="location-count">10 buildings</span>
+              <span class="count-badge" id="location-count">7 houses + 3 sites</span>
             </div>
             <nav class="location-list" id="location-list" aria-label="Map locations"></nav>
           </section>
@@ -127,7 +127,7 @@
 
           <div class="map-statusbar dm-only">
             <p id="map-hint" aria-live="polite">Select a goblin, then choose a square.</p>
-            <span id="map-meta">24 × 16 grid</span>
+            <span id="map-meta">30 × 20 grid</span>
           </div>
           <div class="map-legend dm-only" aria-label="Token legend">
             <span><i class="legend-dot player"></i>Goblins</span>
@@ -158,7 +158,7 @@
 
           <section class="panel-section dm-actions">
             <details class="template-picker">
-              <summary>Place campaign character</summary>
+              <summary>Place goblins, villagers &amp; creatures</summary>
               <div class="character-templates" id="character-templates"></div>
             </details>
             <button class="button primary full-width" id="add-token-open" type="button">Add custom creature</button>
@@ -201,7 +201,7 @@
             <input id="token-hp" name="maxHp" type="number" min="1" max="999" step="1" value="11" required>
           </label>
         </div>
-        <p class="form-help">Campaign goblins, adventurers, and Santa are available under Place campaign character.</p>
+        <p class="form-help">Campaign goblins, adventurers, PDF villagers and creatures, and Santa are available in the placement picker. Santa is restricted to building interiors.</p>
         <p class="form-error" id="add-token-error" role="alert"></p>
         <div class="modal-actions">
           <button class="button secondary" id="add-token-cancel" type="button">Cancel</button>
@@ -221,6 +221,20 @@
       <div class="modal-actions">
         <button class="button secondary" id="reset-cancel" type="button">Keep my campaign</button>
         <button class="button danger" id="reset-confirm" type="button">Reset everything</button>
+      </div>
+    </dialog>
+
+    <dialog class="modal small-modal" id="quarter-reset-dialog" aria-labelledby="quarter-reset-title">
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">Accidental transition?</p>
+          <h2 id="quarter-reset-title">Reset all four quarters?</h2>
+        </div>
+      </div>
+      <p>This returns to an unstarted Quarter 1 and clears weather rolls, Heat, pursuit, Goblin Urges, and improvised loot. Maps, tokens, doors, fog, locations, adventurer selection, cozy progress, and session timers are preserved.</p>
+      <div class="modal-actions">
+        <button class="button secondary" id="quarter-reset-cancel" type="button">Keep current quarters</button>
+        <button class="button danger" id="quarter-reset-confirm" type="button">Reset quarters</button>
       </div>
     </dialog>
 
