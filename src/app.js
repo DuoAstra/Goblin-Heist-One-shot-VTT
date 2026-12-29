@@ -340,7 +340,7 @@ function renderMap() {
           <path d="M0 0v12" stroke="#d7aa5b" stroke-opacity=".09" stroke-width="3"/>
         </pattern>
       </defs>
-      <image href="${escapeHtml(definition.image)}" x="0" y="0" width="${GRID.width}" height="${GRID.height}" preserveAspectRatio="none"/>
+      <image href="${escapeHtml(definition.image)}" x="0" y="0" width="${GRID.width}" height="${GRID.height}" preserveAspectRatio="xMidYMid slice"/>
       ${renderGridLines()}
       ${renderHouses(definition)}
       <g class="fog-layer">${renderFog()}</g>

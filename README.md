@@ -4,7 +4,7 @@ A dependency-free browser virtual tabletop for running a D&D one-shot around the
 
 ## Included
 
-- A responsive 12 × 8 interactive grid with four original top-down SVG maps
+- A responsive 12 × 8 interactive grid with the supplied town illustration and three original SVG interior maps
 - Clickable tavern, smithy, and shrine entrances with distinct interior maps
 - Player, enemy, and NPC tokens with click-to-move and keyboard arrow movement
 - Creature roster with filters, HP tracking, and DM tools to add or remove creatures
@@ -57,6 +57,6 @@ This first version is a local tabletop prototype, not a networked Owlbear Rodeo 
 - `src/data.js` — grid, maps, buildings, and starting creatures
 - `src/model.js` — pure movement, fog, creature, save normalization, and timer rules
 - `src/app.js` — SVG rendering and browser interactions
-- `assets/maps/` — original map images
+- `assets/maps/` — supplied town artwork and original interior map images
 - `tests/model.test.js` — Node test suite for game rules and data
 - `scripts/` — loopback development server, syntax checks, and static build

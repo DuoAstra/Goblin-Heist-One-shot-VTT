@@ -61,11 +61,36 @@ test('all initial tokens and houses have valid, unique positions', () => {
   }
 });
 
-test('every map references a readable SVG image', () => {
+test('every map references a readable image', () => {
   for (const map of MAPS) {
     const url = new URL(`../${map.image.replace('./', '')}`, import.meta.url);
     assert.equal(existsSync(url), true, map.image);
-    assert.match(readFileSync(url, 'utf8'), /<svg[^>]+viewBox="0 0 960 640"/);
+    const contents = readFileSync(url);
+    if (map.image.endsWith('.svg')) {
+      assert.match(contents.toString('utf8'), /<svg[^>]+viewBox="0 0 960 640"/);
+    } else if (map.image.endsWith('.webp')) {
+      assert.equal(contents.subarray(0, 4).toString('ascii'), 'RIFF');
+      assert.equal(contents.subarray(8, 12).toString('ascii'), 'WEBP');
+    } else {
+      assert.fail(`Unsupported map image: ${map.image}`);
+    }
+  }
+});
+
+test('town entrances do not overlap each other or starting tokens', () => {
+  const town = getMapDefinition('town');
+  const entranceCells = new Set();
+  for (const house of town.houses) {
+    for (let y = house.y; y < house.y + house.height; y += 1) {
+      for (let x = house.x; x < house.x + house.width; x += 1) {
+        const key = cellKey(x, y);
+        assert.equal(entranceCells.has(key), false, `Overlapping entrance at ${key}`);
+        entranceCells.add(key);
+      }
+    }
+  }
+  for (const token of town.tokens) {
+    assert.equal(entranceCells.has(cellKey(token.x, token.y)), false, `${token.name} starts inside an entrance`);
   }
 });
 
@@ -90,7 +115,7 @@ test('movement updates only the selected token on the current map', () => {
   const moved = next.maps.town.tokens.find((token) => token.id === 'town-lyra');
   assert.equal(moved.x, 2);
   assert.equal(moved.y, 6);
-  assert.equal(state.maps.town.tokens.find((token) => token.id === 'town-lyra').x, 5);
+  assert.equal(state.maps.town.tokens.find((token) => token.id === 'town-lyra').x, 6);
   assert.deepEqual(next.maps.tavern, state.maps.tavern);
 });
 
@@ -99,7 +124,7 @@ test('movement rejects invalid squares, unknown tokens, and collisions', () => {
   assert.throws(() => moveToken(state, 'town-lyra', -1, 2), /inside the map/);
   assert.throws(() => moveToken(state, 'town-lyra', 1.5, 2), /inside the map/);
   assert.throws(() => moveToken(state, 'missing', 2, 2), /Select a creature/);
-  assert.throws(() => moveToken(state, 'town-lyra', 4, 4), /occupied/);
+  assert.throws(() => moveToken(state, 'town-lyra', 6, 4), /occupied/);
 });
 
 test('fog cells can be hidden, revealed, and hidden again idempotently', () => {
