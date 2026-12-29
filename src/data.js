@@ -214,6 +214,18 @@ function circle(x, y, radius, color, label = '') {
   return { type: 'circle', x, y, radius, color, label };
 }
 
+function rug(x, y, width, height, color, accent) {
+  return { type: 'rect', x, y, width, height, color, accent };
+}
+
+function roundRug(x, y, radius, color, accent) {
+  return { type: 'circle', x, y, radius, color, accent };
+}
+
+function chaos(id, name, symbol, x, y, art, interactionLabel, result, effect = 'improvise', lootName = null) {
+  return { id, name, symbol, x, y, art, interactionLabel, result, effect, lootName };
+}
+
 const defaultExit = [{ target: 'town', name: 'Little Humbleton', label: 'Exit', x: 5, y: 7, width: 2, height: 1 }];
 
 function room(config) {
@@ -229,6 +241,8 @@ function room(config) {
     exits: defaultExit,
     doorRooms: [],
     windows: [{ x: 2, y: 0, side: 'top' }, { x: 6, y: 0, side: 'top' }, { x: 11, y: 4, side: 'right' }],
+    rugs: [],
+    chaos: [],
     rules: houseRules,
     ...config,
     tokens: [...party(config.id), ...(config.residents ?? [])],
@@ -294,6 +308,12 @@ export const MAPS = Object.freeze([
       circle(5, 4, 0.65, '#a47a4c', 'Table'), circle(8, 4, 0.65, '#a47a4c', 'Table'), circle(5, 6, 0.55, '#a47a4c', ''),
       rect(9, 5, 2, 1, '#4b382b', 'Cellar'),
     ],
+    rugs: [rug(4, 6, 4, 1, '#685d70', '#b7a9b8')],
+    chaos: [
+      chaos('guest-beds', 'Guest beds', 'B', 1, 1, 'bed', 'Bounce on the beds', 'The bed springs boing in three-part harmony · Feathers make excellent goblin confetti.'),
+      chaos('pan-lid', 'Kitchen pan lid', 'P', 2, 3, 'pans', 'Borrow a pan lid', 'A pan lid becomes a shield, a drum, and briefly a very noisy hat.', 'loot', 'Tavern pan lid'),
+      chaos('cellar-barrel', 'Cellar barrel', 'C', 9, 5, 'barrel', 'Hide in a barrel', 'The goblins fit in one barrel · The barrel does not fit in the cellar doorway.', 'cover'),
+    ],
     residents: [
       resident('tavern', 'barman', 'Barman', 2, 4, { ability: 'Barman · Taproom resident' }),
       resident('tavern', 'patron-1', 'Patron', 4, 4, { ability: 'Taproom patron' }),
@@ -317,6 +337,12 @@ export const MAPS = Object.freeze([
     features: [
       rect(1, 1, 6, 1, '#76583b', 'Supplies'), rect(1, 3, 6, 1, '#76583b', 'Winter gear'),
       rect(9, 0, 3, 1, '#77705d', 'Stock'), rect(2, 5, 4, 1, '#8a6440', 'Sled'), circle(7, 5, 0.45, '#333b3b', 'Wheel'), circle(7, 6, 0.45, '#333b3b', 'Wheel'),
+    ],
+    rugs: [rug(4, 4, 2, 1, '#5f7470', '#a7bbb1')],
+    chaos: [
+      chaos('shiny-spoon', 'Supply shelves', 'S', 2, 1, 'books', 'Steal something shiny', 'A shiny teaspoon is acquired · It is immediately designated as goblin treasure.', 'loot', 'Shiny teaspoon'),
+      chaos('inside-sled', 'Wooden sled', 'S', 3, 5, 'sled', 'Ride the sled indoors', 'The sled reaches impressive speed for approximately one shelf length.'),
+      chaos('cat-string', 'Cat string', 'Y', 6, 3, 'toy', 'Dangle a string for the cats', 'Three cats attack the string · The goblins sneak past the unrelated chaos.', 'distraction'),
     ],
     residents: [
       resident('general-store', 'this', 'This', 2, 2, { hp: 2, ac: 12, speed: 40, ability: 'CN cat', color: '#b8a98a' }),
@@ -343,6 +369,12 @@ export const MAPS = Object.freeze([
       rect(0, 0, 3, 1, '#76583b', 'Tack'), rect(4, 0, 2, 3, '#67503a', 'Stall'), rect(7, 0, 2, 3, '#67503a', 'Stall'),
       rect(4, 4, 2, 2, '#67503a', 'Pigpen'), rect(8, 4, 3, 1, '#8a6440', 'Hay'), circle(10, 6, 0.55, '#d7aa5b', 'Blanket'),
     ],
+    rugs: [rug(6, 4, 2, 2, '#7a6c4f', '#b7a77d')],
+    chaos: [
+      chaos('hay-burrow', 'Hay pile', 'H', 9, 4, 'hay', 'Burrow into the hay', 'The goblins disappear into the hay · Several haystacks disappear into the goblins.', 'cover'),
+      chaos('blanket-burrito', 'Warm blankets', 'B', 10, 6, 'blanket', 'Wrap up like a burrito', 'One goblin is now a blanket burrito · Steering is mostly rolling.', 'improvise'),
+      chaos('spare-harness', 'Tack room harness', 'T', 1, 1, 'tools', 'Borrow a harness', 'A spare harness is found · It is uncertain which animal it was meant for.', 'loot', 'Spare harness'),
+    ],
     residents: [
       resident('stable', 'bodacious', 'Bodacious', 5, 5, { hp: 19, ac: 10, speed: 30, ability: 'Large temperamental pig · Sleeping beneath a warm blanket', color: '#e58fa8', sleeping: true }),
       resident('stable', 'mastiff', 'Guard mastiff', 8, 3, { hp: 5, ac: 12, speed: 40, ability: 'Excitable guard mastiff', kind: 'enemy', color: '#e46f61' }),
@@ -360,6 +392,12 @@ export const MAPS = Object.freeze([
       rect(9, 0, 3, 1, '#77705d', 'Bed'), rect(7, 1, 2, 2, '#a74f38', 'Small forge'), circle(4, 4, 0.55, '#8a6440', 'Supper table'),
       rect(1, 1, 4, 1, '#76583b', 'Tools'), rect(6, 5, 2, 1, '#67503a', 'Toy chest'), rect(1, 5, 2, 1, '#67503a', 'Firewood'), circle(2, 6, 0.3, '#b8a98a', 'Pet bowl'),
     ],
+    rugs: [rug(3, 5, 2, 1, '#5f6f6a', '#a7b5aa')],
+    chaos: [
+      chaos('forge-bellows', 'Forge bellows', 'F', 8, 2, 'forge', 'Pump the bellows', 'The forge produces a magnificent smoke signal · Every goblin suddenly needs to be elsewhere.', 'distraction'),
+      chaos('block-barricade', 'Toy chest', 'T', 6, 5, 'toy', 'Build a block barricade', 'A fortress of wooden blocks rises · It is adorable and surprisingly good cover.', 'cover'),
+      chaos('smith-bed', 'Back bedroom bed', 'B', 11, 1, 'bed', 'Bounce on the bed', 'The bed absorbs one goblin, two goblins, and most of a third.', 'improvise'),
+    ],
     residents: [resident('smithy', 'smith', 'Sleeping resident', 10, 1, { ability: 'Villager · Light sleeper', sleeping: true })],
   }),
   room({
@@ -371,7 +409,13 @@ export const MAPS = Object.freeze([
     doorRooms: [{ id: 'sanctum', name: 'Sleeping sanctum', x: 4, y: 0, width: 4, height: 3, door: { x: 5, y: 3 }, open: false }],
     features: [
       circle(6, 4, 1, '#4f8f96', 'Moonwell'), rect(1, 1, 2, 1, '#77705d', 'Bed'), rect(9, 1, 2, 1, '#77705d', 'Bed'),
-      rect(4, 0, 4, 1, '#77705d', 'Family shrine'), circle(3, 5, 0.6, '#8a6440', 'Supper table'), circle(5, 5, 0.18, '#ffe6a0', ''), circle(7, 5, 0.18, '#ffe6a0', ''),
+      rect(4, 0, 4, 1, '#77705d', 'Family shrine'), circle(3, 5, 0.6, '#8a6440', 'Supper table'), circle(5, 5, 0.18, '#d7c58a', ''), circle(7, 5, 0.18, '#d7c58a', ''),
+    ],
+    rugs: [roundRug(6, 4, 1.35, '#465f68', '#8faeb0')],
+    chaos: [
+      chaos('wishing-pebble', 'Moonwell', 'M', 6, 4, 'moonwell', 'Toss in a shiny pebble', 'The moonwell grants a wish · The wish is immediately spent on more shiny pebbles.', 'loot', 'Moonwell pebble'),
+      chaos('votive-candles', 'Votive candles', 'C', 5, 5, 'candles', 'Snuff the candles', 'The room goes dim · Six goblins independently discover the same snack cupboard.', 'distraction'),
+      chaos('sanctum-nap', 'Sanctum bedding', 'B', 6, 1, 'bed', 'Nap in the shrine', 'A sacred nap is had · It is the most respectful thing the goblins do all day.', 'improvise'),
     ],
     residents: [resident('shrine', 'keeper', 'Sleeping resident', 5, 1, { ability: 'Villager · Light sleeper', sleeping: true })],
   }),
@@ -383,6 +427,12 @@ export const MAPS = Object.freeze([
     palette: 'holly',
     doorRooms: [{ id: 'bedroom', name: 'Bedroom', x: 0, y: 0, width: 4, height: 3, door: { x: 2, y: 3 }, open: false }],
     features: [rect(0, 0, 3, 1, '#77705d', 'Bed'), circle(6, 4, 0.7, '#8a6440', 'Table'), rect(9, 1, 2, 2, '#a74f38', 'Hearth'), rect(5, 6, 2, 1, '#6f4d35', 'Chest')],
+    rugs: [rug(5, 5, 2, 1, '#5f7467', '#a8b9a1'), roundRug(2, 2, 0.65, '#746573', '#b6a4b2')],
+    chaos: [
+      chaos('holly-bed', 'Bedroom bed', 'B', 1, 1, 'bed', 'Jump on the bed', 'The bed wins · Feathers are everywhere and one goblin is wearing a pillow.', 'improvise'),
+      chaos('holly-table', 'Supper table', 'T', 6, 4, 'table', 'Hide under the table', 'The table becomes a goblin-sized fortress · Crumbs are declared building supplies.', 'cover'),
+      chaos('holly-marshmallow', 'Hearth marshmallows', 'M', 9, 2, 'fire', 'Toast a marshmallow', 'A marshmallow is toasted to perfection · Another is toasted to a small glowing coal.', 'loot', 'Toasted marshmallow'),
+    ],
     residents: [resident('holly-house', 'resident', 'Sleeping resident', 2, 1, { ability: 'Villager · Light sleeper', sleeping: true })],
   }),
   room({
@@ -393,6 +443,12 @@ export const MAPS = Object.freeze([
     palette: 'frost',
     doorRooms: [{ id: 'bedroom', name: 'Bedroom', x: 8, y: 0, width: 4, height: 3, door: { x: 9, y: 3 }, open: false }],
     features: [rect(9, 0, 3, 1, '#77705d', 'Bed'), circle(4, 4, 0.7, '#8a6440', 'Table'), rect(1, 1, 2, 2, '#a74f38', 'Hearth'), rect(5, 6, 2, 1, '#6f4d35', 'Blanket chest')],
+    rugs: [rug(4, 5, 2, 1, '#5c6f7d', '#a4b8c4'), roundRug(10, 2, 0.65, '#6c6578', '#b3a8bd')],
+    chaos: [
+      chaos('frost-bed', 'Warm bedroom bed', 'B', 11, 1, 'bed', 'Bounce on the warm bed', 'The blankets inflate like a parachute · One goblin lands in the laundry basket.', 'improvise'),
+      chaos('frost-cocoa', 'Hearth cocoa', 'C', 2, 2, 'fire', 'Make goblin cocoa', 'Cocoa is made · Marshmallow supply is now a strategic concern.', 'loot', 'Goblin cocoa'),
+      chaos('frost-blankets', 'Blanket chest', 'B', 5, 5, 'blanket', 'Raid the blanket chest', 'The goblins emerge wearing six blankets and no discernible goblin shapes.', 'cover'),
+    ],
     residents: [resident('frost-house', 'resident', 'Sleeping resident', 10, 1, { ability: 'Villager · Light sleeper', sleeping: true })],
   }),
   room({
@@ -402,7 +458,13 @@ export const MAPS = Object.freeze([
     description: 'A cozy cottage with a lantern-lit front room and a closed bedroom.',
     palette: 'lantern',
     doorRooms: [{ id: 'bedroom', name: 'Bedroom', x: 0, y: 0, width: 4, height: 3, door: { x: 2, y: 3 }, open: false }],
-    features: [rect(0, 0, 3, 1, '#77705d', 'Bed'), circle(6, 4, 0.65, '#8a6440', 'Table'), circle(9, 2, 0.25, '#ffe6a0', 'Lantern'), rect(8, 5, 3, 1, '#6f4d35', 'Bench')],
+    features: [rect(0, 0, 3, 1, '#77705d', 'Bed'), circle(6, 4, 0.65, '#8a6440', 'Table'), circle(9, 2, 0.25, '#d7c58a', 'Lantern'), rect(8, 5, 3, 1, '#6f4d35', 'Bench')],
+    rugs: [rug(5, 5, 2, 1, '#77684e', '#b9a77d'), roundRug(2, 2, 0.65, '#66735f', '#a8b69b')],
+    chaos: [
+      chaos('lantern-bed', 'Cottage bed', 'B', 1, 1, 'bed', 'Jump on the cottage bed', 'The quilt turns into a sail · The bedroom becomes a very small sea.', 'improvise'),
+      chaos('swing-lantern', 'Swinging lantern', 'L', 9, 2, 'lantern', 'Swing the lantern', 'The lantern makes excellent goblin music · The shadows join in.', 'distraction'),
+      chaos('bench-hide', 'Window bench', 'B', 9, 5, 'bench', 'Hide under the bench', 'The bench hides three goblins and one extremely obvious tail.', 'cover'),
+    ],
     residents: [resident('lantern-house', 'resident', 'Sleeping resident', 2, 1, { ability: 'Villager · Light sleeper', sleeping: true })],
   }),
   room({
@@ -413,6 +475,12 @@ export const MAPS = Object.freeze([
     palette: 'burrow',
     doorRooms: [{ id: 'root-cellar', name: 'Root cellar', x: 0, y: 4, width: 3, height: 3, door: { x: 3, y: 5 }, open: false }],
     features: [rect(0, 4, 3, 1, '#67503a', 'Roots'), circle(6, 3, 0.7, '#8a6440', 'Table'), rect(8, 1, 3, 2, '#77705d', 'Bed'), rect(8, 5, 2, 1, '#6f4d35', 'Food chest')],
+    rugs: [rug(5, 4, 2, 1, '#6d5e4d', '#aa9578'), roundRug(9, 3, 0.65, '#5f6f60', '#a2b09b')],
+    chaos: [
+      chaos('root-snacks', 'Root cellar', 'R', 1, 4, 'roots', 'Dig for snacks', 'A root vegetable is unearthed · It is dirty, suspicious, and delicious.', 'loot', 'Questionable root vegetable'),
+      chaos('burrow-table', 'Root cellar table', 'T', 6, 3, 'table', 'Hide under the table', 'The goblins hold a meeting under the table · The table holds several meetings above it.', 'cover'),
+      chaos('burrow-bed', 'Timber bed', 'B', 9, 2, 'bed', 'Bounce on the timber bed', 'The timber bed creaks a warning · The goblins take this as encouragement.', 'improvise'),
+    ],
     residents: [resident('burrow-house', 'resident', 'Sleeping resident', 1, 5, { ability: 'Villager · Light sleeper', sleeping: true })],
   }),
   room({
@@ -423,6 +491,12 @@ export const MAPS = Object.freeze([
     palette: 'chimney',
     doorRooms: [{ id: 'bedroom', name: 'Bedroom', x: 4, y: 0, width: 4, height: 3, door: { x: 5, y: 3 }, open: false }],
     features: [rect(4, 0, 3, 1, '#77705d', 'Bed'), rect(9, 1, 2, 3, '#a74f38', 'Large hearth'), circle(3, 4, 0.7, '#8a6440', 'Table'), rect(1, 6, 3, 1, '#6f4d35', 'Toy chest')],
+    rugs: [rug(3, 5, 2, 1, '#765d55', '#b3968a'), roundRug(5, 2, 0.65, '#5f6f68', '#a4b4a7')],
+    chaos: [
+      chaos('chimney-bed', 'Upstairs bed', 'B', 5, 1, 'bed', 'Jump on the upstairs bed', 'The floorboards applaud · The residents upstairs have questions.', 'improvise'),
+      chaos('chimney-smoke', 'Large hearth', 'S', 10, 2, 'fire', 'Ride the chimney smoke', 'The smoke forms a dragon · The goblins insist they were invited.', 'distraction'),
+      chaos('chimney-toys', 'Toy chest', 'T', 2, 6, 'toy', 'Build a toy barricade', 'A plush dragon is appointed captain of the sofa cushion barricade.', 'cover'),
+    ],
     residents: [resident('chimney-house', 'resident', 'Sleeping resident', 6, 1, { ability: 'Villager · Light sleeper', sleeping: true })],
   }),
 ]);

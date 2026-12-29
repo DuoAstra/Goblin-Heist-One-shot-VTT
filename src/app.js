@@ -26,11 +26,13 @@ import {
   advanceQuarters,
   advanceUrge,
   cellKey,
+  chaosInteractionKey,
   countdownRemaining,
   cozyOutcome,
   createInitialState,
   elapsedSeconds,
   heatInteractionKey,
+  interactChaos,
   interactHeat,
   missUrge,
   moveToken,
@@ -332,9 +334,9 @@ function renderToolbar() {
   } else if (!state.dmMode) {
     elements.mapHint.textContent = definition.fogMode === 'town'
       ? 'Move goblins to reveal fog · Click buildings to enter · V or Escape returns to DM.'
-      : 'Move goblins · Click closed doors to open rooms and exits to return to town.';
+      : 'Move goblins · Click closed doors, chaos props, and exits · Closed rooms reveal when opened.';
   } else if (definition.fogMode === 'rooms') {
-    elements.mapHint.textContent = 'Click doors to open or close rooms · Select a creature, then choose a square.';
+    elements.mapHint.textContent = 'Click doors and chaos props · Select a creature, then choose a square.';
   } else if (token) {
     elements.mapHint.textContent = `${token.name} selected · Choose an open square or select a building to enter.`;
   } else {
@@ -401,6 +403,9 @@ function renderDoors(definition, grid) {
     const y = centerY - height / 2;
     const knobX = horizontal ? x + width * 0.78 : centerX;
     const knobY = horizontal ? centerY : y + height * 0.78;
+    const label = open ? 'OPEN' : 'DOOR';
+    const labelWidth = label.length * 7 + 12;
+    const labelY = centerY - size * 0.38;
     return `
       <g class="door-marker ${open ? 'open' : 'closed'}${horizontal ? ' horizontal' : ' vertical'}">
         <title>${escapeHtml(room.name)} · ${open ? 'Open' : 'Closed'}</title>
@@ -410,7 +415,8 @@ function renderDoors(definition, grid) {
           <rect class="door-slab" x="${x}" y="${y}" width="${width}" height="${height}" rx="2"/>
           <circle class="door-knob" cx="${knobX}" cy="${knobY}" r="${Math.max(2, size * 0.035)}"/>
         </g>
-        <text x="${centerX}" y="${centerY - size * 0.38}" text-anchor="middle" class="door-label">${open ? 'OPEN' : 'DOOR'}</text>
+        <rect class="door-label-bg" x="${centerX - labelWidth / 2}" y="${labelY - 10}" width="${labelWidth}" height="15" rx="4"/>
+        <text x="${centerX}" y="${labelY + 1}" text-anchor="middle" class="door-label">${label}</text>
       </g>
     `;
   }).join('');
@@ -500,6 +506,27 @@ function renderHeatMarkers(definition, grid) {
   )).join('');
 }
 
+function renderChaosMarkers(definition, grid) {
+  if (!definition.parent) return '';
+  return (definition.chaos ?? []).map((point) => {
+    const key = cellKey(point.x, point.y);
+    if (!state.dmMode && currentRuntimeMap().fog.includes(key)) return '';
+    const used = state.campaign.heat.usedInteractions.includes(chaosInteractionKey(state, point.id));
+    const centerX = (point.x + 0.5) * grid.cellSize;
+    const centerY = (point.y + 0.5) * grid.cellSize;
+    const radius = grid.cellSize * 0.16;
+    const label = `${point.name} · ${used ? 'Used this quarter' : point.interactionLabel}`;
+    return `
+      <g class="chaos-marker${used ? ' used' : ''}" data-chaos-id="${escapeHtml(point.id)}" role="button" tabindex="0" aria-label="${escapeHtml(label)}" aria-disabled="${used}">
+        <title>${escapeHtml(label)}</title>
+        <circle class="chaos-hit-area" cx="${centerX}" cy="${centerY}" r="${grid.cellSize * 0.32}"/>
+        <path class="chaos-diamond" d="M${centerX} ${centerY - radius}L${centerX + radius} ${centerY}L${centerX} ${centerY + radius}L${centerX - radius} ${centerY}Z"/>
+        <text x="${centerX}" y="${centerY + radius * 0.34}" text-anchor="middle">${escapeHtml(point.symbol)}</text>
+      </g>
+    `;
+  }).join('');
+}
+
 function renderToken(token, grid) {
   const scale = grid.cellSize < 80 ? grid.cellSize / 96 : grid.cellSize / 80;
   const centerX = token.x * grid.cellSize + grid.cellSize / 2;
@@ -509,6 +536,9 @@ function renderToken(token, grid) {
   const urgePenalty = token.kind === 'player' ? state.campaign.urge.penalty : 0;
   const sleepBadgeRadius = grid.cellSize < 80 ? 4.5 : 7;
   const sleepBadgeOffset = grid.cellSize * 0.32;
+  const nameFontSize = Math.max(8, 12 * scale);
+  const nameY = 55 * scale;
+  const nameWidth = token.name.length * nameFontSize * 0.62 + 10;
   const label = `${token.name}, ${formatKind(token)}, ${token.hp} of ${token.maxHp} HP${token.exhaustion ? `, exhaustion ${token.exhaustion}` : ''}${token.sleeping ? ', sleeping' : ''}`;
   return `
     <g class="token ${escapeHtml(token.kind)}${selected ? ' selected' : ''}${token.sleeping ? ' sleeping' : ''}" data-token-id="${escapeHtml(token.id)}" transform="translate(${centerX} ${centerY})" role="button" tabindex="0" aria-label="${escapeHtml(label)}" style="--token-color: ${escapeHtml(token.color)}; --token-ring-width: ${Math.max(1.5, 4 * scale)}; --token-ring-hover: ${Math.max(2, 5 * scale)}">
@@ -516,10 +546,12 @@ function renderToken(token, grid) {
       <circle class="token-shadow" cy="${4 * scale}" r="${28 * scale}"/>
       <circle class="token-ring" r="${27 * scale}"/>
       <circle class="token-body" r="${21 * scale}"/>
+      <circle class="token-initials-bg" r="${14 * scale}"/>
       <text class="token-initials" text-anchor="middle" y="${5 * scale}" font-size="${Math.max(6, 15 * scale)}">${escapeHtml(initials(token.name))}</text>
       <rect class="token-hp-track" x="${-23 * scale}" y="${31 * scale}" width="${46 * scale}" height="${6 * scale}" rx="${3 * scale}"/>
       <rect class="token-hp-fill${hpRatio <= 0.25 ? ' low' : ''}" x="${-22 * scale}" y="${32 * scale}" width="${44 * hpRatio * scale}" height="${4 * scale}" rx="${2 * scale}"/>
-      <text class="token-name" text-anchor="middle" y="${55 * scale}" font-size="${Math.max(8, 12 * scale)}">${escapeHtml(token.name)}</text>
+      <rect class="token-name-bg" x="${-nameWidth / 2}" y="${nameY - nameFontSize - 2}" width="${nameWidth}" height="${nameFontSize + 5}" rx="4"/>
+      <text class="token-name" text-anchor="middle" y="${nameY}" font-size="${nameFontSize}">${escapeHtml(token.name)}</text>
       ${token.sleeping ? `<g class="token-sleep-badge"><circle cx="${sleepBadgeOffset}" cy="${-sleepBadgeOffset}" r="${sleepBadgeRadius}"/><text x="${sleepBadgeOffset}" y="${-sleepBadgeOffset + sleepBadgeRadius * 0.35}" text-anchor="middle" font-size="${sleepBadgeRadius * 1.25}">Z</text></g>` : ''}
       ${urgePenalty ? `<g class="urge-token-penalty"><circle cx="${18 * scale}" cy="${-18 * scale}" r="${8 * scale}"/><text x="${18 * scale}" y="${-15 * scale}" text-anchor="middle" font-size="${8 * scale}">−${urgePenalty}</text></g>` : ''}
     </g>
@@ -538,7 +570,7 @@ function renderMap() {
       <defs>
         <pattern id="fog-pattern" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <rect width="12" height="12" fill="#070c11" fill-opacity=".74"/>
-          <path d="M0 0v12" stroke="#d7aa5b" stroke-opacity=".09" stroke-width="3"/>
+          <path d="M0 0v12" stroke="#6f9f92" stroke-opacity=".14" stroke-width="3"/>
         </pattern>
       </defs>
       ${artwork}
@@ -550,6 +582,7 @@ function renderMap() {
       <g class="door-layer">${renderDoors(definition, grid)}</g>
       <g class="interaction-layer">${renderCells(definition, grid)}</g>
       <g class="heat-marker-layer">${renderHeatMarkers(definition, grid)}</g>
+      <g class="chaos-marker-layer">${renderChaosMarkers(definition, grid)}</g>
       <g class="token-layer">${tokens.map((token) => renderToken(token, grid)).join('')}</g>
     </svg>
   `;
@@ -683,7 +716,7 @@ function renderQuarter() {
       <button class="button quiet" type="button" data-restart-quarter${canRestart ? '' : ' disabled'}>Restart Q${quarter.number} timer</button>
       <button class="button quiet danger-quiet" type="button" data-reset-quarters>Reset quarters</button>
     </div>
-    <p class="rules-note">Restart restores this quarter to 30:00. Reset returns to Quarter 1 and clears Heat and Urges after confirmation.</p>
+    <p class="rules-note">Restart restores this quarter to 30:00. Reset returns to Quarter 1 and clears Heat, Urges, and indoor chaos after confirmation.</p>
     <details class="heat-details"${openAttribute(0, true)}>
       <summary>Heat · ${heat.triggered} triggered / ${heat.unlocked} unlocked</summary>
       <div class="heat-trigger-list">${[1, 2, 3].map((level) => {
@@ -808,6 +841,14 @@ function renderLocation() {
     <p class="stealth-dc">Stealth DC <strong>${stealthDc}</strong> · 10 + residents</p>
     <button class="button secondary full-width" type="button" data-roll-location>Roll defense & residents</button>
     <div class="door-controls"><h3>Room doors</h3>${definition.doorRooms.map((room) => `<button type="button" data-door-toggle="${escapeHtml(room.id)}" class="${currentRuntimeMap().doors[room.id] ? 'open' : 'closed'}"><span>${escapeHtml(room.name)}</span><strong>${currentRuntimeMap().doors[room.id] ? 'Open' : 'Closed'}</strong></button>`).join('')}</div>
+    <div class="chaos-controls">
+      <h3>Indoor chaos</h3>
+      <p class="rules-note">Once per opportunity each quarter · Loot and distractions use the existing campaign rules.</p>
+      ${definition.chaos.map((point) => {
+        const used = state.campaign.heat.usedInteractions.includes(chaosInteractionKey(state, point.id));
+        return `<button type="button" data-chaos-id="${escapeHtml(point.id)}" class="${used ? 'used' : ''}"${used || state.campaign.quarter.completed ? ' disabled' : ''}><span>${escapeHtml(point.symbol)} · ${escapeHtml(point.name)}</span><strong>${used ? 'Used this quarter' : escapeHtml(point.interactionLabel)}</strong></button>`;
+      }).join('')}
+    </div>
     <label class="compact-field">Inventory<textarea data-location-field="inventory" rows="3">${escapeHtml(location.inventory)}</textarea></label>
     <label class="compact-field">DM notes<textarea data-location-field="notes" rows="3">${escapeHtml(location.notes)}</textarea></label>
   `;
@@ -932,6 +973,15 @@ function interactWithHeatCondition(conditionId) {
   }
 }
 
+function interactWithChaos(chaosId) {
+  try {
+    const next = interactChaos(state, chaosId);
+    commit(next, next.campaign.heat.interactionLog[0]?.text ?? 'Indoor chaos recorded.');
+  } catch (error) {
+    showToast(error.message);
+  }
+}
+
 function changePursuit(delta) {
   const next = adjustPursuit(state, delta);
   const started = !state.campaign.heat.chaseActive && next.campaign.heat.chaseActive;
@@ -1038,6 +1088,11 @@ elements.mapContainer.addEventListener('click', (event) => {
     selectToken(tokenElement.dataset.tokenId);
     return;
   }
+  const chaosElement = event.target.closest('[data-chaos-id]');
+  if (chaosElement) {
+    interactWithChaos(chaosElement.dataset.chaosId);
+    return;
+  }
   const heatElement = event.target.closest('[data-heat-id]');
   if (heatElement) {
     interactWithHeatCondition(heatElement.dataset.heatId);
@@ -1050,6 +1105,12 @@ elements.mapContainer.addEventListener('click', (event) => {
 });
 
 elements.mapContainer.addEventListener('keydown', (event) => {
+  const chaosElement = event.target.closest('[data-chaos-id]');
+  if (chaosElement && (event.key === 'Enter' || event.key === ' ')) {
+    event.preventDefault();
+    interactWithChaos(chaosElement.dataset.chaosId);
+    return;
+  }
   const heatElement = event.target.closest('[data-heat-id]');
   if (heatElement && (event.key === 'Enter' || event.key === ' ')) {
     event.preventDefault();
@@ -1330,6 +1391,11 @@ elements.locationPanel.addEventListener('change', (event) => {
 });
 
 elements.locationPanel.addEventListener('click', (event) => {
+  const chaosButton = event.target.closest('[data-chaos-id]');
+  if (chaosButton) {
+    interactWithChaos(chaosButton.dataset.chaosId);
+    return;
+  }
   const doorButton = event.target.closest('[data-door-toggle]');
   if (doorButton) {
     const room = currentDefinition().doorRooms.find((item) => item.id === doorButton.dataset.doorToggle);
