@@ -12,7 +12,7 @@ import {
   getMapDefinition,
 } from './data.js';
 
-export const STATE_VERSION = 3;
+export const STATE_VERSION = 4;
 export const TOKEN_KINDS = new Set(['player', 'enemy', 'npc']);
 
 const defaultColors = { player: '#55c7b4', enemy: '#e46f61', npc: '#d7aa5b' };
@@ -264,6 +264,51 @@ export function interactHeat(state, conditionId) {
   return next;
 }
 
+export function rollWeather(state, random = Math.random) {
+  if (state.campaign.quarter.completed) throw new Error('The adventure is complete.');
+  if (!Number.isFinite(state.campaign.quarter.startedAt)) throw new Error('Begin the quarter before re-rolling weather.');
+  const weatherRoll = Math.floor(random() * 4) + 1;
+  const weather = weatherRoll === 1 ? 'clear' : weatherRoll === 4 ? 'blizzard' : 'snowing';
+  return updateCampaign(state, {
+    weather,
+    quarter: { ...state.campaign.quarter, weatherRoll },
+  });
+}
+
+export function restartQuarter(state, now = Date.now()) {
+  const quarter = state.campaign.quarter;
+  if (!quarter.completed && !Number.isFinite(quarter.startedAt)) throw new Error('Begin the quarter before restarting its timer.');
+  return updateCampaign(state, {
+    quarter: {
+      ...quarter,
+      startedAt: now,
+      durationSeconds: 1800,
+      completed: false,
+    },
+    ...(quarter.completed ? { urge: { ...state.campaign.urge, nextRollAt: now + 300000 } } : {}),
+  });
+}
+
+export function resetQuarters(state) {
+  return updateCampaign(state, {
+    weather: 'snowing',
+    pursuitLevel: 2,
+    forcedOutcome: null,
+    quarter: { number: 1, startedAt: null, durationSeconds: 1800, weatherRoll: null, completed: false },
+    heat: {
+      unlocked: 1,
+      triggered: 0,
+      finalThresholdUnlocked: false,
+      adventurerAlerted: false,
+      chaseActive: false,
+      usedInteractions: [],
+      interactionLog: [],
+    },
+    urge: { nextRollAt: null, current: null, penalty: 0 },
+    inventory: [],
+  });
+}
+
 export function beginQuarter(state, number = state.campaign.quarter.number, random = Math.random, startedAt = Date.now()) {
   if (!Number.isInteger(number) || number < 1 || number > 4) {
     throw new Error('Quarter must be between 1 and 4.');
@@ -391,6 +436,35 @@ export function setDoor(state, roomId, open) {
   return updateMap(state, mapId, { doors, fog: fogForDoors(definition, doors) });
 }
 
+function roomIdAt(definition, x, y) {
+  return definition.doorRooms.find((room) => isInRect(x, y, room))?.id ?? null;
+}
+
+function wakeNearbySleepers(definition, tokens, movedToken) {
+  if (movedToken.kind !== 'player') return tokens;
+  const movedRoom = roomIdAt(definition, movedToken.x, movedToken.y);
+  return tokens.map((token) => {
+    if (!token.sleeping || token.kind === 'player') return token;
+    const distance = Math.max(Math.abs(token.x - movedToken.x), Math.abs(token.y - movedToken.y));
+    if (distance <= 1 && roomIdAt(definition, token.x, token.y) === movedRoom) {
+      return { ...token, sleeping: false };
+    }
+    return token;
+  });
+}
+
+export function setTokenSleep(state, tokenId, sleeping) {
+  const mapId = state.currentMapId;
+  const map = state.maps[mapId];
+  const token = map.tokens.find((item) => item.id === tokenId);
+  if (!token) throw new Error('That creature is not on this map.');
+  if (token.kind === 'player') throw new Error('Player characters do not use resident sleep rules.');
+  if (typeof sleeping !== 'boolean') throw new Error('Sleep state must be true or false.');
+  return updateMap(state, mapId, {
+    tokens: map.tokens.map((item) => item.id === tokenId ? { ...item, sleeping } : item),
+  });
+}
+
 export function moveToken(state, tokenId, x, y) {
   const mapId = state.currentMapId;
   const definition = getMapDefinition(mapId);
@@ -410,10 +484,11 @@ export function moveToken(state, tokenId, x, y) {
   if (targetRoom && !map.doors[targetRoom.id] && currentRoom?.id !== targetRoom.id) {
     throw new Error(`Open ${targetRoom.name} before entering.`);
   }
-  const tokens = map.tokens.map((item) => item.id === tokenId ? { ...item, x, y } : item);
+  const movedToken = { ...token, x, y };
+  const tokens = wakeNearbySleepers(definition, map.tokens.map((item) => item.id === tokenId ? movedToken : item), movedToken);
   let fog = map.fog;
   if (definition.fogMode === 'town' && token.kind === 'player') {
-    const revealed = new Set(keysAround({ ...token, x, y }, definition.visionRadius, mapId));
+    const revealed = new Set(keysAround(movedToken, definition.visionRadius, mapId));
     fog = fog.filter((key) => !revealed.has(key));
   }
   return updateMap(state, mapId, { tokens, fog });
@@ -503,6 +578,7 @@ export function addToken(state, details) {
     speed: Number.isInteger(details.speed) ? details.speed : null,
     ability: String(details.ability ?? '').slice(0, 300),
     exhaustion: Number.isInteger(details.exhaustion) ? Math.max(0, Math.min(6, details.exhaustion)) : 0,
+    sleeping: details.sleeping === true,
     gubbinId: details.gubbinId ?? null,
   };
   let nextMap = { tokens: [...map.tokens, token] };
@@ -524,6 +600,9 @@ export function addCampaignCharacter(state, templateId) {
   if (!template) {
     throw new Error('That campaign character does not exist.');
   }
+  if (templateId === 'santa' && getMapDefinition(state.currentMapId).parent === null) {
+    throw new Error('Santa can only be added inside a building, not the town map.');
+  }
   return addToken(state, {
     name: template.name,
     kind: template.kind,
@@ -533,6 +612,7 @@ export function addCampaignCharacter(state, templateId) {
     ac: template.ac,
     speed: template.speed,
     ability: template.ability,
+    sleeping: template.sleeping ?? false,
   });
 }
 
@@ -855,6 +935,7 @@ function normalizeToken(token, mapId) {
     speed: Number.isInteger(token.speed) ? token.speed : null,
     ability: String(token.ability ?? '').slice(0, 300),
     exhaustion: Number.isInteger(token.exhaustion) ? Math.max(0, Math.min(6, token.exhaustion)) : 0,
+    sleeping: token.sleeping === true,
     gubbinId: token.gubbinId !== null && Number.isInteger(gubbinIndex) && gubbinIndex >= 0 && gubbinIndex < GUBBINS.length ? String(gubbinIndex) : null,
   };
 }
@@ -999,7 +1080,7 @@ function migrateVersion2(value) {
   const initial = createInitialState();
   return {
     ...value,
-    version: STATE_VERSION,
+    version: 3,
     campaign: {
       ...value.campaign,
       forcedOutcome: null,
@@ -1012,6 +1093,77 @@ function migrateVersion2(value) {
   };
 }
 
+function scaleFog(fog, scale) {
+  if (!Array.isArray(fog)) return fog;
+  const grid = getMapDefinition('town').grid;
+  const scaled = new Set();
+  for (const key of fog) {
+    const [x, y] = String(key).split(',').map(Number);
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0) continue;
+    const startX = Math.max(0, Math.ceil(x * scale));
+    const endX = Math.min(grid.columns - 1, Math.ceil((x + 1) * scale) - 1);
+    const startY = Math.max(0, Math.ceil(y * scale));
+    const endY = Math.min(grid.rows - 1, Math.ceil((y + 1) * scale) - 1);
+    for (let nextY = startY; nextY <= endY; nextY += 1) {
+      for (let nextX = startX; nextX <= endX; nextX += 1) scaled.add(cellKey(nextX, nextY));
+    }
+  }
+  return [...scaled];
+}
+
+function refreshBuiltInResidents(value) {
+  const initial = createInitialState();
+  const maps = { ...value.maps };
+  for (const definition of MAPS.filter((map) => map.parent)) {
+    const saved = value.maps?.[definition.id];
+    if (!saved || !Array.isArray(saved.tokens)) continue;
+    const defaults = new Map(initial.maps[definition.id].tokens.filter((token) => token.kind !== 'player').map((token) => [token.id, token]));
+    maps[definition.id] = {
+      ...saved,
+      tokens: saved.tokens.map((token) => {
+        const fresh = defaults.get(token.id);
+        if (!fresh) return token;
+        const hp = Number.isFinite(token.hp) ? Math.max(0, Math.min(fresh.maxHp, token.hp)) : fresh.hp;
+        return {
+          ...token,
+          name: fresh.name,
+          kind: fresh.kind,
+          hp,
+          maxHp: fresh.maxHp,
+          color: fresh.color,
+          ac: fresh.ac,
+          speed: fresh.speed,
+          ability: fresh.ability,
+          sleeping: fresh.sleeping,
+        };
+      }),
+    };
+  }
+  return { ...value, maps };
+}
+
+function migrateVersion3(value) {
+  const town = value.maps?.town;
+  if (!town) return refreshBuiltInResidents({ ...value, version: STATE_VERSION });
+  const scale = 1.25;
+  return refreshBuiltInResidents({
+    ...value,
+    version: STATE_VERSION,
+    maps: {
+      ...value.maps,
+      town: {
+        ...town,
+        tokens: Array.isArray(town.tokens) ? town.tokens.map((token) => ({
+          ...token,
+          x: Number.isInteger(token.x) ? Math.round(token.x * scale) : token.x,
+          y: Number.isInteger(token.y) ? Math.round(token.y * scale) : token.y,
+        })) : town.tokens,
+        fog: scaleFog(town.fog, scale),
+      },
+    },
+  });
+}
+
 function migrateLegacyState(value) {
   const migrated = createInitialState();
   migrated.dmMode = typeof value.dmMode === 'boolean' ? value.dmMode : true;
@@ -1021,29 +1173,27 @@ function migrateLegacyState(value) {
   for (const mapId of ['town', 'tavern', 'smithy', 'shrine']) {
     const saved = value.maps?.[mapId];
     if (!saved) continue;
-    const scale = mapId === 'town' ? 2 : 1;
+    const scale = mapId === 'town' ? 2.5 : 1;
     if (Array.isArray(saved.tokens)) {
       migrated.maps[mapId].tokens = saved.tokens.map((token) => ({
         ...token,
-        x: Number.isInteger(token.x) ? token.x * scale : token.x,
-        y: Number.isInteger(token.y) ? token.y * scale : token.y,
+        x: Number.isInteger(token.x) ? Math.round(token.x * scale) : token.x,
+        y: Number.isInteger(token.y) ? Math.round(token.y * scale) : token.y,
       }));
     }
     if (mapId === 'town' && Array.isArray(saved.fog)) {
-      migrated.maps[mapId].fog = saved.fog.map((key) => {
-        const [x, y] = String(key).split(',').map(Number);
-        return cellKey(x * scale, y * scale);
-      });
+      migrated.maps[mapId].fog = scaleFog(saved.fog, scale);
     }
   }
-  return migrated;
+  return refreshBuiltInResidents(migrated);
 }
 
 export function normalizeState(value) {
   if (value?.version === 1) {
     value = migrateLegacyState(value);
-  } else if (value?.version === 2) {
-    value = migrateVersion2(value);
+  } else {
+    if (value?.version === 2) value = migrateVersion2(value);
+    if (value?.version === 3) value = migrateVersion3(value);
   }
   const initial = createInitialState();
   if (!value || value.version !== STATE_VERSION || !value.maps || typeof value.maps !== 'object') {

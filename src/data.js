@@ -1,5 +1,5 @@
 export const MAP_DIMENSIONS = Object.freeze({ width: 960, height: 640 });
-export const TOWN_GRID = Object.freeze({ columns: 24, rows: 16, cellSize: 40 });
+export const TOWN_GRID = Object.freeze({ columns: 30, rows: 20, cellSize: 32 });
 export const ROOM_GRID = Object.freeze({ columns: 12, rows: 8, cellSize: 80 });
 
 export const WEATHER = Object.freeze([
@@ -35,7 +35,14 @@ export const SANTA = Object.freeze({
   ability: 'Holiday guest · Custom campaign character',
 });
 
-export const CHARACTER_TEMPLATES = Object.freeze([...GOBLINS, ...ADVENTURERS, SANTA]);
+export const PDF_CREATURES = Object.freeze([
+  { id: 'villager', name: 'Villager', hp: 11, ac: 12, speed: 30, color: '#d7aa5b', kind: 'npc', ability: 'Scimitar · Unarmed · Light Crossbow', group: 'PDF creature' },
+  { id: 'bodacious', name: 'Bodacious', hp: 19, ac: 10, speed: 30, color: '#e58fa8', kind: 'npc', ability: 'Charge · Plow forward · Stench · Headbutt', group: 'PDF creature' },
+  { id: 'cat', name: 'Cat', hp: 2, ac: 12, speed: 40, color: '#b8a98a', kind: 'npc', ability: 'Keen Smell · Claws · Climb 30 ft.', group: 'PDF creature' },
+  { id: 'mastiff', name: 'Mastiff', hp: 5, ac: 12, speed: 40, color: '#e46f61', kind: 'enemy', ability: 'Keen Hearing and Smell · Bite', group: 'PDF creature' },
+]);
+
+export const CHARACTER_TEMPLATES = Object.freeze([...GOBLINS, ...ADVENTURERS, ...PDF_CREATURES, SANTA]);
 
 export const REQUIRED_COZIES = Object.freeze([
   { id: 'blankets', name: 'Blankets', quantity: '2×' },
@@ -95,23 +102,51 @@ export const SPECIAL_EVENTS = Object.freeze([
   { outdoor: 'Nothing.', indoor: 'Nothing.' },
 ]);
 
+function townPositions(positions) {
+  return positions.map(([x, y]) => [Math.round(x * 1.25), Math.round(y * 1.25)]);
+}
+
+const TOWN_ARTWORK = Object.freeze({ width: 800, height: 555 });
+
+function townPortal(target, name, label, artworkX, artworkY, options = {}) {
+  const scale = Math.max(MAP_DIMENSIONS.width / TOWN_ARTWORK.width, MAP_DIMENSIONS.height / TOWN_ARTWORK.height);
+  const offsetX = (MAP_DIMENSIONS.width - TOWN_ARTWORK.width * scale) / 2;
+  const offsetY = (MAP_DIMENSIONS.height - TOWN_ARTWORK.height * scale) / 2;
+  const anchor = [
+    Math.round((artworkX * scale + offsetX) * 100) / 100,
+    Math.round((artworkY * scale + offsetY) * 100) / 100,
+  ];
+  return {
+    target,
+    name,
+    label,
+    x: Math.floor(anchor[0] / TOWN_GRID.cellSize),
+    y: Math.floor(anchor[1] / TOWN_GRID.cellSize),
+    width: 1,
+    height: 1,
+    anchor,
+    zone: options.zone ?? [32, 26],
+    labelOffset: options.labelOffset ?? [0, -38],
+  };
+}
+
 export const HEAT_CONDITIONS = Object.freeze([
-  { id: 'christmas-lights', level: 1, name: 'Christmas lights', symbol: '✦', description: 'Christmas lights illuminate houses and streets.', positions: [[6, 6], [11, 6], [17, 6], [8, 11], [15, 11]], interactionLabel: 'Borrow the lights', effect: 'improvise', result: 'Christmas lights borrowed · A colorful distraction is ready.' },
-  { id: 'residents-watch', level: 1, name: 'Watching residents', symbol: '!', description: 'Residents watch from windows and doorways.', positions: [[7, 4], [10, 4], [18, 5], [13, 9]], interactionLabel: 'Wave and blend in', effect: 'improvise', result: 'The goblins wave · Residents are unsure whether to applaud.' },
-  { id: 'dogs', level: 1, name: 'Barking dogs', symbol: 'D', description: 'Dogs roam the streets and bark at suspicious activity.', positions: [[4, 8], [18, 8], [21, 12]], interactionLabel: 'Distract the dogs', effect: 'improvise', result: 'A dog is distracted by a suspiciously interesting snack.' },
-  { id: 'snowball-children', level: 1, name: 'Snowball fight', symbol: 'S', description: 'Children play snowball fights in the streets.', positions: [[11, 9], [12, 9], [16, 8]], interactionLabel: 'Join the snowball fight', effect: 'cover', result: 'Snowball fight joined · Excellent cover, questionable aim.' },
-  { id: 'spud-guns', level: 2, name: 'Homemade spud guns', symbol: 'SP', description: 'Children carry homemade potato guns.', positions: [[8, 9], [14, 9]], interactionLabel: 'Steal a spud gun', effect: 'loot', lootName: 'Homemade spud gun', result: 'Spud gun stolen · Ammunition is plentiful and regrettable.' },
-  { id: 'floodlights', level: 2, name: 'Outdoor floodlights', symbol: 'FL', description: 'Residents install powerful outdoor floodlights.', positions: [[6, 5], [17, 5], [20, 10]], interactionLabel: 'Redirect a floodlight', effect: 'improvise', result: 'Floodlight redirected · One alley becomes dramatically darker.' },
-  { id: 'barricades', level: 2, name: 'Garden barricades', symbol: 'B', description: 'Garden furniture, bins, and fencing block the streets.', positions: [[9, 10], [14, 10], [18, 11]], interactionLabel: 'Hide behind the barricade', effect: 'cover', result: 'Barricade used as cover · A garden gnome witnesses nothing.' },
-  { id: 'tripwires', level: 2, name: 'Tripwires and bells', symbol: 'T', description: 'Tripwires, bells, and decorations are strung across alleys.', positions: [[11, 7], [15, 7]], interactionLabel: 'Re-route a tripwire', effect: 'improvise', result: 'Tripwire re-routed · The patrol now guards a different alley.' },
-  { id: 'patrols', level: 2, name: 'Neighbourhood patrols', symbol: 'P', description: 'Amateur neighbourhood patrols roam the streets.', positions: [[5, 8], [19, 8]], interactionLabel: 'Misdirect the patrol', effect: 'distraction', result: 'Patrol misdirected · Pursuit decreases by 1.' },
-  { id: 'snow-forts', level: 2, name: 'Snow forts', symbol: 'F', description: 'Snow forts defend strategic intersections.', positions: [[12, 11], [17, 12]], interactionLabel: 'Use the snow fort', effect: 'cover', result: 'Snow fort used as cover · The defenders demand a password.' },
-  { id: 'potato-artillery', level: 3, name: 'Potato artillery', symbol: 'A', description: 'Potato artillery appears on rooftops and behind barricades.', positions: [[10, 4], [15, 5], [9, 11]], interactionLabel: 'Steal potato artillery', effect: 'loot', lootName: 'Rooftop potato artillery', result: 'Potato artillery stolen · The rooftop is now defenseless and vegetarian.' },
-  { id: 'searchlights', level: 3, name: 'Searchlights', symbol: 'SL', description: 'Searchlights illuminate major streets and open areas.', positions: [[12, 5], [16, 10]], interactionLabel: 'Cross the searchlights', effect: 'improvise', result: 'Searchlights crossed · The town illuminates an empty street.' },
-  { id: 'heavy-barricades', level: 3, name: 'Fortified intersections', symbol: 'HB', description: 'Heavier barricades obstruct routes through town.', positions: [[9, 11], [14, 11], [19, 12]], interactionLabel: 'Use heavy cover', effect: 'cover', result: 'Fortified intersection used as cover · Structural integrity is optional.' },
-  { id: 'reindeer', level: 3, name: 'Loose reindeer', symbol: 'R', description: 'Loose reindeer roam and cross the streets.', positions: [[3, 9], [20, 8], [22, 13]], interactionLabel: 'Ride a reindeer', effect: 'ride', lootName: 'Borrowed reindeer', result: 'Reindeer borrowed · Transportation is festive and only slightly bitten.' },
-  { id: 'fireworks', level: 3, name: 'Unpredictable fireworks', symbol: 'FW', description: 'Fireworks create smoke, noise, and visibility disruption.', positions: [[13, 6], [18, 9]], interactionLabel: 'Launch a distraction', effect: 'distraction', result: 'Fireworks distract the town · Pursuit decreases by 1.' },
-  { id: 'crowds', level: 3, name: 'Townsfolk crowds', symbol: 'C', description: 'Crowds gather at junctions and block escape routes.', positions: [[11, 12], [15, 12], [20, 11]], interactionLabel: 'Blend into the crowd', effect: 'cover', result: 'Crowd blended · Nobody suspects the short, green locals.' },
+  { id: 'christmas-lights', level: 1, name: 'Christmas lights', symbol: '✦', description: 'Christmas lights illuminate houses and streets.', positions: townPositions([[6, 6], [11, 6], [17, 6], [8, 11], [15, 11]]), interactionLabel: 'Borrow the lights', effect: 'improvise', result: 'Christmas lights borrowed · A colorful distraction is ready.' },
+  { id: 'residents-watch', level: 1, name: 'Watching residents', symbol: '!', description: 'Residents watch from windows and doorways.', positions: townPositions([[7, 4], [10, 4], [18, 5], [13, 9]]), interactionLabel: 'Wave and blend in', effect: 'improvise', result: 'The goblins wave · Residents are unsure whether to applaud.' },
+  { id: 'dogs', level: 1, name: 'Barking dogs', symbol: 'D', description: 'Dogs roam the streets and bark at suspicious activity.', positions: townPositions([[4, 8], [18, 8], [21, 12]]), interactionLabel: 'Distract the dogs', effect: 'improvise', result: 'A dog is distracted by a suspiciously interesting snack.' },
+  { id: 'snowball-children', level: 1, name: 'Snowball fight', symbol: 'S', description: 'Children play snowball fights in the streets.', positions: townPositions([[11, 9], [12, 9], [16, 8]]), interactionLabel: 'Join the snowball fight', effect: 'cover', result: 'Snowball fight joined · Excellent cover, questionable aim.' },
+  { id: 'spud-guns', level: 2, name: 'Homemade spud guns', symbol: 'SP', description: 'Children carry homemade potato guns.', positions: townPositions([[8, 9], [14, 9]]), interactionLabel: 'Steal a spud gun', effect: 'loot', lootName: 'Homemade spud gun', result: 'Spud gun stolen · Ammunition is plentiful and regrettable.' },
+  { id: 'floodlights', level: 2, name: 'Outdoor floodlights', symbol: 'FL', description: 'Residents install powerful outdoor floodlights.', positions: townPositions([[6, 5], [17, 5], [20, 10]]), interactionLabel: 'Redirect a floodlight', effect: 'improvise', result: 'Floodlight redirected · One alley becomes dramatically darker.' },
+  { id: 'barricades', level: 2, name: 'Garden barricades', symbol: 'B', description: 'Garden furniture, bins, and fencing block the streets.', positions: townPositions([[9, 10], [14, 10], [18, 11]]), interactionLabel: 'Hide behind the barricade', effect: 'cover', result: 'Barricade used as cover · A garden gnome witnesses nothing.' },
+  { id: 'tripwires', level: 2, name: 'Tripwires and bells', symbol: 'T', description: 'Tripwires, bells, and decorations are strung across alleys.', positions: townPositions([[11, 7], [15, 7]]), interactionLabel: 'Re-route a tripwire', effect: 'improvise', result: 'Tripwire re-routed · The patrol now guards a different alley.' },
+  { id: 'patrols', level: 2, name: 'Neighbourhood patrols', symbol: 'P', description: 'Amateur neighbourhood patrols roam the streets.', positions: townPositions([[5, 8], [19, 8]]), interactionLabel: 'Misdirect the patrol', effect: 'distraction', result: 'Patrol misdirected · Pursuit decreases by 1.' },
+  { id: 'snow-forts', level: 2, name: 'Snow forts', symbol: 'F', description: 'Snow forts defend strategic intersections.', positions: townPositions([[12, 11], [17, 12]]), interactionLabel: 'Use the snow fort', effect: 'cover', result: 'Snow fort used as cover · The defenders demand a password.' },
+  { id: 'potato-artillery', level: 3, name: 'Potato artillery', symbol: 'A', description: 'Potato artillery appears on rooftops and behind barricades.', positions: townPositions([[10, 4], [15, 5], [9, 11]]), interactionLabel: 'Steal potato artillery', effect: 'loot', lootName: 'Rooftop potato artillery', result: 'Potato artillery stolen · The rooftop is now defenseless and vegetarian.' },
+  { id: 'searchlights', level: 3, name: 'Searchlights', symbol: 'SL', description: 'Searchlights illuminate major streets and open areas.', positions: townPositions([[12, 5], [16, 10]]), interactionLabel: 'Cross the searchlights', effect: 'improvise', result: 'Searchlights crossed · The town illuminates an empty street.' },
+  { id: 'heavy-barricades', level: 3, name: 'Fortified intersections', symbol: 'HB', description: 'Heavier barricades obstruct routes through town.', positions: townPositions([[9, 11], [14, 11], [19, 12]]), interactionLabel: 'Use heavy cover', effect: 'cover', result: 'Fortified intersection used as cover · Structural integrity is optional.' },
+  { id: 'reindeer', level: 3, name: 'Loose reindeer', symbol: 'R', description: 'Loose reindeer roam and cross the streets.', positions: townPositions([[3, 9], [20, 8], [22, 13]]), interactionLabel: 'Ride a reindeer', effect: 'ride', lootName: 'Borrowed reindeer', result: 'Reindeer borrowed · Transportation is festive and only slightly bitten.' },
+  { id: 'fireworks', level: 3, name: 'Unpredictable fireworks', symbol: 'FW', description: 'Fireworks create smoke, noise, and visibility disruption.', positions: townPositions([[13, 6], [18, 9]]), interactionLabel: 'Launch a distraction', effect: 'distraction', result: 'Fireworks distract the town · Pursuit decreases by 1.' },
+  { id: 'crowds', level: 3, name: 'Townsfolk crowds', symbol: 'C', description: 'Crowds gather at junctions and block escape routes.', positions: townPositions([[11, 12], [15, 12], [20, 11]]), interactionLabel: 'Blend into the crowd', effect: 'cover', result: 'Crowd blended · Nobody suspects the short, green locals.' },
 ]);
 
 export const GOBLIN_URGES = Object.freeze([
@@ -146,6 +181,7 @@ function party(mapId, positions = [[3, 6], [4, 6], [5, 6], [6, 6], [7, 6], [8, 6
     speed: goblin.speed,
     ability: goblin.ability,
     exhaustion: 0,
+    sleeping: false,
     gubbinId: null,
   }));
 }
@@ -165,6 +201,7 @@ function resident(mapId, id, name, x, y, options = {}) {
     speed: options.speed ?? 30,
     ability: options.ability ?? 'Villager',
     exhaustion: 0,
+    sleeping: options.sleeping ?? false,
     gubbinId: null,
   };
 }
@@ -183,6 +220,7 @@ function room(config) {
   return {
     parent: 'town',
     subtitle: 'Building interior',
+    buildingType: 'house',
     image: null,
     grid: ROOM_GRID,
     fogMode: 'rooms',
@@ -190,6 +228,7 @@ function room(config) {
     houses: [],
     exits: defaultExit,
     doorRooms: [],
+    windows: [{ x: 2, y: 0, side: 'top' }, { x: 6, y: 0, side: 'top' }, { x: 11, y: 4, side: 'right' }],
     rules: houseRules,
     ...config,
     tokens: [...party(config.id), ...(config.residents ?? [])],
@@ -214,23 +253,24 @@ export const MAPS = Object.freeze([
     exits: [],
     rules: null,
     houses: [
-      { target: 'holly-house', name: 'Holly House', label: 'Holly', x: 7, y: 4, width: 1, height: 1 },
-      { target: 'tavern', name: 'Hooting Owlbear Inn', label: 'Inn', x: 10, y: 4, width: 1, height: 1 },
-      { target: 'general-store', name: 'The General Store', label: 'Store', x: 12, y: 5, width: 1, height: 1 },
-      { target: 'stable', name: 'The Stable', label: 'Stable', x: 15, y: 5, width: 1, height: 1 },
-      { target: 'frost-house', name: 'Frost House', label: 'Frost', x: 18, y: 5, width: 1, height: 1 },
-      { target: 'burrow-house', name: 'Burrow House', label: 'Burrow', x: 7, y: 9, width: 1, height: 1 },
-      { target: 'smithy', name: 'The Smithy', label: 'Smithy', x: 10, y: 10, width: 1, height: 1 },
-      { target: 'lantern-house', name: 'Lantern House', label: 'Lantern', x: 13, y: 9, width: 1, height: 1 },
-      { target: 'shrine', name: 'Moonwell Shrine', label: 'Shrine', x: 16, y: 10, width: 1, height: 1 },
-      { target: 'chimney-house', name: 'Chimney House', label: 'Chimney', x: 19, y: 10, width: 1, height: 1 },
+      townPortal('holly-house', 'Holly House', 'Holly', 270, 95, { zone: [40, 28] }),
+      townPortal('tavern', 'Hooting Owlbear Inn', 'Inn', 345, 95, { zone: [46, 26] }),
+      townPortal('general-store', 'The General Store', 'Store', 410, 90, { zone: [26, 40] }),
+      townPortal('stable', 'The Stable', 'Stable', 465, 100, { zone: [46, 28] }),
+      townPortal('frost-house', 'Frost House', 'Frost', 630, 135, { zone: [26, 26] }),
+      townPortal('burrow-house', 'Burrow House', 'Burrow', 165, 355, { zone: [42, 30], labelOffset: [-20, 34] }),
+      townPortal('smithy', 'Smithy House', 'Smithy', 295, 350, { zone: [32, 26], labelOffset: [-10, 36] }),
+      townPortal('lantern-house', 'Lantern House', 'Lantern', 350, 310, { zone: [52, 40], labelOffset: [0, 36] }),
+      townPortal('shrine', 'Shrine House', 'Shrine', 465, 295, { zone: [32, 40], labelOffset: [0, 36] }),
+      townPortal('chimney-house', 'Chimney House', 'Chimney', 570, 335, { zone: [52, 30], labelOffset: [0, 36] }),
     ],
-    tokens: party('town', [[9, 8], [10, 8], [11, 8], [12, 8], [13, 8], [14, 8]]),
+    tokens: party('town', [[11, 10], [12, 10], [13, 10], [14, 10], [15, 10], [16, 10]]),
   },
   room({
     id: 'tavern',
     name: 'Hooting Owlbear Inn',
     shortName: 'Owlbear Inn',
+    buildingType: 'village',
     description: 'Taproom, kitchen, four guest rooms, and the owner’s bedroom.',
     palette: 'tavern',
     rules: {
@@ -264,6 +304,7 @@ export const MAPS = Object.freeze([
     id: 'general-store',
     name: 'The General Store',
     shortName: 'General Store',
+    buildingType: 'village',
     description: 'Winter gear, adventuring supplies, three cats, and a large wooden sled.',
     palette: 'store',
     rules: {
@@ -278,15 +319,16 @@ export const MAPS = Object.freeze([
       rect(9, 0, 3, 1, '#77705d', 'Stock'), rect(2, 5, 4, 1, '#8a6440', 'Sled'), circle(7, 5, 0.45, '#333b3b', 'Wheel'), circle(7, 6, 0.45, '#333b3b', 'Wheel'),
     ],
     residents: [
-      resident('general-store', 'this', 'This', 2, 2, { hp: 4, ac: 12, speed: 40, ability: 'CN cat', color: '#b8a98a' }),
-      resident('general-store', 'that', 'That', 4, 2, { hp: 4, ac: 12, speed: 40, ability: 'CN cat', color: '#b8a98a' }),
-      resident('general-store', 'it', 'It', 6, 2, { hp: 4, ac: 12, speed: 40, ability: 'CN cat', color: '#b8a98a' }),
+      resident('general-store', 'this', 'This', 2, 2, { hp: 2, ac: 12, speed: 40, ability: 'CN cat', color: '#b8a98a' }),
+      resident('general-store', 'that', 'That', 4, 2, { hp: 2, ac: 12, speed: 40, ability: 'CN cat', color: '#b8a98a' }),
+      resident('general-store', 'it', 'It', 6, 2, { hp: 2, ac: 12, speed: 40, ability: 'CN cat', color: '#b8a98a' }),
     ],
   }),
   room({
     id: 'stable',
     name: 'The Stable',
     shortName: 'Stable',
+    buildingType: 'village',
     description: 'A drafty wooden stable with animals, horse blankets, and a tack room.',
     palette: 'stable',
     rules: {
@@ -302,36 +344,36 @@ export const MAPS = Object.freeze([
       rect(4, 4, 2, 2, '#67503a', 'Pigpen'), rect(8, 4, 3, 1, '#8a6440', 'Hay'), circle(10, 6, 0.55, '#d7aa5b', 'Blanket'),
     ],
     residents: [
-      resident('stable', 'bodacious', 'Bodacious', 5, 5, { hp: 19, ac: 12, speed: 40, ability: 'Large temperamental pig · Sleeping beneath a warm blanket', color: '#e58fa8' }),
-      resident('stable', 'mastiff', 'Guard mastiff', 8, 3, { hp: 11, ac: 13, speed: 40, ability: 'Excitable guard mastiff', kind: 'enemy', color: '#e46f61' }),
+      resident('stable', 'bodacious', 'Bodacious', 5, 5, { hp: 19, ac: 10, speed: 30, ability: 'Large temperamental pig · Sleeping beneath a warm blanket', color: '#e58fa8', sleeping: true }),
+      resident('stable', 'mastiff', 'Guard mastiff', 8, 3, { hp: 5, ac: 12, speed: 40, ability: 'Excitable guard mastiff', kind: 'enemy', color: '#e46f61' }),
       resident('stable', 'horse', 'Horse', 5, 2, { hp: 13, ac: 12, speed: 50, ability: 'Stable horse', color: '#b8a98a' }),
     ],
   }),
   room({
     id: 'smithy',
-    name: 'The Smithy',
-    shortName: 'Smithy',
-    description: 'A village workshop with a forge, anvil, and a locked back room.',
+    name: 'Smithy House',
+    shortName: 'Smithy House',
+    description: 'A craftsman’s home with a small forge, family beds, and a locked back bedroom.',
     palette: 'smithy',
-    doorRooms: [{ id: 'back-room', name: 'Back room', x: 9, y: 0, width: 3, height: 3, door: { x: 10, y: 3 }, open: false }],
+    doorRooms: [{ id: 'back-room', name: 'Back bedroom', x: 9, y: 0, width: 3, height: 3, door: { x: 10, y: 3 }, open: false }],
     features: [
-      rect(7, 1, 2, 2, '#a74f38', 'Forge'), circle(4, 4, 0.55, '#333b3b', 'Anvil'), rect(1, 1, 4, 1, '#76583b', 'Tools'),
-      rect(9, 0, 3, 1, '#77705d', 'Storage'), rect(1, 5, 2, 1, '#67503a', 'Coal'),
+      rect(9, 0, 3, 1, '#77705d', 'Bed'), rect(7, 1, 2, 2, '#a74f38', 'Small forge'), circle(4, 4, 0.55, '#8a6440', 'Supper table'),
+      rect(1, 1, 4, 1, '#76583b', 'Tools'), rect(6, 5, 2, 1, '#67503a', 'Toy chest'), rect(1, 5, 2, 1, '#67503a', 'Firewood'), circle(2, 6, 0.3, '#b8a98a', 'Pet bowl'),
     ],
-    residents: [resident('smithy', 'smith', 'Village smith', 3, 3, { ability: 'Villager · Smith' })],
+    residents: [resident('smithy', 'smith', 'Sleeping resident', 10, 1, { ability: 'Villager · Light sleeper', sleeping: true })],
   }),
   room({
     id: 'shrine',
-    name: 'Moonwell Shrine',
-    shortName: 'Shrine',
-    description: 'A quiet village shrine with an inner sanctum behind a wooden door.',
+    name: 'Shrine House',
+    shortName: 'Shrine House',
+    description: 'A family home built around a small moonwell, with a locked sleeping sanctum.',
     palette: 'shrine',
-    doorRooms: [{ id: 'sanctum', name: 'Inner sanctum', x: 4, y: 0, width: 4, height: 3, door: { x: 5, y: 3 }, open: false }],
+    doorRooms: [{ id: 'sanctum', name: 'Sleeping sanctum', x: 4, y: 0, width: 4, height: 3, door: { x: 5, y: 3 }, open: false }],
     features: [
-      circle(6, 4, 1.5, '#4f8f96', 'Moonwell'), rect(1, 2, 2, 4, '#4b3e35', 'Pews'), rect(9, 2, 2, 4, '#4b3e35', 'Pews'),
-      rect(4, 0, 4, 1, '#77705d', 'Altar'), circle(5, 5, 0.18, '#ffe6a0', ''), circle(7, 5, 0.18, '#ffe6a0', ''),
+      circle(6, 4, 1, '#4f8f96', 'Moonwell'), rect(1, 1, 2, 1, '#77705d', 'Bed'), rect(9, 1, 2, 1, '#77705d', 'Bed'),
+      rect(4, 0, 4, 1, '#77705d', 'Family shrine'), circle(3, 5, 0.6, '#8a6440', 'Supper table'), circle(5, 5, 0.18, '#ffe6a0', ''), circle(7, 5, 0.18, '#ffe6a0', ''),
     ],
-    residents: [resident('shrine', 'keeper', 'Shrine keeper', 8, 2, { ability: 'Villager · Keeper of the Moonwell' })],
+    residents: [resident('shrine', 'keeper', 'Sleeping resident', 5, 1, { ability: 'Villager · Light sleeper', sleeping: true })],
   }),
   room({
     id: 'holly-house',
@@ -341,7 +383,7 @@ export const MAPS = Object.freeze([
     palette: 'holly',
     doorRooms: [{ id: 'bedroom', name: 'Bedroom', x: 0, y: 0, width: 4, height: 3, door: { x: 2, y: 3 }, open: false }],
     features: [rect(0, 0, 3, 1, '#77705d', 'Bed'), circle(6, 4, 0.7, '#8a6440', 'Table'), rect(9, 1, 2, 2, '#a74f38', 'Hearth'), rect(5, 6, 2, 1, '#6f4d35', 'Chest')],
-    residents: [resident('holly-house', 'resident', 'Sleeping resident', 2, 1, { ability: 'Sleeping villager' })],
+    residents: [resident('holly-house', 'resident', 'Sleeping resident', 2, 1, { ability: 'Villager · Light sleeper', sleeping: true })],
   }),
   room({
     id: 'frost-house',
@@ -351,7 +393,7 @@ export const MAPS = Object.freeze([
     palette: 'frost',
     doorRooms: [{ id: 'bedroom', name: 'Bedroom', x: 8, y: 0, width: 4, height: 3, door: { x: 9, y: 3 }, open: false }],
     features: [rect(9, 0, 3, 1, '#77705d', 'Bed'), circle(4, 4, 0.7, '#8a6440', 'Table'), rect(1, 1, 2, 2, '#a74f38', 'Hearth'), rect(5, 6, 2, 1, '#6f4d35', 'Blanket chest')],
-    residents: [resident('frost-house', 'resident', 'Sleeping resident', 10, 1, { ability: 'Sleeping villager' })],
+    residents: [resident('frost-house', 'resident', 'Sleeping resident', 10, 1, { ability: 'Villager · Light sleeper', sleeping: true })],
   }),
   room({
     id: 'lantern-house',
@@ -361,7 +403,7 @@ export const MAPS = Object.freeze([
     palette: 'lantern',
     doorRooms: [{ id: 'bedroom', name: 'Bedroom', x: 0, y: 0, width: 4, height: 3, door: { x: 2, y: 3 }, open: false }],
     features: [rect(0, 0, 3, 1, '#77705d', 'Bed'), circle(6, 4, 0.65, '#8a6440', 'Table'), circle(9, 2, 0.25, '#ffe6a0', 'Lantern'), rect(8, 5, 3, 1, '#6f4d35', 'Bench')],
-    residents: [resident('lantern-house', 'resident', 'Sleeping resident', 2, 1, { ability: 'Sleeping villager' })],
+    residents: [resident('lantern-house', 'resident', 'Sleeping resident', 2, 1, { ability: 'Villager · Light sleeper', sleeping: true })],
   }),
   room({
     id: 'burrow-house',
@@ -371,7 +413,7 @@ export const MAPS = Object.freeze([
     palette: 'burrow',
     doorRooms: [{ id: 'root-cellar', name: 'Root cellar', x: 0, y: 4, width: 3, height: 3, door: { x: 3, y: 5 }, open: false }],
     features: [rect(0, 4, 3, 1, '#67503a', 'Roots'), circle(6, 3, 0.7, '#8a6440', 'Table'), rect(8, 1, 3, 2, '#77705d', 'Bed'), rect(8, 5, 2, 1, '#6f4d35', 'Food chest')],
-    residents: [resident('burrow-house', 'resident', 'Sleeping resident', 1, 5, { ability: 'Sleeping villager' })],
+    residents: [resident('burrow-house', 'resident', 'Sleeping resident', 1, 5, { ability: 'Villager · Light sleeper', sleeping: true })],
   }),
   room({
     id: 'chimney-house',
@@ -381,7 +423,7 @@ export const MAPS = Object.freeze([
     palette: 'chimney',
     doorRooms: [{ id: 'bedroom', name: 'Bedroom', x: 4, y: 0, width: 4, height: 3, door: { x: 5, y: 3 }, open: false }],
     features: [rect(4, 0, 3, 1, '#77705d', 'Bed'), rect(9, 1, 2, 3, '#a74f38', 'Large hearth'), circle(3, 4, 0.7, '#8a6440', 'Table'), rect(1, 6, 3, 1, '#6f4d35', 'Toy chest')],
-    residents: [resident('chimney-house', 'resident', 'Sleeping resident', 6, 1, { ability: 'Sleeping villager' })],
+    residents: [resident('chimney-house', 'resident', 'Sleeping resident', 6, 1, { ability: 'Villager · Light sleeper', sleeping: true })],
   }),
 ]);
 

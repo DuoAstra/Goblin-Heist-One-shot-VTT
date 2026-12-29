@@ -6,6 +6,7 @@ import {
   HEAT_CONDITIONS,
   MAPS,
   MAP_DIMENSIONS,
+  PDF_CREATURES,
   REQUIRED_COZIES,
   SANTA,
   SPECIAL_COZIES,
@@ -42,11 +43,14 @@ import {
   removeToken,
   resolvePursuit,
   resetCountdown,
+  resetQuarters,
   resetTimer,
+  restartQuarter,
   rollGubbin,
   rollLocation,
   rollSpecialCozies,
   rollSpecialEvent,
+  rollWeather,
   setAdventurer,
   setAllFog,
   setCozyPoints,
@@ -56,6 +60,7 @@ import {
   setDoor,
   setFogCell,
   setSpecialCozy,
+  setTokenSleep,
   setWeather,
   satisfyUrge,
   startCountdown,
@@ -67,8 +72,8 @@ import {
   updateTokenDetails,
 } from './model.js';
 
-const STORAGE_KEY = 'goblin-heist-vtt:v3';
-const LEGACY_STORAGE_KEYS = ['goblin-heist-vtt:v2', 'goblin-heist-vtt:v1'];
+const STORAGE_KEY = 'goblin-heist-vtt:v4';
+const LEGACY_STORAGE_KEYS = ['goblin-heist-vtt:v3', 'goblin-heist-vtt:v2', 'goblin-heist-vtt:v1'];
 const elements = {
   saveStatus: document.querySelector('#save-status'),
   viewToggle: document.querySelector('#view-toggle'),
@@ -118,6 +123,9 @@ const elements = {
   resetDialog: document.querySelector('#reset-dialog'),
   resetCancel: document.querySelector('#reset-cancel'),
   resetConfirm: document.querySelector('#reset-confirm'),
+  quarterResetDialog: document.querySelector('#quarter-reset-dialog'),
+  quarterResetCancel: document.querySelector('#quarter-reset-cancel'),
+  quarterResetConfirm: document.querySelector('#quarter-reset-confirm'),
   toast: document.querySelector('#toast'),
 };
 
@@ -189,6 +197,7 @@ function initials(name) {
 function formatKind(token) {
   if (token.kind === 'player') return GOBLINS.some((goblin) => goblin.id === token.templateId) ? 'Goblin' : 'Player';
   if (token.kind === 'enemy' && ADVENTURERS.some((adventurer) => adventurer.id === token.templateId)) return 'Adventurer';
+  if (PDF_CREATURES.some((creature) => creature.id === token.templateId)) return 'PDF creature';
   return token.kind === 'npc' ? 'NPC' : 'Enemy';
 }
 
@@ -344,25 +353,35 @@ function renderGridLines(grid) {
   return `<path class="grid-lines" d="${paths.join(' ')}"/>`;
 }
 
+function portalMetrics(portal, grid) {
+  const compact = grid.cellSize < 80;
+  const cellCenterX = (portal.x + portal.width / 2) * grid.cellSize;
+  const cellCenterY = (portal.y + portal.height / 2) * grid.cellSize;
+  const anchorX = portal.anchor?.[0] ?? cellCenterX;
+  const anchorY = portal.anchor?.[1] ?? cellCenterY;
+  const labelWidth = compact ? Math.max(50, portal.label.length * 8 + 14) : 144;
+  const labelHeight = compact ? 26 : 46;
+  const zoneWidth = portal.zone?.[0] ?? portal.width * grid.cellSize - (compact ? 2 : 6);
+  const zoneHeight = portal.zone?.[1] ?? portal.height * grid.cellSize - (compact ? 2 : 6);
+  const offset = portal.labelOffset ?? [0, 0];
+  const labelX = Math.max(labelWidth / 2 + 4, Math.min(MAP_DIMENSIONS.width - labelWidth / 2 - 4, anchorX + offset[0]));
+  const labelY = Math.max(labelHeight / 2 + 4, Math.min(MAP_DIMENSIONS.height - labelHeight / 2 - 4, anchorY + offset[1]));
+  return { compact, anchorX, anchorY, zoneWidth, zoneHeight, labelWidth, labelHeight, labelX, labelY };
+}
+
 function renderPortals(definition, grid, exits = false) {
   const portals = exits ? definition.exits : definition.houses;
-  const compact = grid.cellSize < 80;
-  const labelWidth = compact ? 72 : 144;
-  const labelHeight = compact ? 26 : 46;
   return portals.map((portal) => {
-    const x = portal.x * grid.cellSize;
-    const y = portal.y * grid.cellSize;
-    const width = portal.width * grid.cellSize;
-    const height = portal.height * grid.cellSize;
-    const centerX = x + width / 2;
-    const centerY = y + height / 2;
+    const metrics = portalMetrics(portal, grid);
+    const { compact, anchorX, anchorY, zoneWidth, zoneHeight, labelWidth, labelHeight, labelX, labelY } = metrics;
     return `
       <g class="house-marker${exits ? ' exit-marker' : ''}">
-        <rect class="house-zone" x="${x + 3}" y="${y + 3}" width="${Math.max(0, width - 6)}" height="${Math.max(0, height - 6)}" rx="6"/>
-        <g transform="translate(${centerX} ${centerY})">
-          <rect class="house-label-bg" x="${-labelWidth / 2}" y="${-labelHeight / 2}" width="${labelWidth}" height="${labelHeight}" rx="7"/>
+        ${compact ? `<path class="house-leader" d="M${anchorX} ${anchorY}L${labelX} ${labelY}"/>` : ''}
+        <rect class="house-zone" x="${anchorX - zoneWidth / 2}" y="${anchorY - zoneHeight / 2}" width="${zoneWidth}" height="${zoneHeight}" rx="${compact ? 5 : 6}"/>
+        <g transform="translate(${labelX} ${labelY})">
+          <rect class="house-label-bg" x="${-labelWidth / 2}" y="${-labelHeight / 2}" width="${labelWidth}" height="${labelHeight}" rx="${compact ? 5 : 7}"/>
           <text class="house-label-title${compact ? ' compact' : ''}" text-anchor="middle" y="${compact ? -2 : -3}">${escapeHtml(portal.label.toUpperCase())}</text>
-          <text class="house-label-subtitle${compact ? ' compact' : ''}" text-anchor="middle" y="${compact ? 8 : 13}">${exits ? 'TOWN' : 'ENTER'}</text>
+          <text class="house-label-subtitle${compact ? ' compact' : ''}" text-anchor="middle" y="${compact ? 9 : 13}">${exits ? 'TOWN' : 'ENTER'}</text>
         </g>
       </g>
     `;
@@ -372,16 +391,47 @@ function renderPortals(definition, grid, exits = false) {
 function renderDoors(definition, grid) {
   return definition.doorRooms.map((room) => {
     const open = currentRuntimeMap().doors[room.id];
-    const x = room.door.x * grid.cellSize;
-    const y = room.door.y * grid.cellSize;
     const size = grid.cellSize;
+    const centerX = room.door.x * size + size / 2;
+    const centerY = room.door.y * size + size / 2;
+    const horizontal = room.door.y === room.y || room.door.y === room.y + room.height;
+    const width = horizontal ? size * 0.72 : Math.max(8, size * 0.12);
+    const height = horizontal ? Math.max(8, size * 0.12) : size * 0.72;
+    const x = centerX - width / 2;
+    const y = centerY - height / 2;
+    const knobX = horizontal ? x + width * 0.78 : centerX;
+    const knobY = horizontal ? centerY : y + height * 0.78;
     return `
-      <g class="door-marker">
-        <rect class="door-cell-marker ${open ? 'open' : 'closed'}" x="${x + 5}" y="${y + 5}" width="${size - 10}" height="${size - 10}" rx="6"/>
-        <text x="${x + size / 2}" y="${y + size / 2 + 3}" text-anchor="middle" class="door-label">${open ? 'OPEN' : 'DOOR'}</text>
+      <g class="door-marker ${open ? 'open' : 'closed'}${horizontal ? ' horizontal' : ' vertical'}">
         <title>${escapeHtml(room.name)} · ${open ? 'Open' : 'Closed'}</title>
+        ${open ? `<rect class="door-light-spill" x="${centerX - size * 0.3}" y="${centerY - size * 0.3}" width="${size * 0.6}" height="${size * 0.6}" rx="${size * 0.08}"/>` : ''}
+        <rect class="door-frame" x="${x - 3}" y="${y - 3}" width="${width + 6}" height="${height + 6}" rx="3"/>
+        <g${open ? ` transform="rotate(${horizontal ? -38 : 38} ${centerX} ${centerY})"` : ''}>
+          <rect class="door-slab" x="${x}" y="${y}" width="${width}" height="${height}" rx="2"/>
+          <circle class="door-knob" cx="${knobX}" cy="${knobY}" r="${Math.max(2, size * 0.035)}"/>
+        </g>
+        <text x="${centerX}" y="${centerY - size * 0.38}" text-anchor="middle" class="door-label">${open ? 'OPEN' : 'DOOR'}</text>
       </g>
     `;
+  }).join('');
+}
+
+function renderPortalHits(definition, grid) {
+  return [...definition.houses, ...definition.exits].map((portal) => {
+    const { compact, anchorX, anchorY, zoneWidth, zoneHeight, labelWidth, labelHeight, labelX, labelY } = portalMetrics(portal, grid);
+    const key = cellKey(portal.x, portal.y);
+    const title = `${portal.target === 'town' ? 'Exit to' : 'Enter'} ${portal.name}`;
+    const buildingHit = portal.anchor ? `
+      <rect class="grid-cell portal-building-hit" x="${anchorX - zoneWidth / 2}" y="${anchorY - zoneHeight / 2}" width="${zoneWidth}" height="${zoneHeight}" rx="5" data-cell="${key}">
+        <title>${escapeHtml(title)}</title>
+      </rect>
+    ` : '';
+    const labelHit = compact ? `
+      <rect class="grid-cell portal-label-hit" x="${labelX - labelWidth / 2}" y="${labelY - labelHeight / 2}" width="${labelWidth}" height="${labelHeight}" rx="5" data-cell="${key}">
+        <title>${escapeHtml(title)}</title>
+      </rect>
+    ` : '';
+    return `${buildingHit}${labelHit}`;
   }).join('');
 }
 
@@ -403,7 +453,7 @@ function renderCells(definition, grid) {
       `);
     }
   }
-  return cells.join('');
+  return `${cells.join('')}${activeTool === 'move' ? renderPortalHits(definition, grid) : ''}`;
 }
 
 function renderFog(grid) {
@@ -433,16 +483,17 @@ function renderHeatMarkers(definition, grid) {
       const key = cellKey(x, y);
       if (!state.dmMode && currentRuntimeMap().fog.includes(key)) return '';
       const used = state.campaign.heat.usedInteractions.includes(heatInteractionKey(state, condition.id));
-      const offset = (condition.level - 1) * 5;
+      const offset = (condition.level - 1) * 3;
       const centerX = x * grid.cellSize + grid.cellSize / 2 + offset;
       const centerY = y * grid.cellSize + grid.cellSize / 2 - offset;
-      const radius = Math.max(7, grid.cellSize * 0.2);
+      const radius = Math.max(4, grid.cellSize * 0.14);
       const label = `${condition.name} · ${used ? 'Used this quarter' : condition.interactionLabel}`;
       return `
         <g class="heat-marker heat-level-${condition.level}${used ? ' used' : ''}" data-heat-id="${escapeHtml(condition.id)}" role="button" tabindex="0" aria-label="${escapeHtml(label)}" aria-disabled="${used}">
           <title>${escapeHtml(label)}</title>
-          <circle cx="${centerX}" cy="${centerY}" r="${radius}"/>
-          <text x="${centerX}" y="${centerY + 2.5}" text-anchor="middle">${escapeHtml(condition.symbol)}</text>
+          <circle class="heat-hit-area" cx="${centerX}" cy="${centerY}" r="${Math.max(10, grid.cellSize * 0.3)}"/>
+          <circle class="heat-dot" cx="${centerX}" cy="${centerY}" r="${radius}"/>
+          <text x="${centerX}" y="${centerY + 2}" text-anchor="middle">${escapeHtml(condition.symbol)}</text>
         </g>
       `;
     })
@@ -450,23 +501,26 @@ function renderHeatMarkers(definition, grid) {
 }
 
 function renderToken(token, grid) {
-  const scale = grid.cellSize / 80;
+  const scale = grid.cellSize < 80 ? grid.cellSize / 96 : grid.cellSize / 80;
   const centerX = token.x * grid.cellSize + grid.cellSize / 2;
   const centerY = token.y * grid.cellSize + grid.cellSize / 2;
   const selected = token.id === selectedTokenId;
   const hpRatio = Math.max(0, Math.min(1, token.hp / token.maxHp));
   const urgePenalty = token.kind === 'player' ? state.campaign.urge.penalty : 0;
-  const label = `${token.name}, ${formatKind(token)}, ${token.hp} of ${token.maxHp} HP${token.exhaustion ? `, exhaustion ${token.exhaustion}` : ''}`;
+  const sleepBadgeRadius = grid.cellSize < 80 ? 4.5 : 7;
+  const sleepBadgeOffset = grid.cellSize * 0.32;
+  const label = `${token.name}, ${formatKind(token)}, ${token.hp} of ${token.maxHp} HP${token.exhaustion ? `, exhaustion ${token.exhaustion}` : ''}${token.sleeping ? ', sleeping' : ''}`;
   return `
-    <g class="token ${escapeHtml(token.kind)}${selected ? ' selected' : ''}" data-token-id="${escapeHtml(token.id)}" transform="translate(${centerX} ${centerY})" role="button" tabindex="0" aria-label="${escapeHtml(label)}" style="--token-color: ${escapeHtml(token.color)}">
+    <g class="token ${escapeHtml(token.kind)}${selected ? ' selected' : ''}${token.sleeping ? ' sleeping' : ''}" data-token-id="${escapeHtml(token.id)}" transform="translate(${centerX} ${centerY})" role="button" tabindex="0" aria-label="${escapeHtml(label)}" style="--token-color: ${escapeHtml(token.color)}; --token-ring-width: ${Math.max(1.5, 4 * scale)}; --token-ring-hover: ${Math.max(2, 5 * scale)}">
       <title>${escapeHtml(label)}</title>
       <circle class="token-shadow" cy="${4 * scale}" r="${28 * scale}"/>
       <circle class="token-ring" r="${27 * scale}"/>
       <circle class="token-body" r="${21 * scale}"/>
-      <text class="token-initials" text-anchor="middle" y="${5 * scale}" font-size="${15 * scale}">${escapeHtml(initials(token.name))}</text>
+      <text class="token-initials" text-anchor="middle" y="${5 * scale}" font-size="${Math.max(6, 15 * scale)}">${escapeHtml(initials(token.name))}</text>
       <rect class="token-hp-track" x="${-23 * scale}" y="${31 * scale}" width="${46 * scale}" height="${6 * scale}" rx="${3 * scale}"/>
       <rect class="token-hp-fill${hpRatio <= 0.25 ? ' low' : ''}" x="${-22 * scale}" y="${32 * scale}" width="${44 * hpRatio * scale}" height="${4 * scale}" rx="${2 * scale}"/>
-      <text class="token-name" text-anchor="middle" y="${55 * scale}" font-size="${12 * scale}">${escapeHtml(token.name)}</text>
+      <text class="token-name" text-anchor="middle" y="${55 * scale}" font-size="${Math.max(8, 12 * scale)}">${escapeHtml(token.name)}</text>
+      ${token.sleeping ? `<g class="token-sleep-badge"><circle cx="${sleepBadgeOffset}" cy="${-sleepBadgeOffset}" r="${sleepBadgeRadius}"/><text x="${sleepBadgeOffset}" y="${-sleepBadgeOffset + sleepBadgeRadius * 0.35}" text-anchor="middle" font-size="${sleepBadgeRadius * 1.25}">Z</text></g>` : ''}
       ${urgePenalty ? `<g class="urge-token-penalty"><circle cx="${18 * scale}" cy="${-18 * scale}" r="${8 * scale}"/><text x="${18 * scale}" y="${-15 * scale}" text-anchor="middle" font-size="${8 * scale}">−${urgePenalty}</text></g>` : ''}
     </g>
   `;
@@ -524,7 +578,7 @@ function renderSelected() {
   elements.selectedPanel.innerHTML = `
     <div class="selected-heading">
       <span class="roster-token ${escapeHtml(token.kind)}" style="--token-color: ${escapeHtml(token.color)}">${escapeHtml(initials(token.name))}</span>
-      <div class="selected-heading-copy"><h2>${escapeHtml(token.name)}</h2><p>${escapeHtml(formatKind(token))}</p></div>
+      <div class="selected-heading-copy"><h2>${escapeHtml(token.name)}</h2><p>${escapeHtml(formatKind(token))}${token.sleeping ? ' · Sleeping' : ''}</p></div>
       <span class="selected-position">SQ ${token.x + 1}·${token.y + 1}</span>
     </div>
     <div class="hp-label-row"><span>Hit points</span><strong>${token.hp} / ${token.maxHp}</strong></div>
@@ -542,6 +596,7 @@ function renderSelected() {
         <label class="compact-field">Gubbin<select data-token-gubbin="${escapeHtml(token.id)}"><option value="">None</option>${GUBBINS.map((item, index) => `<option value="${index}"${token.gubbinId === String(index) ? ' selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}</select></label>
         ${gubbin ? `<p class="gubbin-note">${escapeHtml(gubbin.description)}</p>` : ''}
       ` : ''}
+      ${token.kind !== 'player' ? `<button class="sleep-toggle${token.sleeping ? ' sleeping' : ''}" type="button" data-sleep-toggle="${escapeHtml(token.id)}">${token.sleeping ? 'Wake creature' : 'Put creature to sleep'}</button>` : ''}
       <button class="remove-token" type="button" data-remove-token="${escapeHtml(token.id)}">Remove from this map</button>
     ` : ''}
   `;
@@ -567,7 +622,7 @@ function renderRoster() {
       <div class="token-row${token.id === selectedTokenId ? ' selected' : ''}">
         <button class="token-select" type="button" data-select-token="${escapeHtml(token.id)}" aria-pressed="${token.id === selectedTokenId}">
           <span class="roster-token ${escapeHtml(token.kind)}" style="--token-color: ${escapeHtml(token.color)}">${escapeHtml(initials(token.name))}</span>
-          <span class="token-copy"><strong>${escapeHtml(token.name)}</strong><small>${escapeHtml(formatKind(token))} · Square ${token.x + 1}, ${token.y + 1}</small></span>
+          <span class="token-copy"><strong>${escapeHtml(token.name)}${token.sleeping ? ' · Z' : ''}</strong><small>${escapeHtml(formatKind(token))}${token.sleeping ? ' · Sleeping' : ''} · Square ${token.x + 1}, ${token.y + 1}</small></span>
         </button>
         <span class="token-hp-summary"><strong class="${hpRatio <= 0.25 ? 'low' : ''}">${token.hp}</strong><small>/ ${token.maxHp} HP</small></span>
         <div class="hp-track"><span class="${hpRatio <= 0.25 ? 'low' : ''}" style="width: ${hpRatio * 100}%"></span></div>
@@ -577,12 +632,18 @@ function renderRoster() {
 }
 
 function renderCharacterTemplates() {
-  elements.characterTemplates.innerHTML = [...GOBLINS, SANTA].map((character) => `
-    <button type="button" data-character-id="${escapeHtml(character.id)}" class="character-template${character.id === SANTA.id ? ' santa-template' : ''}">
-      <span class="roster-token ${escapeHtml(character.kind)}" style="--token-color: ${escapeHtml(character.color)}">${escapeHtml(initials(character.name))}</span>
-      <span><strong>${escapeHtml(character.name)}</strong><small>${character.id === SANTA.id ? 'Special guest' : 'Goblin'} · ${character.hp} HP</small></span>
-    </button>
-  `).join('');
+  const indoors = Boolean(currentDefinition().parent);
+  elements.characterTemplates.innerHTML = `${[...GOBLINS, ...PDF_CREATURES, SANTA].map((character) => {
+    const santa = character.id === SANTA.id;
+    const disabled = santa && !indoors;
+    const group = santa ? 'Inside buildings only' : character.group ?? 'Goblin';
+    return `
+      <button type="button" data-character-id="${escapeHtml(character.id)}" class="character-template${santa ? ' santa-template' : ''}${character.group ? ' pdf-template' : ''}"${disabled ? ' disabled title="Santa can only be added inside a building, not the town map."' : ''}>
+        <span class="roster-token ${escapeHtml(character.kind)}" style="--token-color: ${escapeHtml(character.color)}">${escapeHtml(initials(character.name))}</span>
+        <span><strong>${escapeHtml(character.name)}</strong><small>${escapeHtml(group)} · ${character.hp} HP</small></span>
+      </button>
+    `;
+  }).join('')}<p class="template-note">${indoors ? 'Villagers and PDF creatures can be added here. Santa is available inside buildings.' : 'PDF creatures can be added here. Santa can only be added inside a building, not the town map.'}</p>`;
 }
 
 function renderQuarter() {
@@ -599,6 +660,9 @@ function renderQuarter() {
         ? `Transition to Quarter ${quarter.number + 1}`
         : 'Complete the two-hour adventure';
   const currentWeather = getWeather(weather);
+  const rolledWeather = quarter.weatherRoll ? getWeather(quarter.weatherRoll === 1 ? 'clear' : quarter.weatherRoll === 4 ? 'blizzard' : 'snowing') : null;
+  const weatherOverride = rolledWeather && rolledWeather.id !== currentWeather.id;
+  const canRestart = Number.isFinite(quarter.startedAt) || quarter.completed;
   elements.quarterPanel.innerHTML = `
     <div class="section-heading compact">
       <div><p class="eyebrow">Two-hour structure</p><h2>Adventure quarters</h2></div>
@@ -606,9 +670,20 @@ function renderQuarter() {
     </div>
     <div class="quarter-track">${[1, 2, 3, 4].map((number) => `<span class="${number < quarter.number || quarter.completed ? 'complete' : number === quarter.number ? 'active' : ''}">Q${number}</span>`).join('')}</div>
     <strong class="quarter-time" id="quarter-time">${formatTime(remaining)}</strong>
-    <p class="rules-note">30 minutes per quarter · ${quarter.weatherRoll ? `Weather d4 roll ${quarter.weatherRoll} · ${escapeHtml(currentWeather.name)}` : 'Weather rolls when the quarter begins'}.</p>
+    <div class="weather-roll-card${quarter.weatherRoll ? ' rolled' : ''}">
+      <span class="weather-die" aria-hidden="true">${quarter.weatherRoll ?? '–'}</span>
+      <div><small>Current weather · d4 roll</small><strong>${escapeHtml(currentWeather.name)}</strong><p>${quarter.weatherRoll ? `Rolled ${quarter.weatherRoll} of 4 · d4 result: ${escapeHtml(rolledWeather.name)}${weatherOverride ? ' · Manual override' : ''}` : 'No roll yet · Begin the quarter to roll the d4'}</p></div>
+    </div>
+    <p class="weather-effect">${escapeHtml(currentWeather.effect)}</p>
+    <button class="button secondary full-width weather-reroll" type="button" data-reroll-weather${quarter.completed || !Number.isFinite(quarter.startedAt) ? ' disabled' : ''}>Re-roll weather d4</button>
+    <p class="rules-note">Re-rolling changes only weather and its d4 result · Timer, Heat, and pursuit stay unchanged.</p>
     <button class="button secondary full-width" type="button" data-quarter-action${quarter.completed ? ' disabled' : ''}>${actionLabel}</button>
     <p class="rules-note">Transitions roll weather and unlock thresholds. Unlocking never triggers Heat or pursuit automatically.</p>
+    <div class="quarter-reset-actions">
+      <button class="button quiet" type="button" data-restart-quarter${canRestart ? '' : ' disabled'}>Restart Q${quarter.number} timer</button>
+      <button class="button quiet danger-quiet" type="button" data-reset-quarters>Reset quarters</button>
+    </div>
+    <p class="rules-note">Restart restores this quarter to 30:00. Reset returns to Quarter 1 and clears Heat and Urges after confirmation.</p>
     <details class="heat-details"${openAttribute(0, true)}>
       <summary>Heat · ${heat.triggered} triggered / ${heat.unlocked} unlocked</summary>
       <div class="heat-trigger-list">${[1, 2, 3].map((level) => {
@@ -794,6 +869,13 @@ function render() {
   renderTimer();
 }
 
+function commitMovement(nextState) {
+  const mapId = state.currentMapId;
+  const sleepingIds = new Set(state.maps[mapId].tokens.filter((token) => token.sleeping).map((token) => token.id));
+  const awakened = nextState.maps[mapId].tokens.filter((token) => sleepingIds.has(token.id) && !token.sleeping);
+  commit(nextState, awakened.length ? `${awakened.map((token) => token.name).join(', ')} awoken by nearby goblin movement.` : '');
+}
+
 function moveSelectedTo(x, y) {
   const token = currentToken();
   if (!token) {
@@ -805,7 +887,7 @@ function moveSelectedTo(x, y) {
     return;
   }
   try {
-    commit(moveToken(state, token.id, x, y));
+    commitMovement(moveToken(state, token.id, x, y));
   } catch (error) {
     showToast(error.message);
   }
@@ -996,7 +1078,7 @@ elements.mapContainer.addEventListener('keydown', (event) => {
   }
   focusTokenAfterRender = tokenId;
   try {
-    commit(moveToken(state, tokenId, token.x + direction[0], token.y + direction[1]));
+    commitMovement(moveToken(state, tokenId, token.x + direction[0], token.y + direction[1]));
   } catch (error) {
     focusTokenAfterRender = null;
     showToast(error.message);
@@ -1054,6 +1136,18 @@ elements.selectedPanel.addEventListener('click', (event) => {
     }
     return;
   }
+  const sleepButton = event.target.closest('[data-sleep-toggle]');
+  if (sleepButton && state.dmMode) {
+    const token = currentRuntimeMap().tokens.find((item) => item.id === sleepButton.dataset.sleepToggle);
+    if (!token) return;
+    try {
+      const sleeping = !token.sleeping;
+      commit(setTokenSleep(state, token.id, sleeping), `${token.name} ${sleeping ? 'is now sleeping' : 'is awake'}.`);
+    } catch (error) {
+      showToast(error.message);
+    }
+    return;
+  }
   const removeButton = event.target.closest('[data-remove-token]');
   if (removeButton && state.dmMode) {
     const token = currentToken();
@@ -1082,6 +1176,28 @@ elements.characterTemplates.addEventListener('click', (event) => {
 });
 
 elements.quarterPanel.addEventListener('click', (event) => {
+  if (event.target.closest('[data-reroll-weather]')) {
+    try {
+      const next = rollWeather(state);
+      commit(next, `Weather re-roll · d4 ${next.campaign.quarter.weatherRoll} · ${getWeather(next.campaign.weather).name}. Timer and Heat unchanged.`);
+    } catch (error) {
+      showToast(error.message);
+    }
+    return;
+  }
+  if (event.target.closest('[data-restart-quarter]')) {
+    try {
+      const next = restartQuarter(state);
+      commit(next, `Quarter ${next.campaign.quarter.number} timer restarted at 30:00 · Weather and Heat preserved.`);
+    } catch (error) {
+      showToast(error.message);
+    }
+    return;
+  }
+  if (event.target.closest('[data-reset-quarters]')) {
+    elements.quarterResetDialog.showModal();
+    return;
+  }
   if (event.target.closest('[data-quarter-action]')) {
     transitionQuarter();
     return;
@@ -1299,6 +1415,14 @@ elements.addTokenForm.addEventListener('submit', (event) => {
   }
 });
 
+elements.quarterResetCancel.addEventListener('click', () => elements.quarterResetDialog.close());
+elements.quarterResetConfirm.addEventListener('click', () => {
+  selectedTokenId = null;
+  activeTool = 'move';
+  elements.quarterResetDialog.close();
+  commit(resetQuarters(state), 'Quarters reset to Quarter 1 · Weather, Heat, pursuit, and Urges cleared · Maps and cozy progress preserved.');
+});
+
 elements.resetSession.addEventListener('click', () => elements.resetDialog.showModal());
 elements.resetCancel.addEventListener('click', () => elements.resetDialog.close());
 elements.resetConfirm.addEventListener('click', () => {
@@ -1312,7 +1436,7 @@ elements.resetConfirm.addEventListener('click', () => {
   showToast('The original Little Humbleton campaign has been restored.');
 });
 
-[elements.addTokenDialog, elements.resetDialog].forEach((dialog) => {
+[elements.addTokenDialog, elements.resetDialog, elements.quarterResetDialog].forEach((dialog) => {
   dialog.addEventListener('click', (event) => {
     if (event.target === dialog) dialog.close();
   });
