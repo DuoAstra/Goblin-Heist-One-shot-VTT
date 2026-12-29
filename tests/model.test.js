@@ -20,9 +20,8 @@ import {
 import { renderRoomArt } from '../src/room-images.js';
 import {
   addCampaignCharacter,
-  addLocationContent,
-  addLocationHook,
   addToken,
+  STATE_VERSION,
   adjustHp,
   adjustPursuit,
   attemptEntry,
@@ -38,7 +37,6 @@ import {
   cozyOutcome,
   createInitialState,
   elapsedSeconds,
-  generateLocationWorld,
   heatInteractionKey,
   interactHeat,
   missUrge,
@@ -49,6 +47,7 @@ import {
   pauseTimer,
   pursuitThreshold,
   quarterRemaining,
+  recordEntryRoll,
   removeToken,
   resolvePursuit,
   resetCountdown,
@@ -78,7 +77,6 @@ import {
   satisfyUrge,
   startCountdown,
   startTimer,
-  takeMagicItem,
   triggerFinalPursuit,
   triggerHeat,
   triggerLocationHook,
@@ -86,7 +84,6 @@ import {
   updateLocation,
   updateLocationWorld,
   updateTokenDetails,
-  useMagicItem,
 } from '../src/model.js';
 
 const high = () => 0.999999;
@@ -128,6 +125,24 @@ test('entry and world modules are full-width below-map DM-only sections', () => 
   assert.match(html.slice(world - 100, world), /dm-only/);
   assert.equal(left.includes('id="location-panel"'), false);
   assert.match(html.slice(advanced - 160, advanced), /location-rules-section dm-only/);
+});
+
+test('top-bar reset and compact scrolling roster are present', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const header = html.slice(html.indexOf('<header class="topbar'), html.indexOf('<main class="workspace"'));
+  assert.ok(header.includes('id="reset-everything"'));
+  assert.ok(header.indexOf('id="reset-everything"') < header.indexOf('id="open-display"'));
+  assert.equal(html.includes('id="reset-session"'), false);
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  const rosterStart = css.indexOf('.token-list {\n  max-height: min(38vh, 340px)');
+  assert.ok(rosterStart >= 0);
+  const roster = css.slice(rosterStart);
+  assert.ok(roster.includes('max-height: min(38vh, 340px)'));
+  assert.ok(roster.includes('overflow-y: auto'));
+  assert.ok(roster.includes('overscroll-behavior: contain'));
+  assert.ok(roster.includes('scrollbar-gutter: stable'));
+  assert.match(roster, /\.token-row\s*\{\s*flex: 0 0 auto;/);
+  assert.match(roster, /\.token-list \.roster-token\s*\{[^}]*width: 26px;[^}]*height: 26px;/s);
 });
 
 test('PDF creature templates use the Appendix B stats', () => {
@@ -221,9 +236,8 @@ test('interiors include furniture, cozy storage, one magic item, and Chapter 2 b
     const key = cellKey(point.x, point.y);
     assert.ok(Number.isInteger(point.x) && Number.isInteger(point.y), key);
     assert.ok(point.x >= 0 && point.x < map.grid.columns && point.y >= 0 && point.y < map.grid.rows, key);
-    assert.ok(point.name && point.symbol && point.art && point.interactionLabel && point.result, point.id);
-    assert.ok(['improvise', 'loot', 'cover', 'distraction', 'ride'].includes(point.effect), point.id);
-    if (['loot', 'ride'].includes(point.effect)) assert.ok(point.lootName, point.id);
+    assert.ok(point.name && point.symbol && point.art && point.result, point.id);
+    assert.deepEqual(Object.keys(point).sort(), ['art', 'id', 'name', 'result', 'symbol', 'x', 'y']);
     assert.equal(occupied.has(key), false, `${map.id}/${point.id} starts under a token`);
     assert.equal(doors.has(key), false, `${map.id}/${point.id} blocks a door`);
     assert.equal(map.exits.some((exit) => point.x >= exit.x && point.x < exit.x + exit.width && point.y >= exit.y && point.y < exit.y + exit.height), false, `${map.id}/${point.id} blocks an exit`);
@@ -276,7 +290,7 @@ test('town artwork is readable and every interior renders distinct data-driven a
 
 test('initial town fog leaves starting vision clear and interiors fog only closed rooms', () => {
   const state = createInitialState();
-  assert.equal(state.version, 7);
+  assert.equal(state.version, STATE_VERSION);
   assert.ok(state.maps.town.fog.length > 0);
   assert.ok(state.maps.town.fog.length < 600);
   for (const token of getMapDefinition('town').tokens.filter((item) => item.kind === 'player')) {
@@ -660,6 +674,37 @@ test('room entry rolls, manual overrides, and normalization keep doors and fog c
   assert.equal(stale.maps.tavern.fog.includes(cellKey(0, 0)), true);
 });
 
+test('physical entry rolls reuse goblin modifiers, meet-or-beat DCs, and room opening', () => {
+  const rolled = rollLocation(createInitialState(), 'holly-house', high);
+  assert.equal(rolled.campaign.locations['holly-house'].defenseDc, 22);
+  assert.throws(() => recordEntryRoll(rolled, 0, 'holly-house', null, 'town-sneako'), /1 to 20/);
+  assert.throws(() => recordEntryRoll(rolled, 21, 'holly-house', null, 'town-sneako'), /1 to 20/);
+  assert.throws(() => recordEntryRoll(rolled, 1.5, 'holly-house', null, 'town-sneako'), /1 to 20/);
+  const failed = recordEntryRoll(rolled, 14, 'holly-house', null, 'town-sneako');
+  assert.equal(failed.campaign.locations['holly-house'].lastEntryCheck.total, 21);
+  assert.equal(failed.campaign.locations['holly-house'].lastEntryCheck.success, false);
+  assert.equal(failed.campaign.locations['holly-house'].unlocked, false);
+  const succeeded = recordEntryRoll(rolled, 15, 'holly-house', null, 'town-sneako');
+  const check = succeeded.campaign.locations['holly-house'].lastEntryCheck;
+  assert.equal(check.total, 22);
+  assert.equal(check.dc, 22);
+  assert.equal(check.success, true);
+  assert.equal(check.manual, true);
+  assert.equal(succeeded.campaign.locations['holly-house'].unlocked, true);
+  assert.deepEqual(normalizeState(succeeded).campaign.locations['holly-house'].lastEntryCheck, check);
+
+  const tavern = rollLocation(createInitialState(), 'tavern', high);
+  const roomFailed = recordEntryRoll(tavern, 14, 'tavern', 'guest-1', 'town-sneako');
+  assert.equal(roomFailed.campaign.locations.tavern.roomLocks['guest-1'].unlocked, false);
+  assert.equal(roomFailed.maps.tavern.doors['guest-1'], false);
+  const roomSucceeded = recordEntryRoll(tavern, 15, 'tavern', 'guest-1', 'town-sneako');
+  assert.equal(roomSucceeded.currentMapId, 'town');
+  assert.equal(roomSucceeded.campaign.locations.tavern.lastEntryCheck.total, 22);
+  assert.equal(roomSucceeded.campaign.locations.tavern.roomLocks['guest-1'].unlocked, true);
+  assert.equal(roomSucceeded.maps.tavern.doors['guest-1'], true);
+  assert.equal(roomSucceeded.maps.tavern.fog.includes(cellKey(0, 0)), false);
+});
+
 test('cozy checklist, special cozies, points, and outcomes follow the PDF', () => {
   const state = createInitialState();
   const checked = setCozyRequired(state, 'blankets', true);
@@ -765,40 +810,38 @@ test('reset location generation clears rolls and doors but preserves custom toke
   assert.throws(() => resetLocationGeneration(createInitialState(), 'town'), /generated rules/);
 });
 
-test('world generation appends packed prompts off-map without overwriting DM writing', () => {
+test('every location starts with deterministic packed content, NPC notes, and exact 4×4 trap areas', () => {
   const initial = createInitialState();
+  const second = createInitialState();
   for (const map of MAPS) assert.ok(LOCATION_WORLD_DESCRIPTIONS[map.id], map.id);
-  let state = updateLocationWorld(initial, 'holly-house', { description: 'My custom read-aloud text' });
-  state = updateTokenDetails(state, 'holly-house-resident', { notes: 'Keep this NPC writing' }, 'holly-house');
-  state = addLocationContent(state, 'holly-house');
-  state = addLocationHook(state, 'holly-house');
-  const existingContent = state.campaign.locations['holly-house'].world.contents[0];
-  const existingHook = state.campaign.locations['holly-house'].world.hooks[0];
-  const generated = generateLocationWorld(state, 'holly-house', low);
-  const world = generated.campaign.locations['holly-house'].world;
-  assert.equal(generated.currentMapId, 'town');
-  assert.equal(generated.maps.town.tokens.length, initial.maps.town.tokens.length);
-  assert.equal(world.description, 'My custom read-aloud text');
-  assert.equal(world.contents.length, 9);
-  assert.equal(world.hooks.length, 3);
-  assert.deepEqual(world.contents[0], existingContent);
-  assert.deepEqual(world.hooks[0], existingHook);
-  assert.equal(new Set([...world.contents, ...world.hooks].map((item) => item.id)).size, world.contents.length + world.hooks.length);
-  assert.ok(world.contents.slice(1).every((item) => item.name && item.detail && item.chaos && item.roomId === 'bedroom'));
-  assert.equal(generated.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').notes, 'Keep this NPC writing');
-  assert.match(generated.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-cat-holly').notes, /Appearance:/);
-  assert.deepEqual(normalizeState(generated).campaign.locations['holly-house'].world, world);
-  const reset = resetLocationGeneration(generated, 'holly-house');
-  assert.deepEqual(reset.campaign.locations['holly-house'].world, world);
-  assert.equal(reset.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').notes, 'Keep this NPC writing');
-  const cleared = updateLocationWorld(initial, 'holly-house', { description: '' });
-  const refreshed = generateLocationWorld(cleared, 'holly-house', low);
-  assert.match(refreshed.campaign.locations['holly-house'].world.description, /Somewhere out of sight/);
-  assert.throws(() => generateLocationWorld(state, 'town', low), /inside buildings/);
+  for (const map of MAPS.filter((candidate) => candidate.parent)) {
+    const world = initial.campaign.locations[map.id].world;
+    assert.deepEqual(world, second.campaign.locations[map.id].world, map.id);
+    assert.ok(world.description.length > LOCATION_WORLD_DESCRIPTIONS[map.id].length, map.id);
+    assert.ok(world.contents.length >= 8, map.id);
+    assert.ok(world.hooks.length >= 2, map.id);
+    assert.ok(world.contents.every((item) => item.name && item.detail), map.id);
+    const traps = world.contents.filter((item) => item.trapType);
+    assert.equal(traps.length, 2, map.id);
+    assert.deepEqual(traps.map((item) => item.zone), ['T1', 'T2'], map.id);
+    for (const trap of traps) {
+      assert.ok(trap.chaos.length > 40, `${map.id}/${trap.id}`);
+      assert.equal(trap.area.width, 4, `${map.id}/${trap.id}`);
+      assert.equal(trap.area.height, 4, `${map.id}/${trap.id}`);
+      assert.ok(trap.area.x >= 0 && trap.area.y >= 0, `${map.id}/${trap.id}`);
+      assert.ok(trap.area.x + 4 <= map.grid.columns && trap.area.y + 4 <= map.grid.rows, `${map.id}/${trap.id}`);
+    }
+    assert.ok(initial.maps[map.id].tokens.filter((token) => token.kind !== 'player').every((token) => token.notes.includes('Appearance:')), map.id);
+    assert.deepEqual(normalizeState(initial).campaign.locations[map.id].world, world, map.id);
+  }
+  assert.ok(initial.maps.town.tokens.filter((token) => token.kind !== 'player').every((token) => token.notes.includes('Appearance:')));
+  const added = addToken(initial, { name: 'New villager', kind: 'npc', maxHp: 11 });
+  assert.match(added.token.notes, /Appearance:/);
+  assert.match(added.token.notes, /Hook:/);
 });
 
 test('chaos hooks trigger, log, and rearm without changing pursuit automatically', () => {
-  const generated = generateLocationWorld(createInitialState(), 'stable', low);
+  const generated = createInitialState();
   const hook = generated.campaign.locations.stable.world.hooks[0];
   const pursuit = generated.campaign.pursuitLevel;
   const triggered = triggerLocationHook(generated, 'stable', hook.id);
@@ -807,7 +850,7 @@ test('chaos hooks trigger, log, and rearm without changing pursuit automatically
   assert.equal(triggeredHook.armed, false);
   assert.equal(triggered.campaign.pursuitLevel, pursuit);
   assert.equal(triggered.campaign.heat.interactionLog[0].conditionId, `world:stable:${hook.id}`);
-  assert.match(triggered.campaign.heat.interactionLog[0].text, /Every cupboard rattles/);
+  assert.ok(triggered.campaign.heat.interactionLog[0].text.includes(hook.effect));
   assert.throws(() => triggerLocationHook(triggered, 'stable', hook.id), /already been triggered/);
   const rearmed = updateLocationWorld(triggered, 'stable', {
     hooks: triggered.campaign.locations.stable.world.hooks.map((item) => item.id === hook.id ? { ...item, armed: true, triggered: false } : item),
@@ -817,7 +860,7 @@ test('chaos hooks trigger, log, and rearm without changing pursuit automatically
   assert.throws(() => triggerLocationHook(rearmed, 'stable', 'missing'), /not in this location/);
 });
 
-test('version 6 saves gain world descriptions and NPC notes without losing progress', () => {
+test('version 6 saves gain prepopulated world content and NPC notes without losing progress', () => {
   const current = createInitialState();
   const locations = Object.fromEntries(Object.entries(current.campaign.locations).map(([mapId, location]) => {
     const copy = { ...location };
@@ -831,22 +874,66 @@ test('version 6 saves gain world descriptions and NPC notes without losing progr
       ...current.maps,
       'holly-house': {
         ...current.maps['holly-house'],
-        tokens: current.maps['holly-house'].tokens.map((token) => {
-          const copy = { ...token };
-          delete copy.notes;
-          return copy;
-        }),
+        tokens: current.maps['holly-house'].tokens.map((token) => ({ ...token, notes: '' })),
       },
     },
     campaign: { ...current.campaign, inventory: ['Keep me'], locations },
   };
   const migrated = normalizeState(version6);
-  assert.equal(migrated.version, 7);
+  assert.equal(migrated.version, STATE_VERSION);
   assert.deepEqual(migrated.campaign.inventory, ['Keep me']);
-  assert.equal(migrated.campaign.locations['holly-house'].world.description, LOCATION_WORLD_DESCRIPTIONS['holly-house']);
-  assert.deepEqual(migrated.campaign.locations['holly-house'].world.contents, []);
-  assert.deepEqual(migrated.campaign.locations['holly-house'].world.hooks, []);
-  assert.equal(migrated.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').notes, '');
+  assert.ok(migrated.campaign.locations['holly-house'].world.description.includes(LOCATION_WORLD_DESCRIPTIONS['holly-house']));
+  assert.ok(migrated.campaign.locations['holly-house'].world.contents.length >= 8);
+  assert.ok(migrated.campaign.locations['holly-house'].world.hooks.length >= 2);
+  assert.match(migrated.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').notes, /Appearance:/);
+});
+
+test('version 7 saves gain missing prompts while preserving custom writing, progress, and found magic', () => {
+  const current = createInitialState();
+  const location = current.campaign.locations['holly-house'];
+  const customContent = { id: 'custom-content', name: 'My cursed ladle', detail: 'Keep this detail', roomId: 'bedroom', chaos: 'Keep this trap' };
+  const customHook = { id: 'custom-hook', name: 'My custom hook', trigger: 'Keep trigger', effect: 'Keep effect', armed: true, triggered: false };
+  const version7 = {
+    ...current,
+    version: 7,
+    maps: {
+      ...current.maps,
+      'holly-house': {
+        ...current.maps['holly-house'],
+        tokens: current.maps['holly-house'].tokens.map((token) => token.id === 'holly-house-resident' ? { ...token, notes: 'Keep NPC writing' } : { ...token, notes: '' }),
+      },
+    },
+    campaign: {
+      ...current.campaign,
+      pursuitLevel: 6,
+      inventory: ['Keep me'],
+      locations: {
+        ...current.campaign.locations,
+        'holly-house': {
+          ...location,
+          world: { ...location.world, description: 'Keep description', contents: [customContent], hooks: [customHook] },
+        },
+      },
+      magicItems: {
+        ...current.campaign.magicItems,
+        'holly-house': { status: 'taken', revealedBy: 'holly-house-stubtoe', usedBy: 'party' },
+      },
+    },
+  };
+  const migrated = normalizeState(version7);
+  const world = migrated.campaign.locations['holly-house'].world;
+  assert.equal(migrated.version, STATE_VERSION);
+  assert.equal(migrated.campaign.pursuitLevel, 6);
+  assert.deepEqual(migrated.campaign.inventory, ['Keep me']);
+  assert.equal(world.description, 'Keep description');
+  assert.ok(world.contents.some((item) => item.id === 'custom-content' && item.detail === 'Keep this detail'));
+  assert.equal(world.contents.filter((item) => item.area).length, 2);
+  assert.ok(world.hooks.some((item) => item.id === 'custom-hook' && item.effect === 'Keep effect'));
+  assert.ok(world.hooks.length >= 3);
+  assert.equal(migrated.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').notes, 'Keep NPC writing');
+  assert.match(migrated.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-cat-holly').notes, /Appearance:/);
+  assert.deepEqual(migrated.campaign.magicItems['holly-house'], { status: 'found', foundBy: 'holly-house-stubtoe' });
+  assert.deepEqual(normalizeState(migrated), migrated);
 });
 
 test('gubbin and special event tables use their PDF ranges', () => {
@@ -944,7 +1031,7 @@ test('legacy local tables migrate town coordinates to the smaller grid', () => {
     timer: { elapsedSeconds: 12, running: false, startedAt: null },
   };
   const migrated = normalizeState(legacy);
-  assert.equal(migrated.version, 7);
+  assert.equal(migrated.version, STATE_VERSION);
   assert.equal(migrated.dmMode, false);
   assert.equal(migrated.maps.town.tokens[0].x, 3);
   assert.equal(migrated.maps.town.tokens[0].y, 3);
@@ -1003,7 +1090,7 @@ test('version 3 saves scale town tokens and fog without losing residents or cove
     },
   };
   const migrated = normalizeState(version3);
-  assert.equal(migrated.version, 7);
+  assert.equal(migrated.version, STATE_VERSION);
   assert.equal(migrated.maps.town.tokens[0].x, 10);
   assert.equal(migrated.maps.town.tokens[0].y, 10);
   assert.equal(migrated.maps.town.fog.length, 600);
@@ -1030,7 +1117,7 @@ test('version 4 saves gain ambient creatures, baseline residents, and hidden mag
     campaign: { ...current.campaign, magicItems: undefined },
   };
   const migrated = normalizeState(version4);
-  assert.equal(migrated.version, 7);
+  assert.equal(migrated.version, STATE_VERSION);
   assert.equal(migrated.maps.town.tokens.find((token) => token.id === custom.id).hp, 3);
   assert.ok(migrated.maps.town.tokens.filter((token) => token.templateId === 'cat').length >= 8);
   assert.ok(migrated.maps['holly-house'].tokens.some((token) => token.id === 'holly-house-resident'));
@@ -1075,7 +1162,7 @@ test('version 5 saves migrate to Chapter 2 without losing custom tokens or campa
     },
   };
   const migrated = normalizeState(version5);
-  assert.equal(migrated.version, 7);
+  assert.equal(migrated.version, STATE_VERSION);
   assert.equal(migrated.campaign.weather, 'blizzard');
   assert.deepEqual(migrated.campaign.inventory, ['Keep me']);
   assert.equal(migrated.maps.town.tokens.find((token) => token.id === custom.id).hp, 3);
@@ -1274,67 +1361,39 @@ test('Heat interactions are town-only and stop when the adventure completes', ()
   assert.throws(() => triggerHeat(state, 2), /complete/);
 });
 
-test('household magic is hidden until square entry and supports take, use, and run wild', () => {
+test('household magic is hidden until square entry then found without take, use, or automatic effects', () => {
   const initial = createInitialState();
-  assert.throws(() => takeMagicItem(initial), /Discover/);
   const holly = navigate(initial, 'holly-house');
   const item = getMapDefinition('holly-house').magicItem;
   const player = holly.maps['holly-house'].tokens.find((token) => token.kind === 'player');
   assert.equal(holly.campaign.magicItems['holly-house'].status, 'hidden');
-  assert.throws(() => takeMagicItem(holly), /Discover/);
-  const revealed = moveToken(holly, player.id, item.x, item.y);
-  assert.equal(revealed.campaign.magicItems['holly-house'].status, 'revealed');
-  assert.equal(revealed.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').sleeping, true);
-  const taken = takeMagicItem(revealed);
-  assert.equal(taken.campaign.magicItems['holly-house'].status, 'taken');
-  assert.ok(taken.campaign.inventory.includes(item.name));
-  const used = useMagicItem(taken);
-  assert.equal(used.campaign.magicItems['holly-house'].status, 'used');
-  assert.equal(used.campaign.magicItems['holly-house'].usedBy, 'party');
-  assert.equal(used.campaign.pursuitLevel, 1);
-  assert.equal(used.campaign.heat.interactionLog[0].conditionId, `magic:${item.id}`);
-  assert.ok(used.campaign.heat.usedInteractions.includes('magic:holly-house'));
-  assert.throws(() => useMagicItem(used), /not ready/);
-  assert.deepEqual(normalizeState(JSON.parse(JSON.stringify(used))), used);
-  const wild = useMagicItem(revealed, true);
-  assert.equal(wild.campaign.magicItems['holly-house'].usedBy, 'wild');
-  assert.equal(wild.campaign.pursuitLevel, 1);
-  assert.match(wild.campaign.heat.interactionLog[0].text, /runs wild/);
-  const store = navigate(initial, 'general-store');
-  const storeItem = getMapDefinition('general-store').magicItem;
-  const storePlayer = store.maps['general-store'].tokens.find((token) => token.kind === 'player');
-  const storeRevealed = moveToken(store, storePlayer.id, storeItem.x, storeItem.y);
-  const storeUsed = useMagicItem(takeMagicItem(storeRevealed));
-  assert.deepEqual(storeUsed.campaign.inventory, ['Cupboard of Holding']);
+  const found = moveToken(holly, player.id, item.x, item.y);
+  assert.deepEqual(found.campaign.magicItems['holly-house'], { status: 'found', foundBy: player.id });
+  assert.equal(found.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').sleeping, true);
+  assert.deepEqual(found.campaign.inventory, holly.campaign.inventory);
+  assert.equal(found.campaign.pursuitLevel, holly.campaign.pursuitLevel);
+  assert.deepEqual(found.campaign.heat.interactionLog, holly.campaign.heat.interactionLog);
+  assert.deepEqual(found.campaign.heat.usedInteractions, holly.campaign.heat.usedInteractions);
+  assert.deepEqual(normalizeState(JSON.parse(JSON.stringify(found))), found);
+  const foundAgain = moveToken(found, player.id, item.x, item.y);
+  assert.deepEqual(foundAgain.campaign.magicItems['holly-house'], found.campaign.magicItems['holly-house']);
+  assert.equal(found.campaign.magicItems['general-store'].status, 'hidden');
 });
 
-test('household magic remains used across quarters and resets with the campaign clock', () => {
+test('found household magic persists across quarters and resets with the campaign clock', () => {
   let state = beginQuarter(navigate(createInitialState(), 'holly-house'), 1, low, 0);
   const item = getMapDefinition('holly-house').magicItem;
   const player = state.maps['holly-house'].tokens.find((token) => token.kind === 'player');
   state = moveToken(state, player.id, item.x, item.y);
-  state = useMagicItem(takeMagicItem(state));
   state = advanceQuarterManually(state, high, 1000);
   assert.equal(state.campaign.quarter.number, 2);
-  assert.equal(state.campaign.magicItems['holly-house'].status, 'used');
-  assert.throws(() => useMagicItem(state), /not ready/);
+  assert.equal(state.campaign.magicItems['holly-house'].status, 'found');
   const reset = resetQuarters(state);
-  assert.equal(reset.campaign.magicItems['holly-house'].status, 'hidden');
+  assert.deepEqual(reset.campaign.magicItems['holly-house'], { status: 'hidden', foundBy: null });
   assert.deepEqual(reset.campaign.heat.usedInteractions, []);
-  const revealed = moveToken(reset, player.id, item.x, item.y);
-  assert.equal(revealed.campaign.magicItems['holly-house'].status, 'revealed');
-  assert.doesNotThrow(() => takeMagicItem(revealed));
-});
-
-test('household magic stops when the adventure is complete', () => {
-  let state = beginQuarter(navigate(createInitialState(), 'holly-house'), 1, low, 0);
-  const item = getMapDefinition('holly-house').magicItem;
-  const player = state.maps['holly-house'].tokens.find((token) => token.kind === 'player');
-  state = moveToken(state, player.id, item.x, item.y);
-  state = takeMagicItem(state);
-  state = advanceQuarters(state, 7200000, high);
-  assert.equal(state.campaign.quarter.completed, true);
-  assert.throws(() => useMagicItem(state), /complete/);
+  const found = moveToken(reset, player.id, item.x, item.y);
+  assert.equal(found.campaign.magicItems['holly-house'].status, 'found');
+  assert.deepEqual(found.campaign.inventory, reset.campaign.inventory);
 });
 
 test('Quarter 4 lowers pursuit threshold without auto-alerting and chase stays in town', () => {
@@ -1444,7 +1503,7 @@ test('version 2 saves gain new mechanics without losing campaign progress', () =
     countdown: { durationSeconds: 10800, remainingSeconds: 10800, running: false, startedAt: null, label: '3 hours', effect: 'failure' },
   };
   const migrated = normalizeState(version2);
-  assert.equal(migrated.version, 7);
+  assert.equal(migrated.version, STATE_VERSION);
   assert.equal(migrated.campaign.weather, 'blizzard');
   assert.equal(migrated.campaign.pursuitLevel, 7);
   assert.equal(migrated.campaign.forcedOutcome, null);
