@@ -1,7 +1,9 @@
 import {
   ADVENTURERS,
   GOBLINS,
+  GOBLIN_URGES,
   GUBBINS,
+  HEAT_CONDITIONS,
   MAPS,
   MAP_DIMENSIONS,
   REQUIRED_COZIES,
@@ -19,17 +21,26 @@ import {
   adjustHp,
   adjustPursuit,
   advanceCountdown,
+  advanceQuarterManually,
+  advanceQuarters,
+  advanceUrge,
   cellKey,
   countdownRemaining,
   cozyOutcome,
   createInitialState,
   elapsedSeconds,
+  heatInteractionKey,
+  interactHeat,
+  missUrge,
   moveToken,
   navigate,
   normalizeState,
   pauseCountdown,
   pauseTimer,
+  pursuitThreshold,
+  quarterRemaining,
   removeToken,
+  resolvePursuit,
   resetCountdown,
   resetTimer,
   rollGubbin,
@@ -46,21 +57,27 @@ import {
   setFogCell,
   setSpecialCozy,
   setWeather,
+  satisfyUrge,
   startCountdown,
   startTimer,
+  triggerFinalPursuit,
+  triggerHeat,
+  urgeNextRemaining,
   updateLocation,
   updateTokenDetails,
 } from './model.js';
 
-const STORAGE_KEY = 'goblin-heist-vtt:v2';
-const LEGACY_STORAGE_KEY = 'goblin-heist-vtt:v1';
+const STORAGE_KEY = 'goblin-heist-vtt:v3';
+const LEGACY_STORAGE_KEYS = ['goblin-heist-vtt:v2', 'goblin-heist-vtt:v1'];
 const elements = {
   saveStatus: document.querySelector('#save-status'),
   viewToggle: document.querySelector('#view-toggle'),
   viewToggleLabel: document.querySelector('#view-toggle-label'),
   playerExit: document.querySelector('#player-exit'),
   locationList: document.querySelector('#location-list'),
+  quarterPanel: document.querySelector('#quarter-panel'),
   campaignPanel: document.querySelector('#campaign-panel'),
+  urgePanel: document.querySelector('#urge-panel'),
   locationPanel: document.querySelector('#location-panel'),
   breadcrumb: document.querySelector('#breadcrumb'),
   mapTitle: document.querySelector('#map-title'),
@@ -115,7 +132,7 @@ let toastTimeout = null;
 function loadState() {
   let saved = null;
   try {
-    saved = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
+    saved = localStorage.getItem(STORAGE_KEY) ?? LEGACY_STORAGE_KEYS.map((key) => localStorage.getItem(key)).find(Boolean);
   } catch {
     storageFailed = true;
     return createInitialState();
@@ -261,8 +278,9 @@ function renderView() {
 function renderLocations() {
   elements.locationList.innerHTML = MAPS.map((map, index) => {
     const active = map.id === state.currentMapId;
+    const locked = state.campaign.heat.chaseActive && map.id !== 'town';
     return `
-      <button class="location-button${active ? ' active' : ''}" type="button" data-map-id="${escapeHtml(map.id)}"${active ? ' aria-current="page"' : ''}>
+      <button class="location-button${active ? ' active' : ''}${locked ? ' locked' : ''}" type="button" data-map-id="${escapeHtml(map.id)}"${active ? ' aria-current="page"' : ''}${locked ? ' disabled title="The final pursuit must stay in town"' : ''}>
         <span class="location-index">${String(index + 1).padStart(2, '0')}</span>
         <span class="location-copy"><strong>${escapeHtml(map.shortName)}</strong><small>${escapeHtml(map.subtitle)}</small></span>
         <span class="location-arrow" aria-hidden="true">›</span>
@@ -276,7 +294,9 @@ function renderMapHeader() {
   const parent = definition.parent ? getMapDefinition(definition.parent) : null;
   elements.breadcrumb.textContent = parent ? `${parent.name} / ${definition.subtitle}` : `${definition.name} / ${definition.subtitle}`;
   elements.mapTitle.textContent = definition.name;
-  elements.mapDescription.textContent = definition.description;
+  elements.mapDescription.textContent = state.campaign.heat.chaseActive
+    ? `FINAL PURSUIT · Heat ${state.campaign.heat.triggered} terrain remains active · ${definition.description}`
+    : definition.description;
   elements.backToTown.hidden = !parent;
 }
 
@@ -294,7 +314,9 @@ function renderToolbar() {
   });
   elements.mapFrame.dataset.tool = activeTool;
   const token = currentToken();
-  if (activeTool === 'fog') {
+  if (state.campaign.heat.chaseActive) {
+    elements.mapHint.textContent = 'Final pursuit through town · Triggered Heat conditions remain active · Click markers to improvise.';
+  } else if (activeTool === 'fog') {
     elements.mapHint.textContent = 'Drag across town squares to hide them from player view.';
   } else if (activeTool === 'reveal') {
     elements.mapHint.textContent = 'Drag across town squares to reveal them.';
@@ -404,12 +426,36 @@ function renderWeather(definition) {
   return `<g class="weather-layer ${blizzard ? 'blizzard' : 'snowing'}">${flakes}</g>`;
 }
 
+function renderHeatMarkers(definition, grid) {
+  if (definition.fogMode !== 'town' || state.campaign.heat.triggered === 0) return '';
+  return HEAT_CONDITIONS.filter((condition) => condition.level <= state.campaign.heat.triggered).flatMap((condition) => (
+    condition.positions.map(([x, y]) => {
+      const key = cellKey(x, y);
+      if (!state.dmMode && currentRuntimeMap().fog.includes(key)) return '';
+      const used = state.campaign.heat.usedInteractions.includes(heatInteractionKey(state, condition.id));
+      const offset = (condition.level - 1) * 5;
+      const centerX = x * grid.cellSize + grid.cellSize / 2 + offset;
+      const centerY = y * grid.cellSize + grid.cellSize / 2 - offset;
+      const radius = Math.max(7, grid.cellSize * 0.2);
+      const label = `${condition.name} · ${used ? 'Used this quarter' : condition.interactionLabel}`;
+      return `
+        <g class="heat-marker heat-level-${condition.level}${used ? ' used' : ''}" data-heat-id="${escapeHtml(condition.id)}" role="button" tabindex="0" aria-label="${escapeHtml(label)}" aria-disabled="${used}">
+          <title>${escapeHtml(label)}</title>
+          <circle cx="${centerX}" cy="${centerY}" r="${radius}"/>
+          <text x="${centerX}" y="${centerY + 2.5}" text-anchor="middle">${escapeHtml(condition.symbol)}</text>
+        </g>
+      `;
+    })
+  )).join('');
+}
+
 function renderToken(token, grid) {
   const scale = grid.cellSize / 80;
   const centerX = token.x * grid.cellSize + grid.cellSize / 2;
   const centerY = token.y * grid.cellSize + grid.cellSize / 2;
   const selected = token.id === selectedTokenId;
   const hpRatio = Math.max(0, Math.min(1, token.hp / token.maxHp));
+  const urgePenalty = token.kind === 'player' ? state.campaign.urge.penalty : 0;
   const label = `${token.name}, ${formatKind(token)}, ${token.hp} of ${token.maxHp} HP${token.exhaustion ? `, exhaustion ${token.exhaustion}` : ''}`;
   return `
     <g class="token ${escapeHtml(token.kind)}${selected ? ' selected' : ''}" data-token-id="${escapeHtml(token.id)}" transform="translate(${centerX} ${centerY})" role="button" tabindex="0" aria-label="${escapeHtml(label)}" style="--token-color: ${escapeHtml(token.color)}">
@@ -421,6 +467,7 @@ function renderToken(token, grid) {
       <rect class="token-hp-track" x="${-23 * scale}" y="${31 * scale}" width="${46 * scale}" height="${6 * scale}" rx="${3 * scale}"/>
       <rect class="token-hp-fill${hpRatio <= 0.25 ? ' low' : ''}" x="${-22 * scale}" y="${32 * scale}" width="${44 * hpRatio * scale}" height="${4 * scale}" rx="${2 * scale}"/>
       <text class="token-name" text-anchor="middle" y="${55 * scale}" font-size="${12 * scale}">${escapeHtml(token.name)}</text>
+      ${urgePenalty ? `<g class="urge-token-penalty"><circle cx="${18 * scale}" cy="${-18 * scale}" r="${8 * scale}"/><text x="${18 * scale}" y="${-15 * scale}" text-anchor="middle" font-size="${8 * scale}">−${urgePenalty}</text></g>` : ''}
     </g>
   `;
 }
@@ -448,6 +495,7 @@ function renderMap() {
       ${renderPortals(definition, grid, true)}
       <g class="door-layer">${renderDoors(definition, grid)}</g>
       <g class="interaction-layer">${renderCells(definition, grid)}</g>
+      <g class="heat-marker-layer">${renderHeatMarkers(definition, grid)}</g>
       <g class="token-layer">${tokens.map((token) => renderToken(token, grid)).join('')}</g>
     </svg>
   `;
@@ -537,9 +585,97 @@ function renderCharacterTemplates() {
   `).join('');
 }
 
+function renderQuarter() {
+  const { quarter, heat, weather, inventory } = state.campaign;
+  const remaining = quarterRemaining(quarter);
+  const live = Number.isFinite(quarter.startedAt) && !quarter.completed;
+  const openGroups = [...elements.quarterPanel.querySelectorAll('details')].map((group) => group.open);
+  const openAttribute = (index, fallback = false) => (openGroups[index] ?? fallback) ? ' open' : '';
+  const actionLabel = quarter.completed
+    ? 'Adventure complete'
+    : !Number.isFinite(quarter.startedAt)
+      ? `Begin Quarter ${quarter.number}`
+      : quarter.number < 4
+        ? `Transition to Quarter ${quarter.number + 1}`
+        : 'Complete the two-hour adventure';
+  const currentWeather = getWeather(weather);
+  elements.quarterPanel.innerHTML = `
+    <div class="section-heading compact">
+      <div><p class="eyebrow">Two-hour structure</p><h2>Adventure quarters</h2></div>
+      <span class="count-badge">Q${quarter.number} / 4</span>
+    </div>
+    <div class="quarter-track">${[1, 2, 3, 4].map((number) => `<span class="${number < quarter.number || quarter.completed ? 'complete' : number === quarter.number ? 'active' : ''}">Q${number}</span>`).join('')}</div>
+    <strong class="quarter-time" id="quarter-time">${formatTime(remaining)}</strong>
+    <p class="rules-note">30 minutes per quarter · ${quarter.weatherRoll ? `Weather d4 roll ${quarter.weatherRoll} · ${escapeHtml(currentWeather.name)}` : 'Weather rolls when the quarter begins'}.</p>
+    <button class="button secondary full-width" type="button" data-quarter-action${quarter.completed ? ' disabled' : ''}>${actionLabel}</button>
+    <p class="rules-note">Transitions roll weather and unlock thresholds. Unlocking never triggers Heat or pursuit automatically.</p>
+    <details class="heat-details"${openAttribute(0, true)}>
+      <summary>Heat · ${heat.triggered} triggered / ${heat.unlocked} unlocked</summary>
+      <div class="heat-trigger-list">${[1, 2, 3].map((level) => {
+        const enabled = live && level === heat.triggered + 1 && level <= heat.unlocked;
+        return `<button type="button" data-heat-trigger="${level}" class="${heat.triggered >= level ? 'triggered' : ''}"${enabled ? '' : ' disabled'}>${heat.triggered >= level ? `Heat ${level} active` : `Trigger Heat ${level}`}</button>`;
+      }).join('')}</div>
+      ${quarter.number === 4 ? '<p class="rules-note">Final pursuit threshold unlocked · The adventurer is not automatically alerted.</p>' : ''}
+      ${heat.chaseActive ? '<p class="chase-note">Final pursuit active · The chase must stay in town with all Heat conditions active.</p>' : ''}
+    </details>
+    <details class="heat-details"${openAttribute(1)}>
+      <summary>Environmental conditions</summary>
+      <div class="heat-condition-list">${HEAT_CONDITIONS.map((condition) => {
+        const unlocked = condition.level <= heat.unlocked;
+        const active = condition.level <= heat.triggered;
+        const used = heat.usedInteractions.includes(heatInteractionKey(state, condition.id));
+        return `<div class="heat-condition${active ? ' active' : ''}${unlocked ? '' : ' locked'}">
+          <span class="heat-symbol heat-${condition.level}">${escapeHtml(condition.symbol)}</span>
+          <div><strong>${escapeHtml(condition.name)}</strong><small>${escapeHtml(condition.description)}</small>
+          ${active ? `<button type="button" data-heat-interaction="${escapeHtml(condition.id)}"${used || quarter.completed ? ' disabled' : ''}>${quarter.completed ? 'Adventure complete' : used ? 'Used this quarter' : escapeHtml(condition.interactionLabel)}</button>` : `<small>${unlocked ? 'Unlocked · Trigger Heat separately' : `Unlocks in Quarter ${condition.level}`}</small>`}
+          </div>
+        </div>`;
+      }).join('')}</div>
+    </details>
+    ${inventory.length ? `<div class="heat-inventory"><strong>Improvised loot</strong><p>${escapeHtml(inventory.join(' · '))}</p></div>` : ''}
+    ${heat.interactionLog.length ? `<div class="interaction-log">${heat.interactionLog.slice(0, 3).map((entry) => `<p>${escapeHtml(entry.text)}</p>`).join('')}</div>` : ''}
+  `;
+}
+
+function renderUrge() {
+  const urge = state.campaign.urge;
+  const current = urge.current ? GOBLIN_URGES[urge.current.roll - 1] : null;
+  const next = urgeNextRemaining(urge);
+  const completed = state.campaign.quarter.completed;
+  elements.urgePanel.innerHTML = `
+    <div class="section-heading compact">
+      <div><p class="eyebrow">Every 5 real-world minutes</p><h2>Goblin Urge</h2></div>
+      <span class="urge-penalty${urge.penalty ? ' active' : ''}">${urge.penalty ? `−${urge.penalty} checks` : 'No penalty'}</span>
+    </div>
+    ${current ? `<p class="urge-current"><strong>d6 ${urge.current.roll} · ${escapeHtml(current.name)}</strong><br>${escapeHtml(current.text)}${urge.current.fulfilled ? ' <em>Fulfilled.</em>' : ''}</p>` : '<p class="rules-note">Begin a quarter to schedule the first shared d6 urge.</p>'}
+    <p class="rules-note"><span id="urge-next">${completed ? 'Adventure complete · Urge schedule ended.' : next === null ? 'Urge schedule not started.' : `Next d6 roll in ${formatTime(next)}.`}</span> Unfulfilled urges add a cumulative −1 to shared ability checks; satisfying an urge resets the penalty.</p>
+    <div class="urge-actions">
+      <button class="button secondary" type="button" data-satisfy-urge${!current || urge.current.fulfilled ? ' disabled' : ''}>Satisfy urge</button>
+      <button class="button quiet" type="button" data-miss-urge${completed || !current || urge.current.fulfilled || urge.current.consequencesApplied ? ' disabled' : ''}>Mark unfulfilled</button>
+    </div>
+  `;
+}
+
+function renderClocks() {
+  const quarterTime = document.querySelector('#quarter-time');
+  if (quarterTime) quarterTime.textContent = formatTime(quarterRemaining(state.campaign.quarter));
+  const urgeNext = document.querySelector('#urge-next');
+  if (urgeNext) {
+    const next = urgeNextRemaining(state.campaign.urge);
+    urgeNext.textContent = state.campaign.quarter.completed
+      ? 'Adventure complete · Urge schedule ended.'
+      : next === null
+        ? 'Urge schedule not started.'
+        : `Next d6 roll in ${formatTime(next)}.`;
+  }
+  if (state.timer.running) renderTimer();
+  if (state.countdown.running) renderCountdown();
+}
+
 function renderCampaign() {
   const weather = getWeather(state.campaign.weather);
   const adventurer = getAdventurer(state.campaign.adventurerId);
+  const threshold = pursuitThreshold(state);
   const campaign = state.campaign;
   const lastGubbin = campaign.lastGubbin ? GUBBINS[campaign.lastGubbin - 1] : null;
   const openGroups = [...elements.campaignPanel.querySelectorAll('details')].map((group) => group.open);
@@ -550,10 +686,10 @@ function renderCampaign() {
       <label class="compact-field">Weather<select data-campaign-field="weather">${WEATHER.map((item) => `<option value="${item.id}"${item.id === weather.id ? ' selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}</select></label>
       <p class="rules-note">${escapeHtml(weather.effect)}</p>
       <label class="compact-field">Adventurer<select data-campaign-field="adventurer">${ADVENTURERS.map((item) => `<option value="${item.id}"${item.id === adventurer.id ? ' selected' : ''}>${escapeHtml(item.name)} · ${escapeHtml(item.role)}</option>`).join('')}</select></label>
-      <p class="rules-note">Pursuit threshold ${adventurer.threshold} · ${escapeHtml(adventurer.ability)}</p>
+      <p class="rules-note">Pursuit threshold ${threshold}${campaign.quarter.number === 4 ? ` · Lowered from ${adventurer.threshold}` : ''} · ${escapeHtml(adventurer.ability)}</p>
       <button class="button secondary full-width" type="button" data-place-adventurer>Place ${escapeHtml(adventurer.name)} on this map</button>
-      <div class="pursuit-editor"><span>Pursuit level</span><div><button type="button" data-pursuit-delta="-1"${campaign.pursuitLevel === 0 ? ' disabled' : ''}>−</button><strong class="${campaign.pursuitLevel >= adventurer.threshold ? 'threshold-reached' : ''}">${campaign.pursuitLevel} / ${adventurer.threshold}</strong><button type="button" data-pursuit-delta="1">+</button></div></div>
-      ${campaign.pursuitLevel >= adventurer.threshold ? '<p class="threshold-note">Threshold reached · Prepare for confrontation.</p>' : ''}
+      <div class="pursuit-editor"><span>Pursuit level</span><div><button type="button" data-pursuit-delta="-1"${campaign.pursuitLevel === 0 ? ' disabled' : ''}>−</button><strong class="${campaign.pursuitLevel >= threshold ? 'threshold-reached' : ''}">${campaign.pursuitLevel} / ${threshold}</strong><button type="button" data-pursuit-delta="1">+</button></div></div>
+      ${campaign.heat.chaseActive ? `<p class="chase-note">Final pursuit is active through town.</p><button class="button secondary full-width" type="button" data-resolve-pursuit>Resolve confrontation · Pursuit −${campaign.adventurerId === 'elyn' ? 1 : 2}</button>` : campaign.quarter.number === 4 ? `<button class="button secondary full-width" type="button" data-trigger-final-pursuit${campaign.pursuitLevel < threshold ? ' disabled' : ''}>Trigger final town pursuit</button><p class="rules-note">Quarter 4 does not auto-alert · Further pursuit at or above ${threshold} triggers the chase.</p>` : campaign.pursuitLevel >= threshold ? '<p class="threshold-note">Threshold reached · Prepare for confrontation.</p>' : ''}
     </details>
     <details class="campaign-group"${openAttribute(1)}>
       <summary>Cozy heist</summary>
@@ -615,7 +751,7 @@ function renderCountdown() {
   const countdown = state.countdown;
   const remaining = countdownRemaining(countdown);
   const complete = remaining === 0 && !countdown.running;
-  const effectText = countdown.effect === 'pursuit' ? 'Pursuit +1 on completion' : countdown.effect === 'failure' ? 'Campaign failure on completion' : 'General purpose timer';
+  const effectText = countdown.effect === 'pursuit' ? 'Pursuit +1 on completion' : 'General purpose timer';
   elements.countdownDisplay.textContent = formatTime(remaining);
   elements.countdownState.textContent = countdown.running ? 'Running' : complete ? 'Complete' : 'Paused';
   elements.countdownState.classList.toggle('running', countdown.running);
@@ -650,7 +786,9 @@ function render() {
   renderSelected();
   renderRoster();
   renderCharacterTemplates();
+  renderQuarter();
   renderCampaign();
+  renderUrge();
   renderLocation();
   renderCountdown();
   renderTimer();
@@ -701,6 +839,38 @@ function paintFog(cell) {
   } catch (error) {
     showToast(error.message);
   }
+}
+
+function interactWithHeatCondition(conditionId) {
+  try {
+    const next = interactHeat(state, conditionId);
+    commit(next, next.campaign.heat.interactionLog[0]?.text ?? 'Heat interaction recorded.');
+  } catch (error) {
+    showToast(error.message);
+  }
+}
+
+function changePursuit(delta) {
+  const next = adjustPursuit(state, delta);
+  const started = !state.campaign.heat.chaseActive && next.campaign.heat.chaseActive;
+  if (started) {
+    selectedTokenId = null;
+    activeTool = 'move';
+  }
+  commit(next, started ? 'Final pursuit triggered · The chase moves through town with all Heat conditions active.' : '');
+}
+
+function transitionQuarter() {
+  const next = advanceQuarterManually(state);
+  selectedTokenId = null;
+  activeTool = 'move';
+  if (next.campaign.quarter.completed) {
+    commit(next, 'Two hours complete · Resolve the cozy heist outcome.');
+    return;
+  }
+  const quarter = next.campaign.quarter;
+  const unlockText = quarter.number === 4 ? 'Final pursuit threshold' : `Heat ${next.campaign.heat.unlocked}`;
+  commit(next, `Quarter ${quarter.number} · Weather rolled: ${getWeather(next.campaign.weather).name} · ${unlockText} unlocked, not triggered.`);
 }
 
 function placeCampaignCharacter(templateId, adventurer = false) {
@@ -786,6 +956,11 @@ elements.mapContainer.addEventListener('click', (event) => {
     selectToken(tokenElement.dataset.tokenId);
     return;
   }
+  const heatElement = event.target.closest('[data-heat-id]');
+  if (heatElement) {
+    interactWithHeatCondition(heatElement.dataset.heatId);
+    return;
+  }
   const cell = event.target.closest('[data-cell]');
   if (!cell || activeTool !== 'move') return;
   const [x, y] = cell.dataset.cell.split(',').map(Number);
@@ -793,6 +968,12 @@ elements.mapContainer.addEventListener('click', (event) => {
 });
 
 elements.mapContainer.addEventListener('keydown', (event) => {
+  const heatElement = event.target.closest('[data-heat-id]');
+  if (heatElement && (event.key === 'Enter' || event.key === ' ')) {
+    event.preventDefault();
+    interactWithHeatCondition(heatElement.dataset.heatId);
+    return;
+  }
   const tokenElement = event.target.closest('[data-token-id]');
   if (!tokenElement) return;
   const tokenId = tokenElement.dataset.tokenId;
@@ -900,6 +1081,43 @@ elements.characterTemplates.addEventListener('click', (event) => {
   if (button && state.dmMode) placeCampaignCharacter(button.dataset.characterId);
 });
 
+elements.quarterPanel.addEventListener('click', (event) => {
+  if (event.target.closest('[data-quarter-action]')) {
+    transitionQuarter();
+    return;
+  }
+  const heatButton = event.target.closest('[data-heat-trigger]');
+  if (heatButton) {
+    const level = Number(heatButton.dataset.heatTrigger);
+    try {
+      commit(triggerHeat(state, level), `Heat ${level} triggered · Its conditions persist for the rest of the adventure.`);
+    } catch (error) {
+      showToast(error.message);
+    }
+    return;
+  }
+  const interaction = event.target.closest('[data-heat-interaction]');
+  if (interaction) interactWithHeatCondition(interaction.dataset.heatInteraction);
+});
+
+elements.urgePanel.addEventListener('click', (event) => {
+  if (event.target.closest('[data-satisfy-urge]')) {
+    try {
+      commit(satisfyUrge(state), 'Goblin Urge satisfied · The shared ability-check penalty is reset.');
+    } catch (error) {
+      showToast(error.message);
+    }
+    return;
+  }
+  if (event.target.closest('[data-miss-urge]')) {
+    try {
+      commit(missUrge(state), 'Urge unfulfilled · Shared ability checks suffer a cumulative −1 until satisfied.');
+    } catch (error) {
+      showToast(error.message);
+    }
+  }
+});
+
 elements.campaignPanel.addEventListener('change', (event) => {
   const field = event.target.closest('[data-campaign-field]');
   if (field) {
@@ -940,9 +1158,27 @@ elements.campaignPanel.addEventListener('click', (event) => {
     placeCampaignCharacter(state.campaign.adventurerId, true);
     return;
   }
+  if (event.target.closest('[data-trigger-final-pursuit]')) {
+    selectedTokenId = null;
+    activeTool = 'move';
+    try {
+      commit(triggerFinalPursuit(state), 'Final pursuit triggered · The chase moves through town with all Heat conditions active.');
+    } catch (error) {
+      showToast(error.message);
+    }
+    return;
+  }
+  if (event.target.closest('[data-resolve-pursuit]')) {
+    try {
+      commit(resolvePursuit(state), 'Confrontation resolved · Pursuit reduced and the town chase ended.');
+    } catch (error) {
+      showToast(error.message);
+    }
+    return;
+  }
   const pursuit = event.target.closest('[data-pursuit-delta]');
   if (pursuit) {
-    commit(adjustPursuit(state, Number(pursuit.dataset.pursuitDelta)));
+    changePursuit(Number(pursuit.dataset.pursuitDelta));
     return;
   }
   if (event.target.closest('[data-roll-cozies]')) {
@@ -1083,17 +1319,44 @@ elements.resetConfirm.addEventListener('click', () => {
 });
 
 setInterval(() => {
-  if (state.timer.running) renderTimer();
-  const effect = state.countdown.effect;
-  const next = advanceCountdown(state);
+  const now = Date.now();
+  const previousQuarter = state.campaign.quarter.number;
+  const previousWeatherRoll = state.campaign.quarter.weatherRoll;
+  const previousCompleted = state.campaign.quarter.completed;
+  const previousUrgeRoll = state.campaign.urge.current?.roll ?? null;
+  const previousUrgeSchedule = state.campaign.urge.nextRollAt;
+  const countdownEffect = state.countdown.effect;
+  let next = advanceQuarters(state, now, Math.random);
+  next = advanceUrge(next, now, Math.random);
+  next = advanceCountdown(next, now);
   if (next !== state) {
+    const quarterChanged = next.campaign.quarter.number !== previousQuarter
+      || next.campaign.quarter.weatherRoll !== previousWeatherRoll
+      || next.campaign.quarter.completed !== previousCompleted;
+    const urgeChanged = (next.campaign.urge.current?.roll ?? null) !== previousUrgeRoll
+      || next.campaign.urge.nextRollAt !== previousUrgeSchedule;
+    const chaseStarted = !state.campaign.heat.chaseActive && next.campaign.heat.chaseActive;
     state = next;
+    if (chaseStarted) {
+      selectedTokenId = null;
+      activeTool = 'move';
+    }
     persist();
-    renderCountdown();
-    renderCampaign();
-    showToast(effect === 'pursuit' ? '30 minutes elapsed · Pursuit increased by 1.' : effect === 'failure' ? 'Three hours elapsed · The campaign ends in failure.' : 'Countdown complete.');
-  } else if (state.countdown.running) {
-    renderCountdown();
+    render();
+    if (quarterChanged) {
+      showToast(state.campaign.quarter.completed
+        ? 'Two hours complete · Resolve the cozy heist outcome.'
+        : `Quarter ${state.campaign.quarter.number} · Weather rolled: ${getWeather(state.campaign.weather).name} · Thresholds unlocked, not triggered.`);
+    } else if (urgeChanged && state.campaign.urge.current) {
+      const urge = GOBLIN_URGES[state.campaign.urge.current.roll - 1];
+      showToast(`Goblin Urge · d6 ${state.campaign.urge.current.roll} ${urge.name} · ${urge.text}`);
+    } else if (chaseStarted) {
+      showToast('Final pursuit triggered · The chase stays in town with all Heat conditions active.');
+    } else {
+      showToast(countdownEffect === 'pursuit' ? '30 minutes elapsed · Pursuit increased by 1.' : 'Countdown complete.');
+    }
+  } else {
+    renderClocks();
   }
 }, 1000);
 

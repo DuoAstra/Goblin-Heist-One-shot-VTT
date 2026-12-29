@@ -4,6 +4,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import {
   ADVENTURERS,
   GOBLINS,
+  GOBLIN_URGES,
+  HEAT_CONDITIONS,
   MAPS,
   MAP_DIMENSIONS,
   SANTA,
@@ -17,18 +19,28 @@ import {
   adjustHp,
   adjustPursuit,
   advanceCountdown,
+  advanceQuarterManually,
+  advanceQuarters,
+  advanceUrge,
   allCellKeys,
+  beginQuarter,
   cellKey,
   countdownRemaining,
   cozyOutcome,
   createInitialState,
   elapsedSeconds,
+  heatInteractionKey,
+  interactHeat,
+  missUrge,
   moveToken,
   navigate,
   normalizeState,
   pauseCountdown,
   pauseTimer,
+  pursuitThreshold,
+  quarterRemaining,
   removeToken,
+  resolvePursuit,
   resetCountdown,
   resetTimer,
   rollGubbin,
@@ -45,8 +57,12 @@ import {
   setFogCell,
   setSpecialCozy,
   setWeather,
+  satisfyUrge,
   startCountdown,
   startTimer,
+  triggerFinalPursuit,
+  triggerHeat,
+  urgeNextRemaining,
   updateLocation,
   updateTokenDetails,
 } from '../src/model.js';
@@ -133,7 +149,7 @@ test('town artwork is readable and every interior renders distinct data-driven a
 
 test('initial town fog leaves starting vision clear and interiors fog only closed rooms', () => {
   const state = createInitialState();
-  assert.equal(state.version, 2);
+  assert.equal(state.version, 3);
   assert.ok(state.maps.town.fog.length > 0);
   assert.ok(state.maps.town.fog.length < 384);
   for (const token of getMapDefinition('town').tokens) {
@@ -340,11 +356,12 @@ test('five and thirty minute countdowns remain accurate while running', () => {
   assert.equal(paused.countdown.remainingSeconds, 299);
   assert.equal(countdownRemaining(paused.countdown, 90000), 299);
   assert.equal(resetCountdown(paused).countdown.remainingSeconds, 300);
-  assert.throws(() => setCountdownPreset(state, 59), /between 1 minute and 3 hours/);
+  assert.throws(() => setCountdownPreset(state, 59), /between 1 minute and 2 hours/);
+  assert.throws(() => setCountdownPreset(state, 10800), /between 1 minute and 2 hours/);
 });
 
 test('thirty minute completion increases pursuit exactly once', () => {
-  const state = startCountdown(createInitialState(), 0);
+  const state = startCountdown(setCountdownPreset(createInitialState(), 1800), 0);
   const complete = advanceCountdown(state, 1800000);
   assert.equal(complete.countdown.remainingSeconds, 0);
   assert.equal(complete.countdown.running, false);
@@ -352,13 +369,17 @@ test('thirty minute completion increases pursuit exactly once', () => {
   assert.equal(advanceCountdown(complete, 1801000), complete);
 });
 
-test('three hour completion forces campaign failure', () => {
-  const preset = setCountdownPreset(createInitialState(), 10800);
-  assert.equal(preset.countdown.effect, 'failure');
-  const started = startCountdown(preset, 0);
-  const complete = advanceCountdown(started, 10800000);
-  assert.equal(complete.campaign.forcedOutcome, 'failure');
-  assert.match(cozyOutcome(complete), /three hour limit/);
+test('four quarters complete after two hours without auto-triggering Heat', () => {
+  const started = beginQuarter(createInitialState(), 1, low, 0);
+  const complete = advanceQuarters(started, 7200000, high);
+  assert.equal(complete.campaign.quarter.number, 4);
+  assert.equal(complete.campaign.quarter.completed, true);
+  assert.equal(quarterRemaining(complete.campaign.quarter, 7200000), 0);
+  assert.equal(complete.campaign.heat.unlocked, 3);
+  assert.equal(complete.campaign.heat.triggered, 0);
+  assert.equal(complete.campaign.heat.finalThresholdUnlocked, true);
+  assert.equal(complete.campaign.heat.chaseActive, false);
+  assert.match(cozyOutcome(complete), /Adventure complete/);
 });
 
 test('normalization round-trips campaign state and derives interior fog from doors', () => {
@@ -392,10 +413,250 @@ test('legacy local tables migrate town coordinates to the smaller grid', () => {
     timer: { elapsedSeconds: 12, running: false, startedAt: null },
   };
   const migrated = normalizeState(legacy);
-  assert.equal(migrated.version, 2);
+  assert.equal(migrated.version, 3);
   assert.equal(migrated.dmMode, false);
   assert.equal(migrated.maps.town.tokens[0].x, 2);
   assert.equal(migrated.maps.town.tokens[0].y, 2);
   assert.equal(migrated.timer.elapsedSeconds, 12);
   assert.equal(migrated.campaign.pursuitLevel, 2);
+});
+
+test('Heat and Urge data cover every requested condition with valid town positions', () => {
+  assert.equal(HEAT_CONDITIONS.filter((condition) => condition.level === 1).length, 4);
+  assert.equal(HEAT_CONDITIONS.filter((condition) => condition.level === 2).length, 6);
+  assert.equal(HEAT_CONDITIONS.filter((condition) => condition.level === 3).length, 6);
+  assert.equal(new Set(HEAT_CONDITIONS.map((condition) => condition.id)).size, 16);
+  for (const condition of HEAT_CONDITIONS) {
+    assert.ok(condition.interactionLabel);
+    assert.ok(condition.result);
+    for (const [x, y] of condition.positions) {
+      assert.ok(x >= 0 && x < 24 && y >= 0 && y < 16, condition.id);
+    }
+  }
+  assert.deepEqual(GOBLIN_URGES.map((urge) => urge.id), ['hunger', 'thirst', 'greed', 'curiosity', 'toilet', 'attention']);
+});
+
+test('quarter start rolls weather and schedules Urges without triggering Heat', () => {
+  const state = beginQuarter(createInitialState(), 1, low, 0);
+  assert.equal(state.campaign.weather, 'clear');
+  assert.equal(state.campaign.quarter.weatherRoll, 1);
+  assert.equal(state.campaign.quarter.startedAt, 0);
+  assert.equal(state.campaign.heat.unlocked, 1);
+  assert.equal(state.campaign.heat.triggered, 0);
+  assert.equal(state.campaign.urge.nextRollAt, 300000);
+  assert.equal(quarterRemaining(state.campaign.quarter, 0), 1800);
+  assert.equal(quarterRemaining(state.campaign.quarter, 1000), 1799);
+  assert.equal(urgeNextRemaining(state.campaign.urge, 0), 300);
+});
+
+test('automatic quarter transitions roll weather and unlock without triggering', () => {
+  let state = beginQuarter(createInitialState(), 1, low, 0);
+  state = advanceQuarters(state, 1800000, high);
+  assert.equal(state.campaign.quarter.number, 2);
+  assert.equal(state.campaign.weather, 'blizzard');
+  assert.equal(state.campaign.quarter.weatherRoll, 4);
+  assert.equal(state.campaign.heat.unlocked, 2);
+  assert.equal(state.campaign.heat.triggered, 0);
+  state = advanceQuarters(state, 3600000, low);
+  assert.equal(state.campaign.quarter.number, 3);
+  assert.equal(state.campaign.weather, 'clear');
+  assert.equal(state.campaign.heat.unlocked, 3);
+  state = adjustPursuit(state, 99);
+  state = advanceQuarters(state, 5400000, high);
+  assert.equal(state.campaign.quarter.number, 4);
+  assert.equal(state.campaign.heat.finalThresholdUnlocked, true);
+  assert.equal(state.campaign.heat.chaseActive, false);
+  assert.equal(state.campaign.heat.adventurerAlerted, false);
+});
+
+test('DMs can begin and transition quarters manually', () => {
+  const initial = createInitialState();
+  const started = advanceQuarterManually(initial, low, 1000);
+  assert.equal(started.campaign.quarter.number, 1);
+  assert.equal(started.campaign.quarter.startedAt, 1000);
+  const transitioned = advanceQuarterManually(started, high, 5000);
+  assert.equal(transitioned.campaign.quarter.number, 2);
+  assert.equal(transitioned.campaign.quarter.startedAt, 5000);
+  assert.equal(transitioned.campaign.weather, 'blizzard');
+});
+
+test('Heat triggers require sequence and persist across quarter transitions', () => {
+  let state = beginQuarter(createInitialState(), 1, low, 0);
+  assert.throws(() => triggerHeat(state, 2), /not unlocked/);
+  state = triggerHeat(state, 1);
+  assert.equal(state.campaign.heat.triggered, 1);
+  state = advanceQuarters(state, 1800000, high);
+  assert.equal(state.campaign.heat.triggered, 1);
+  state = triggerHeat(state, 2);
+  assert.throws(() => triggerHeat(state, 3), /not unlocked/);
+  state = advanceQuarters(state, 3600000, low);
+  state = triggerHeat(state, 3);
+  state = advanceQuarters(state, 5400000, high);
+  assert.equal(state.campaign.heat.triggered, 3);
+  assert.equal(state.campaign.heat.unlocked, 3);
+});
+
+test('Heat interactions are creative, cumulative, and limited to once per quarter', () => {
+  let state = beginQuarter(createInitialState(), 1, low, 0);
+  state = triggerHeat(state, 1);
+  state = interactHeat(state, 'snowball-children');
+  assert.equal(state.campaign.heat.interactionLog.length, 1);
+  assert.throws(() => interactHeat(state, 'snowball-children'), /already been used/);
+  state = advanceQuarters(state, 1800000, high);
+  state = triggerHeat(state, 2);
+  state = interactHeat(state, 'spud-guns');
+  assert.deepEqual(state.campaign.inventory, ['Homemade spud gun']);
+  state = interactHeat(state, 'patrols');
+  assert.equal(state.campaign.pursuitLevel, 1);
+  state = advanceQuarters(state, 3600000, low);
+  state = interactHeat(state, 'spud-guns');
+  assert.deepEqual(state.campaign.inventory, ['Homemade spud gun']);
+  state = triggerHeat(state, 3);
+  state = interactHeat(state, 'reindeer');
+  assert.ok(state.campaign.inventory.includes('Borrowed reindeer'));
+  state = interactHeat(state, 'fireworks');
+  assert.equal(state.campaign.pursuitLevel, 0);
+  assert.ok(state.campaign.heat.usedInteractions.includes(heatInteractionKey(state, 'fireworks')));
+  assert.ok(state.campaign.heat.interactionLog.length >= 5);
+});
+
+test('Heat interactions are town-only and stop when the adventure completes', () => {
+  let state = beginQuarter(createInitialState(), 1, low, 0);
+  state = triggerHeat(state, 1);
+  state = navigate(state, 'tavern');
+  assert.throws(() => interactHeat(state, 'christmas-lights'), /town map/);
+  state = navigate(state, 'town');
+  state = advanceQuarters(state, 7200000, high);
+  assert.throws(() => interactHeat(state, 'christmas-lights'), /complete/);
+  assert.throws(() => triggerHeat(state, 2), /complete/);
+});
+
+test('Quarter 4 lowers pursuit threshold without auto-alerting and chase stays in town', () => {
+  let state = beginQuarter(createInitialState(), 1, low, 0);
+  state = adjustPursuit(state, 2);
+  state = navigate(state, 'tavern');
+  state = advanceQuarters(state, 5400000, high);
+  assert.equal(state.campaign.quarter.number, 4);
+  assert.equal(pursuitThreshold(state), 5);
+  assert.equal(state.campaign.heat.chaseActive, false);
+  assert.equal(state.currentMapId, 'tavern');
+  state = adjustPursuit(state, 1);
+  assert.equal(state.campaign.pursuitLevel, 5);
+  assert.equal(state.campaign.heat.chaseActive, true);
+  assert.equal(state.campaign.heat.adventurerAlerted, true);
+  assert.equal(state.currentMapId, 'town');
+  assert.throws(() => navigate(state, 'tavern'), /must take place through town/);
+  const resolved = resolvePursuit(state);
+  assert.equal(resolved.campaign.pursuitLevel, 3);
+  assert.equal(resolved.campaign.heat.chaseActive, false);
+  assert.equal(navigate(resolved, 'tavern').currentMapId, 'tavern');
+});
+
+test('manual final pursuit requires the lowered threshold', () => {
+  let state = beginQuarter(createInitialState(), 1, low, 0);
+  state = advanceQuarters(state, 5400000, high);
+  assert.throws(() => triggerFinalPursuit(state), /threshold is 5/);
+  const ready = {
+    ...state,
+    campaign: { ...state.campaign, pursuitLevel: 5 },
+  };
+  const chasing = triggerFinalPursuit(ready);
+  assert.equal(chasing.campaign.heat.chaseActive, true);
+  assert.equal(chasing.currentMapId, 'town');
+  assert.equal(triggerFinalPursuit(chasing), chasing);
+});
+
+test('Elyn keeps her existing one-level confrontation reduction', () => {
+  let state = setAdventurer(createInitialState(), 'elyn');
+  state = beginQuarter(state, 1, low, 0);
+  state = advanceQuarters(state, 5400000, high);
+  assert.equal(pursuitThreshold(state), 4);
+  const ready = { ...state, campaign: { ...state.campaign, pursuitLevel: 4 } };
+  const chasing = triggerFinalPursuit(ready);
+  const resolved = resolvePursuit(chasing);
+  assert.equal(resolved.campaign.pursuitLevel, 3);
+});
+
+test('Urges roll every five minutes and unfulfilled rolls accumulate penalties', () => {
+  let state = beginQuarter(createInitialState(), 1, low, 0);
+  state = advanceUrge(state, 300000, low);
+  assert.equal(state.campaign.urge.current.roll, 1);
+  assert.equal(state.campaign.urge.penalty, 0);
+  assert.equal(state.campaign.urge.nextRollAt, 600000);
+  state = advanceUrge(state, 600000, high);
+  assert.equal(state.campaign.urge.current.roll, 6);
+  assert.equal(state.campaign.urge.penalty, 1);
+  state = advanceUrge(state, 900000, low);
+  assert.equal(state.campaign.urge.current.roll, 1);
+  assert.equal(state.campaign.urge.penalty, 2);
+  assert.equal(urgeNextRemaining(state.campaign.urge, 900000), 300);
+  state = satisfyUrge(state, 900000);
+  assert.equal(state.campaign.urge.penalty, 0);
+  assert.equal(state.campaign.urge.current.fulfilled, true);
+  state = advanceUrge(state, 1200000, high);
+  assert.equal(state.campaign.urge.penalty, 0);
+  assert.equal(state.campaign.urge.current.roll, 6);
+});
+
+test('marking an Urge unfulfilled applies its penalty only once', () => {
+  let state = beginQuarter(createInitialState(), 1, low, 0);
+  state = advanceUrge(state, 300000, low);
+  state = missUrge(state);
+  assert.equal(state.campaign.urge.penalty, 1);
+  assert.equal(state.campaign.urge.current.missed, true);
+  assert.equal(missUrge(state), state);
+  state = advanceUrge(state, 600000, high);
+  assert.equal(state.campaign.urge.penalty, 1);
+  state = satisfyUrge(state, 600000);
+  assert.equal(state.campaign.urge.penalty, 0);
+});
+
+test('Urge rolls stop when the two-hour adventure completes', () => {
+  let state = beginQuarter(createInitialState(), 1, low, 0);
+  state = advanceQuarters(state, 7200000, high);
+  assert.equal(state.campaign.quarter.completed, true);
+  assert.equal(advanceUrge(state, 9999999, low), state);
+  assert.throws(() => missUrge(state), /complete/);
+});
+
+test('version 2 saves gain new mechanics without losing campaign progress', () => {
+  const current = createInitialState();
+  const version2 = {
+    ...current,
+    version: 2,
+    campaign: {
+      ...current.campaign,
+      weather: 'blizzard',
+      pursuitLevel: 7,
+      forcedOutcome: 'failure',
+      quarter: undefined,
+      heat: undefined,
+      urge: undefined,
+      inventory: undefined,
+    },
+    countdown: { durationSeconds: 10800, remainingSeconds: 10800, running: false, startedAt: null, label: '3 hours', effect: 'failure' },
+  };
+  const migrated = normalizeState(version2);
+  assert.equal(migrated.version, 3);
+  assert.equal(migrated.campaign.weather, 'blizzard');
+  assert.equal(migrated.campaign.pursuitLevel, 7);
+  assert.equal(migrated.campaign.forcedOutcome, null);
+  assert.equal(migrated.campaign.quarter.number, 1);
+  assert.equal(migrated.campaign.heat.unlocked, 1);
+  assert.equal(migrated.campaign.heat.triggered, 0);
+  assert.equal(migrated.campaign.urge.nextRollAt, null);
+  assert.equal(migrated.countdown.durationSeconds, 300);
+});
+
+test('normalization forces an active final chase back to town', () => {
+  const state = createInitialState();
+  const chasing = {
+    ...state,
+    currentMapId: 'tavern',
+    campaign: {
+      ...state.campaign,
+      heat: { ...state.campaign.heat, chaseActive: true, adventurerAlerted: true },
+    },
+  };
+  assert.equal(normalizeState(chasing).currentMapId, 'town');
 });

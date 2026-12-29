@@ -2193,3 +2193,297 @@ body.player-view {
     bottom: 12px;
   }
 }
+
+.countdown-presets {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.quarter-track {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.quarter-track span {
+  padding: 6px 2px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--faint);
+  font-size: 8px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.quarter-track span.active {
+  color: var(--accent-bright);
+  border-color: rgba(229, 182, 92, 0.4);
+  background: rgba(229, 182, 92, 0.1);
+}
+
+.quarter-track span.complete {
+  color: var(--player);
+  border-color: rgba(85, 199, 180, 0.3);
+  background: rgba(85, 199, 180, 0.07);
+}
+
+.quarter-time {
+  margin: 12px 0 7px;
+  display: block;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 29px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
+.quarter-section .rules-note {
+  margin: 8px 0;
+}
+
+.heat-details {
+  margin-top: 9px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.heat-details summary {
+  color: var(--accent-bright);
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.heat-details > :not(summary) {
+  margin-top: 8px;
+}
+
+.heat-trigger-list {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.heat-trigger-list button {
+  padding: 7px 3px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 8px;
+  font-weight: 750;
+}
+
+.heat-trigger-list button.triggered {
+  color: var(--player);
+  border-color: rgba(85, 199, 180, 0.3);
+  background: rgba(85, 199, 180, 0.07);
+}
+
+.chase-note {
+  margin: 8px 0;
+  color: var(--enemy);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.heat-condition-list {
+  max-height: 390px;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.heat-condition {
+  padding: 8px 0;
+  display: grid;
+  grid-template-columns: 27px minmax(0, 1fr);
+  gap: 7px;
+  border-bottom: 1px solid var(--border);
+  opacity: 0.48;
+}
+
+.heat-condition.active {
+  opacity: 1;
+}
+
+.heat-condition.locked {
+  filter: grayscale(0.8);
+}
+
+.heat-condition:last-child {
+  border-bottom: 0;
+}
+
+.heat-condition > div {
+  min-width: 0;
+}
+
+.heat-condition strong {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 9px;
+}
+
+.heat-condition small {
+  display: block;
+  color: var(--muted);
+  font-size: 8px;
+  line-height: 1.45;
+}
+
+.heat-condition button {
+  margin-top: 6px;
+  padding: 5px 7px;
+  border: 1px solid rgba(229, 182, 92, 0.25);
+  border-radius: 5px;
+  color: var(--accent-bright);
+  background: rgba(229, 182, 92, 0.07);
+  font-size: 8px;
+}
+
+.heat-symbol {
+  width: 25px;
+  height: 25px;
+  display: grid;
+  place-items: center;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 8px;
+  font-weight: 900;
+}
+
+.heat-symbol.heat-1,
+.heat-marker.heat-level-1 circle {
+  color: #e5b65c;
+  fill: #8a6428;
+}
+
+.heat-symbol.heat-2,
+.heat-marker.heat-level-2 circle {
+  color: #e58a4f;
+  fill: #9a4f28;
+}
+
+.heat-symbol.heat-3,
+.heat-marker.heat-level-3 circle {
+  color: #e46f61;
+  fill: #8f3534;
+}
+
+.heat-inventory,
+.interaction-log {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 8px;
+  line-height: 1.5;
+}
+
+.heat-inventory strong {
+  color: var(--accent-bright);
+}
+
+.heat-inventory p,
+.interaction-log p {
+  margin: 4px 0 0;
+}
+
+.urge-penalty {
+  padding: 4px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 8px;
+  white-space: nowrap;
+}
+
+.urge-penalty.active {
+  color: var(--enemy);
+  border-color: rgba(228, 111, 97, 0.4);
+  background: rgba(228, 111, 97, 0.08);
+}
+
+.urge-current {
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.urge-current strong {
+  color: var(--accent-bright);
+}
+
+.urge-current em {
+  color: var(--player);
+}
+
+.urge-actions {
+  margin-top: 9px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.heat-marker-layer {
+  pointer-events: none;
+}
+
+.heat-marker {
+  cursor: pointer;
+  pointer-events: all;
+  outline: none;
+}
+
+.heat-marker circle {
+  stroke: rgba(255, 244, 214, 0.85);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.heat-marker text {
+  fill: #fff7e5;
+  stroke: rgba(30, 20, 15, 0.65);
+  stroke-width: 1px;
+  paint-order: stroke;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 7px;
+  font-weight: 900;
+  pointer-events: none;
+}
+
+.heat-marker:hover circle,
+.heat-marker:focus circle {
+  stroke: #fff7d6;
+  stroke-width: 3;
+}
+
+.heat-marker.used {
+  opacity: 0.35;
+}
+
+.urge-token-penalty {
+  pointer-events: none;
+}
+
+.urge-token-penalty circle {
+  fill: #e46f61;
+  stroke: #fff1d6;
+  stroke-width: 1.5;
+}
+
+.urge-token-penalty text {
+  fill: #fff;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-weight: 900;
+}
+
+.location-button.locked {
+  opacity: 0.35;
+}

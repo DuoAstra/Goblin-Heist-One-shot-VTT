@@ -41,14 +41,22 @@
             <nav class="location-list" id="location-list" aria-label="Map locations"></nav>
           </section>
 
+          <section class="panel-section quarter-section">
+            <div id="quarter-panel"></div>
+          </section>
+
           <section class="panel-section campaign-section">
             <div class="section-heading">
               <div>
-                <p class="eyebrow">Chapter 1–3</p>
+                <p class="eyebrow">Four quarters · Two hours</p>
                 <h2>Campaign</h2>
               </div>
             </div>
             <div id="campaign-panel" class="campaign-panel"></div>
+          </section>
+
+          <section class="panel-section urge-section">
+            <div id="urge-panel"></div>
           </section>
 
           <section class="panel-section location-rules-section">
@@ -63,12 +71,11 @@
               </div>
               <span class="timer-state" id="countdown-state">Paused</span>
             </div>
-            <strong class="timer-display" id="countdown-display">30:00</strong>
-            <p class="countdown-label" id="countdown-label">30 minutes · Pursuit +1 on completion</p>
+            <strong class="timer-display" id="countdown-display">05:00</strong>
+            <p class="countdown-label" id="countdown-label">5 minutes · General purpose timer</p>
             <div class="countdown-presets" role="group" aria-label="Countdown presets">
               <button type="button" data-countdown-preset="1800">30 min</button>
               <button type="button" data-countdown-preset="300">5 min</button>
-              <button type="button" data-countdown-preset="10800">3 hours</button>
             </div>
             <div class="timer-actions">
               <button class="button secondary" id="countdown-toggle" type="button" aria-pressed="false">Start countdown</button>
