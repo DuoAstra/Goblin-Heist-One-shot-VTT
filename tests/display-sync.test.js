@@ -1,0 +1,448 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DISPLAY_SYNC_KEY, createDisplayBridge, readDisplayEnvelope } from '../src/display-sync.js';
+import { MAPS, WEATHER } from '../src/data.js';
+import { addToken, createInitialState } from '../src/model.js';
+
+class FakeStorage {
+  constructor(initial = {}) {
+    this.values = new Map(Object.entries(initial));
+    this.writes = [];
+  }
+
+  getItem(key) {
+    return this.values.has(key) ? this.values.get(key) : null;
+  }
+
+  setItem(key, value) {
+    const text = String(value);
+    this.writes.push({ key, value: text });
+    this.values.set(key, text);
+  }
+}
+
+class FakeEventTarget {
+  constructor() {
+    this.listeners = new Map();
+  }
+
+  addEventListener(type, listener) {
+    const listeners = this.listeners.get(type) ?? [];
+    listeners.push(listener);
+    this.listeners.set(type, listeners);
+  }
+
+  emit(type, event) {
+    for (const listener of this.listeners.get(type) ?? []) listener(event);
+  }
+}
+
+class FakeChannel extends FakeEventTarget {
+  constructor() {
+    super();
+    this.peer = null;
+    this.posted = [];
+  }
+
+  postMessage(data) {
+    this.posted.push(data);
+    this.peer?.emit('message', { data });
+  }
+}
+
+function channelPair() {
+  const first = new FakeChannel();
+  const second = new FakeChannel();
+  first.peer = second;
+  second.peer = first;
+  return [first, second];
+}
+
+function bridgeOptions({ watchOnly, storage, channel, eventTarget, getState, onState }) {
+  return {
+    watchOnly,
+    sender: watchOnly ? 'display' : 'dm',
+    storage,
+    channel,
+    eventTarget,
+    getState,
+    onState,
+  };
+}
+
+test('DM publishes revisioned state to a watch display and the display cannot publish', () => {
+  const storage = new FakeStorage();
+  const [dmChannel, displayChannel] = channelPair();
+  let dmState = { value: 1 };
+  let displayState = null;
+  const dm = createDisplayBridge(bridgeOptions({
+    watchOnly: false,
+    storage,
+    channel: dmChannel,
+    eventTarget: new FakeEventTarget(),
+    getState: () => dmState,
+    onState: () => assert.fail('DM must not apply display state'),
+  }));
+  const display = createDisplayBridge(bridgeOptions({
+    watchOnly: true,
+    storage,
+    channel: displayChannel,
+    eventTarget: new FakeEventTarget(),
+    getState: () => displayState,
+    onState: (next) => { displayState = next; },
+  }));
+
+  dmState = { value: 2 };
+  const envelope = dm.publish();
+  assert.deepEqual(displayState, { value: 2 });
+  assert.equal(envelope.type, 'state');
+  assert.equal(envelope.sender, 'dm');
+  assert.ok(envelope.revision > 0);
+  assert.equal(readDisplayEnvelope(storage).revision, envelope.revision);
+
+  const writeCount = storage.writes.length;
+  const messageCount = dmChannel.posted.length;
+  assert.equal(display.publish(), null);
+  assert.equal(display.broadcast(), null);
+  assert.equal(storage.writes.length, writeCount);
+  assert.equal(dmChannel.posted.length, messageCount);
+});
+
+test('watch displays reject stale and duplicate revisions', () => {
+  const storage = new FakeStorage();
+  const [dmChannel, displayChannel] = channelPair();
+  let dmState = { value: 1 };
+  let displayState = null;
+  const dm = createDisplayBridge(bridgeOptions({
+    watchOnly: false,
+    storage,
+    channel: dmChannel,
+    eventTarget: new FakeEventTarget(),
+    getState: () => dmState,
+    onState: () => {},
+  }));
+  createDisplayBridge(bridgeOptions({
+    watchOnly: true,
+    storage,
+    channel: displayChannel,
+    eventTarget: new FakeEventTarget(),
+    getState: () => displayState,
+    onState: (next) => { displayState = next; },
+  }));
+
+  const current = dm.publish();
+  displayChannel.emit('message', { data: { type: 'state', revision: current.revision - 1, state: { value: 99 } } });
+  displayChannel.emit('message', { data: { type: 'state', revision: current.revision, state: { value: 88 } } });
+  displayChannel.emit('message', { data: { type: 'state', revision: current.revision + 1, state: null } });
+  assert.deepEqual(displayState, { value: 1 });
+});
+
+test('a display requests current state when it opens', () => {
+  const storage = new FakeStorage();
+  const [dmChannel, displayChannel] = channelPair();
+  const dmState = { value: 7 };
+  let displayState = null;
+  createDisplayBridge(bridgeOptions({
+    watchOnly: false,
+    storage,
+    channel: dmChannel,
+    eventTarget: new FakeEventTarget(),
+    getState: () => dmState,
+    onState: () => {},
+  }));
+  const display = createDisplayBridge(bridgeOptions({
+    watchOnly: true,
+    storage,
+    channel: displayChannel,
+    eventTarget: new FakeEventTarget(),
+    getState: () => displayState,
+    onState: (next) => { displayState = next; },
+  }));
+
+  display.request();
+  assert.deepEqual(displayState, { value: 7 });
+  assert.equal(displayChannel.posted[0].type, 'request-display-state');
+});
+
+test('storage events provide a fallback when BroadcastChannel is unavailable', () => {
+  const storage = new FakeStorage();
+  const displayEvents = new FakeEventTarget();
+  let dmState = { value: 3 };
+  let displayState = null;
+  const dm = createDisplayBridge(bridgeOptions({
+    watchOnly: false,
+    storage,
+    channel: null,
+    eventTarget: new FakeEventTarget(),
+    getState: () => dmState,
+    onState: () => {},
+  }));
+  createDisplayBridge(bridgeOptions({
+    watchOnly: true,
+    storage,
+    channel: null,
+    eventTarget: displayEvents,
+    getState: () => displayState,
+    onState: (next) => { displayState = next; },
+  }));
+
+  dmState = { value: 4 };
+  dm.publish();
+  assert.equal(displayState, null);
+  displayEvents.emit('storage', { key: 'unrelated', newValue: storage.getItem(DISPLAY_SYNC_KEY) });
+  assert.equal(displayState, null);
+  displayEvents.emit('storage', { key: DISPLAY_SYNC_KEY, newValue: storage.getItem(DISPLAY_SYNC_KEY) });
+  assert.deepEqual(displayState, { value: 4 });
+});
+
+test('display envelope reading rejects malformed data', () => {
+  const storage = new FakeStorage({ [DISPLAY_SYNC_KEY]: '{not json' });
+  assert.equal(readDisplayEnvelope(storage), null);
+  storage.setItem(DISPLAY_SYNC_KEY, JSON.stringify({ type: 'state', revision: 'new', state: {} }));
+  assert.equal(readDisplayEnvelope(storage), null);
+  storage.setItem(DISPLAY_SYNC_KEY, JSON.stringify({ type: 'state', revision: 4, state: { value: 5 } }));
+  assert.equal(readDisplayEnvelope(storage).revision, 4);
+});
+
+class FakeClassList {
+  constructor() {
+    this.values = new Set();
+  }
+
+  toggle(name, force) {
+    if (force === undefined) {
+      if (this.values.has(name)) this.values.delete(name);
+      else this.values.add(name);
+    } else if (force) this.values.add(name);
+    else this.values.delete(name);
+  }
+
+  add(name) {
+    this.values.add(name);
+  }
+
+  remove(name) {
+    this.values.delete(name);
+  }
+
+  contains(name) {
+    return this.values.has(name);
+  }
+}
+
+class FakeElement extends FakeEventTarget {
+  constructor() {
+    super();
+    this.innerHTML = '';
+    this.textContent = '';
+    this.hidden = false;
+    this.dataset = {};
+    this.classList = new FakeClassList();
+    this.attributes = new Map();
+    this.value = '';
+    this.checked = false;
+    this.open = false;
+    this.focused = false;
+  }
+
+  setAttribute(name, value) {
+    this.attributes.set(name, String(value));
+  }
+
+  querySelectorAll() {
+    return [];
+  }
+
+  closest() {
+    return null;
+  }
+
+  focus() {
+    this.focused = true;
+  }
+
+  showModal() {
+    this.open = true;
+  }
+
+  close() {
+    this.open = false;
+  }
+
+  dispatch(type, init = {}) {
+    const event = {
+      target: this,
+      key: '',
+      button: 0,
+      defaultPrevented: false,
+      preventDefault() { this.defaultPrevented = true; },
+      stopImmediatePropagation() {},
+      ...init,
+    };
+    this.emit(type, event);
+    return event;
+  }
+}
+
+class FakeDocument extends FakeElement {
+  constructor() {
+    super();
+    this.body = new FakeElement();
+    this.elements = new Map();
+  }
+
+  querySelector(selector) {
+    if (selector === 'dialog[open]') return null;
+    if (!this.elements.has(selector)) this.elements.set(selector, new FakeElement());
+    return this.elements.get(selector);
+  }
+
+  querySelectorAll() {
+    return [];
+  }
+}
+
+class FakeBrowserChannel extends FakeEventTarget {
+  static instances = [];
+
+  constructor(name) {
+    super();
+    this.name = name;
+    this.posted = [];
+    FakeBrowserChannel.instances.push(this);
+  }
+
+  postMessage(data) {
+    this.posted.push(data);
+  }
+
+  receive(data) {
+    this.emit('message', { data });
+  }
+}
+
+let browserSequence = 0;
+
+async function withFakeBrowser({ search = '', savedState = null, channel = null }, run) {
+  const storage = new FakeStorage();
+  if (savedState) storage.setItem('goblin-heist-vtt:v4', JSON.stringify(savedState));
+  storage.writes = [];
+  const document = new FakeDocument();
+  const window = new FakeElement();
+  window.location = { search, href: `https://tabletop.test/${search}` };
+  window.BroadcastChannel = channel;
+  const opened = [];
+  window.open = (...args) => {
+    opened.push(args);
+    return { focus() { this.focused = true; } };
+  };
+  const intervals = [];
+  const globals = {
+    window,
+    document,
+    localStorage: storage,
+    setInterval: (callback) => { intervals.push(callback); return intervals.length; },
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+    HTMLInputElement: class {},
+    HTMLTextAreaElement: class {},
+    HTMLSelectElement: class {},
+  };
+  const descriptors = new Map(Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  Object.assign(globalThis, globals);
+  try {
+    browserSequence += 1;
+    await import(`../src/app.js?display-test=${browserSequence}`);
+    await run({ storage, document, window, opened, intervals });
+  } finally {
+    for (const [key, descriptor] of descriptors) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  }
+}
+
+test('DM header opens the player display and normal commits publish snapshots', async () => {
+  await withFakeBrowser({}, async ({ storage, document, opened }) => {
+    const openButton = document.querySelector('#open-display');
+    openButton.dispatch('click');
+    assert.equal(opened.length, 1);
+    const [url, name, features] = opened[0];
+    assert.equal(new URL(url).searchParams.get('display'), 'player');
+    assert.equal(name, 'goblin-heist-display');
+    assert.match(features, /popup/);
+
+    document.querySelector('#view-toggle').dispatch('click');
+    assert.ok(storage.writes.some((write) => write.key === 'goblin-heist-vtt:v4'));
+    const syncWrite = storage.writes.find((write) => write.key === DISPLAY_SYNC_KEY);
+    assert.ok(syncWrite);
+    assert.equal(JSON.parse(syncWrite.value).state.dmMode, false);
+  });
+});
+
+test('watch mode renders newer DM state, rejects stale state, and never writes or advances timers', async () => {
+  FakeBrowserChannel.instances = [];
+  const saved = createInitialState();
+  saved.campaign.quarter.startedAt = Date.now() - 31 * 60 * 1000;
+  await withFakeBrowser({ search: '?display=player', savedState: saved, channel: FakeBrowserChannel }, async ({ storage, document, window, intervals }) => {
+    const channel = FakeBrowserChannel.instances[0];
+    assert.equal(channel.posted[0].type, 'request-display-state');
+    assert.equal(document.body.classList.contains('player-view'), true);
+    assert.equal(document.body.classList.contains('watch-display'), true);
+    assert.equal(document.querySelector('#player-exit').hidden, true);
+
+    const interior = MAPS.find((map) => map.parent);
+    const incoming = createInitialState();
+    incoming.currentMapId = interior.id;
+    incoming.campaign.weather = WEATHER[0].id;
+    incoming.campaign.quarter.startedAt = Date.now() - 31 * 60 * 1000;
+    const added = addToken(incoming, { name: 'Watch goblin', kind: 'player', maxHp: 12 });
+    const token = added.token;
+    channel.receive({ type: 'state', revision: Date.now() + 1000, state: added.state, sender: 'dm' });
+    assert.equal(document.querySelector('#map-title').textContent, interior.name);
+    assert.equal(document.body.classList.contains('player-view'), true);
+    assert.equal(document.querySelector('#player-exit').hidden, true);
+
+    const stale = createInitialState();
+    channel.receive({ type: 'state', revision: 1, state: stale, sender: 'dm' });
+    assert.equal(document.querySelector('#map-title').textContent, interior.name);
+
+    const mapHtml = document.querySelector('#map-container').innerHTML;
+    const quarterHtml = document.querySelector('#quarter-panel').innerHTML;
+    const selectedHtml = document.querySelector('#selected-panel').innerHTML;
+    const tokenTarget = { dataset: { tokenId: token.id } };
+    const cellTarget = { dataset: { cell: `${token.x + 1},${token.y}` } };
+    const target = {
+      closest: (selector) => {
+        if (selector === '[data-token-id]') return tokenTarget;
+        if (selector === '[data-cell]') return cellTarget;
+        return null;
+      },
+    };
+    document.querySelector('#map-container').dispatch('click', { target });
+    document.querySelector('#map-container').dispatch('keydown', { target, key: 'ArrowRight' });
+    document.dispatch('keydown', { key: 'v', target });
+    document.querySelector('#view-toggle').dispatch('click');
+    assert.equal(intervals.length, 1);
+    intervals[0]();
+    assert.equal(document.querySelector('#map-container').innerHTML, mapHtml);
+    assert.equal(document.querySelector('#quarter-panel').innerHTML, quarterHtml);
+    assert.equal(document.querySelector('#selected-panel').innerHTML, selectedHtml);
+    assert.equal(storage.writes.length, 0);
+    assert.equal(window.location.search, '?display=player');
+  });
+});
+
+test('watch mode applies storage fallback snapshots without saving them back', async () => {
+  const saved = createInitialState();
+  await withFakeBrowser({ search: '?display=player', savedState: saved }, async ({ storage, document, window }) => {
+    const interior = MAPS.find((map) => map.parent);
+    const incoming = createInitialState();
+    incoming.currentMapId = interior.id;
+    const envelope = { type: 'state', revision: Date.now() + 1000, state: incoming, sender: 'dm' };
+    window.emit('storage', { key: DISPLAY_SYNC_KEY, newValue: JSON.stringify(envelope) });
+    assert.equal(document.querySelector('#map-title').textContent, interior.name);
+    assert.equal(document.body.classList.contains('watch-display'), true);
+    assert.equal(storage.writes.length, 0);
+  });
+});

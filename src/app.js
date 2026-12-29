@@ -16,6 +16,7 @@ import {
   getWeather,
 } from './data.js';
 import { renderRoomArt } from './room-images.js';
+import { DISPLAY_CHANNEL_NAME, createDisplayBridge, readDisplayEnvelope } from './display-sync.js';
 import {
   addCampaignCharacter,
   addToken,
@@ -76,8 +77,11 @@ import {
 
 const STORAGE_KEY = 'goblin-heist-vtt:v4';
 const LEGACY_STORAGE_KEYS = ['goblin-heist-vtt:v3', 'goblin-heist-vtt:v2', 'goblin-heist-vtt:v1'];
+const watchOnly = new URLSearchParams(window.location.search).get('display') === 'player';
+const sender = globalThis.crypto?.randomUUID?.() ?? `tab-${Math.random().toString(36).slice(2)}`;
 const elements = {
   saveStatus: document.querySelector('#save-status'),
+  openDisplay: document.querySelector('#open-display'),
   viewToggle: document.querySelector('#view-toggle'),
   viewToggleLabel: document.querySelector('#view-toggle-label'),
   playerExit: document.querySelector('#player-exit'),
@@ -142,7 +146,10 @@ let toastTimeout = null;
 function loadState() {
   let saved = null;
   try {
-    saved = localStorage.getItem(STORAGE_KEY) ?? LEGACY_STORAGE_KEYS.map((key) => localStorage.getItem(key)).find(Boolean);
+    const displayEnvelope = watchOnly ? readDisplayEnvelope(localStorage) : null;
+    saved = displayEnvelope
+      ? JSON.stringify(displayEnvelope.state)
+      : localStorage.getItem(STORAGE_KEY) ?? LEGACY_STORAGE_KEYS.map((key) => localStorage.getItem(key)).find(Boolean);
   } catch {
     storageFailed = true;
     return createInitialState();
@@ -156,6 +163,26 @@ function loadState() {
 }
 
 let state = loadState();
+if (watchOnly) state = { ...state, dmMode: false };
+
+const displayChannel = typeof window.BroadcastChannel === 'function'
+  ? new window.BroadcastChannel(DISPLAY_CHANNEL_NAME)
+  : null;
+const displaySync = createDisplayBridge({
+  watchOnly,
+  sender,
+  storage: localStorage,
+  channel: displayChannel,
+  eventTarget: window,
+  getState: () => state,
+  onState: (nextState) => {
+    state = { ...normalizeState(nextState), dmMode: false };
+    selectedTokenId = null;
+    activeTool = 'move';
+    focusTokenAfterRender = null;
+    render();
+  },
+});
 
 function escapeHtml(value) {
   const replacements = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
@@ -185,7 +212,7 @@ function isTokenVisible(token) {
 }
 
 function canMoveToken(token) {
-  return Boolean(token) && (state.dmMode || token.kind === 'player');
+  return !watchOnly && Boolean(token) && (state.dmMode || token.kind === 'player');
 }
 
 function visibleTokens() {
@@ -219,8 +246,10 @@ function updateSaveStatus() {
 }
 
 function persist() {
+  if (watchOnly) return;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    displaySync.publish();
     storageFailed = false;
   } catch {
     storageFailed = true;
@@ -229,6 +258,7 @@ function persist() {
 }
 
 function commit(nextState, message = '') {
+  if (watchOnly) return;
   state = nextState;
   persist();
   render();
@@ -243,6 +273,7 @@ function showToast(message) {
 }
 
 function navigateTo(mapId) {
+  if (watchOnly) return;
   try {
     selectedTokenId = null;
     activeTool = 'move';
@@ -253,6 +284,7 @@ function navigateTo(mapId) {
 }
 
 function selectToken(tokenId, focusMap = false) {
+  if (watchOnly) return;
   const token = currentRuntimeMap().tokens.find((item) => item.id === tokenId);
   if (!isTokenVisible(token) || (!state.dmMode && token.kind !== 'player')) return;
   selectedTokenId = tokenId;
@@ -261,6 +293,7 @@ function selectToken(tokenId, focusMap = false) {
 }
 
 function toggleView() {
+  if (watchOnly) return;
   selectedTokenId = null;
   activeTool = 'move';
   const nextMode = !state.dmMode;
@@ -276,11 +309,12 @@ function renderView() {
   const definition = currentDefinition();
   if (!state.dmMode || definition.fogMode !== 'town') activeTool = 'move';
   document.body.classList.toggle('player-view', !state.dmMode);
+  document.body.classList.toggle('watch-display', watchOnly);
   document.body.dataset.weather = state.campaign.weather;
   elements.viewToggle.setAttribute('aria-pressed', String(state.dmMode));
   elements.viewToggle.title = state.dmMode ? 'Switch to player view (V)' : 'Switch to DM view (V)';
   elements.viewToggleLabel.textContent = state.dmMode ? 'DM view' : 'Player view';
-  elements.playerExit.hidden = state.dmMode;
+  elements.playerExit.hidden = state.dmMode || watchOnly;
   document.querySelectorAll('.dm-only').forEach((element) => {
     element.hidden = !state.dmMode;
   });
@@ -935,6 +969,7 @@ function moveSelectedTo(x, y) {
 }
 
 function handleCell(x, y) {
+  if (watchOnly) return;
   const definition = currentDefinition();
   const door = doorAt(definition, x, y);
   if (door && !currentRuntimeMap().doors[door.id]) {
@@ -965,6 +1000,7 @@ function paintFog(cell) {
 }
 
 function interactWithHeatCondition(conditionId) {
+  if (watchOnly) return;
   try {
     const next = interactHeat(state, conditionId);
     commit(next, next.campaign.heat.interactionLog[0]?.text ?? 'Heat interaction recorded.');
@@ -974,6 +1010,7 @@ function interactWithHeatCondition(conditionId) {
 }
 
 function interactWithChaos(chaosId) {
+  if (watchOnly) return;
   try {
     const next = interactChaos(state, chaosId);
     commit(next, next.campaign.heat.interactionLog[0]?.text ?? 'Indoor chaos recorded.');
@@ -1031,6 +1068,15 @@ function placeCampaignCharacter(templateId, adventurer = false) {
   }
 }
 
+if (watchOnly) {
+  ['click', 'keydown', 'input', 'change', 'submit', 'pointerdown'].forEach((type) => {
+    document.addEventListener(type, (event) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+  });
+}
+
 elements.locationList.addEventListener('click', (event) => {
   const button = event.target.closest('[data-map-id]');
   if (button) navigateTo(button.dataset.mapId);
@@ -1050,10 +1096,21 @@ document.querySelector('.map-toolbar').addEventListener('click', (event) => {
   renderMap();
 });
 
+elements.openDisplay.addEventListener('click', () => {
+  const url = new URL(window.location.href);
+  url.searchParams.set('display', 'player');
+  const displayWindow = window.open(url.toString(), 'goblin-heist-display', 'popup,width=1280,height=720');
+  if (!displayWindow) {
+    showToast('Allow pop-ups to open the extended player display.');
+    return;
+  }
+  displayWindow.focus();
+});
 elements.viewToggle.addEventListener('click', toggleView);
 elements.playerExit.addEventListener('click', toggleView);
 
 document.addEventListener('keydown', (event) => {
+  if (watchOnly) return;
   const target = event.target;
   if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || target.isContentEditable) return;
   if (document.querySelector('dialog[open]')) return;
@@ -1083,6 +1140,7 @@ elements.hideAll.addEventListener('click', () => {
 });
 
 elements.mapContainer.addEventListener('click', (event) => {
+  if (watchOnly) return;
   const tokenElement = event.target.closest('[data-token-id]');
   if (tokenElement) {
     selectToken(tokenElement.dataset.tokenId);
@@ -1105,6 +1163,7 @@ elements.mapContainer.addEventListener('click', (event) => {
 });
 
 elements.mapContainer.addEventListener('keydown', (event) => {
+  if (watchOnly) return;
   const chaosElement = event.target.closest('[data-chaos-id]');
   if (chaosElement && (event.key === 'Enter' || event.key === ' ')) {
     event.preventDefault();
@@ -1509,6 +1568,10 @@ elements.resetConfirm.addEventListener('click', () => {
 });
 
 setInterval(() => {
+  if (watchOnly) {
+    renderClocks();
+    return;
+  }
   const now = Date.now();
   const previousQuarter = state.campaign.quarter.number;
   const previousWeatherRoll = state.campaign.quarter.weatherRoll;
@@ -1552,3 +1615,5 @@ setInterval(() => {
 
 render();
 updateSaveStatus();
+if (watchOnly) displaySync.request();
+else displaySync.broadcast();
