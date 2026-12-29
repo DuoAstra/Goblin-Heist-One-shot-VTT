@@ -325,7 +325,7 @@ let browserSequence = 0;
 
 async function withFakeBrowser({ search = '', savedState = null, channel = null }, run) {
   const storage = new FakeStorage();
-  if (savedState) storage.setItem('goblin-heist-vtt:v4', JSON.stringify(savedState));
+  if (savedState) storage.setItem('goblin-heist-vtt:v5', JSON.stringify(savedState));
   storage.writes = [];
   const document = new FakeDocument();
   const window = new FakeElement();
@@ -373,7 +373,7 @@ test('DM header opens the player display and normal commits publish snapshots', 
     assert.match(features, /popup/);
 
     document.querySelector('#view-toggle').dispatch('click');
-    assert.ok(storage.writes.some((write) => write.key === 'goblin-heist-vtt:v4'));
+    assert.ok(storage.writes.some((write) => write.key === 'goblin-heist-vtt:v5'));
     const syncWrite = storage.writes.find((write) => write.key === DISPLAY_SYNC_KEY);
     assert.ok(syncWrite);
     assert.equal(JSON.parse(syncWrite.value).state.dmMode, false);
@@ -423,6 +423,8 @@ test('watch mode renders newer DM state, rejects stale state, and never writes o
     document.querySelector('#map-container').dispatch('keydown', { target, key: 'ArrowRight' });
     document.dispatch('keydown', { key: 'v', target });
     document.querySelector('#view-toggle').dispatch('click');
+    document.querySelector('#map-container').dispatch('contextmenu', { target });
+    assert.equal(document.querySelector('#token-inspector').open, false);
     assert.equal(intervals.length, 1);
     intervals[0]();
     assert.equal(document.querySelector('#map-container').innerHTML, mapHtml);
@@ -444,5 +446,71 @@ test('watch mode applies storage fallback snapshots without saving them back', a
     assert.equal(document.querySelector('#map-title').textContent, interior.name);
     assert.equal(document.body.classList.contains('watch-display'), true);
     assert.equal(storage.writes.length, 0);
+  });
+});
+
+test('right-click stat blocks share HP changes with the DM dashboard', async () => {
+  const saved = createInitialState();
+  const token = saved.maps.town.tokens.find((item) => item.kind === 'player');
+  const cat = saved.maps.town.tokens.find((item) => item.templateId === 'cat');
+  await withFakeBrowser({ savedState: saved }, async ({ storage, document }) => {
+    const tokenTarget = { closest: (selector) => selector === '[data-token-id]' ? { dataset: { tokenId: token.id } } : null };
+    document.querySelector('#map-container').dispatch('contextmenu', { target: tokenTarget });
+    const inspector = document.querySelector('#token-inspector');
+    assert.equal(inspector.open, true);
+    assert.match(document.querySelector('#token-inspector-content').innerHTML, new RegExp(token.name));
+    assert.match(document.querySelector('#token-inspector-content').innerHTML, /Stealth/);
+    const hpTarget = {
+      closest: (selector) => selector === '[data-inspector-hp-delta]'
+        ? { dataset: { inspectorHpDelta: '-1', tokenId: token.id } }
+        : null,
+    };
+    document.querySelector('#token-inspector-content').dispatch('click', { target: hpTarget });
+    const syncWrite = storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1);
+    const next = JSON.parse(syncWrite.value).state;
+    assert.equal(next.maps.town.tokens.find((item) => item.id === token.id).hp, token.hp - 1);
+    assert.match(document.querySelector('#selected-panel').innerHTML, new RegExp(`${token.hp - 1} / ${token.maxHp}`));
+    assert.match(document.querySelector('#token-inspector-content').innerHTML, new RegExp(`${token.hp - 1} / ${token.maxHp}`));
+    const catTarget = { closest: (selector) => selector === '[data-token-id]' ? { dataset: { tokenId: cat.id } } : null };
+    document.querySelector('#map-container').dispatch('contextmenu', { target: catTarget });
+    assert.match(document.querySelector('#token-inspector-content').innerHTML, new RegExp(cat.name));
+    assert.match(document.querySelector('#token-inspector-content').innerHTML, /Cat/);
+  });
+});
+
+test('player view hides magic until square entry then reveals take and use controls', async () => {
+  const saved = createInitialState();
+  saved.currentMapId = 'holly-house';
+  saved.dmMode = false;
+  const definition = MAPS.find((map) => map.id === 'holly-house');
+  const item = definition.magicItem;
+  const player = saved.maps['holly-house'].tokens.find((token) => token.kind === 'player');
+  await withFakeBrowser({ savedState: saved }, async ({ storage, document }) => {
+    assert.doesNotMatch(document.querySelector('#map-container').innerHTML, /data-magic-id/);
+    const tokenTarget = { closest: (selector) => selector === '[data-token-id]' ? { dataset: { tokenId: player.id } } : null };
+    document.querySelector('#map-container').dispatch('click', { target: tokenTarget });
+    const cellTarget = { closest: (selector) => selector === '[data-cell]' ? { dataset: { cell: `${item.x},${item.y}` } } : null };
+    document.querySelector('#map-container').dispatch('click', { target: cellTarget });
+    let syncWrite = storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1);
+    let next = JSON.parse(syncWrite.value).state;
+    assert.equal(next.campaign.magicItems['holly-house'].status, 'revealed');
+    assert.equal(next.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').sleeping, true);
+    assert.match(document.querySelector('#map-container').innerHTML, /data-magic-id/);
+    const magicTarget = { closest: (selector) => selector === '[data-magic-id]' ? { dataset: { magicId: 'holly-house' } } : null };
+    document.querySelector('#map-container').dispatch('click', { target: magicTarget });
+    assert.equal(document.querySelector('#magic-item-dialog').open, true);
+    assert.match(document.querySelector('#magic-item-content').innerHTML, new RegExp(item.name));
+    const actionTarget = (action) => ({ closest: (selector) => selector === '[data-magic-action]' ? { dataset: { magicAction: action } } : null });
+    document.querySelector('#magic-item-content').dispatch('click', { target: actionTarget('take') });
+    syncWrite = storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1);
+    next = JSON.parse(syncWrite.value).state;
+    assert.equal(next.campaign.magicItems['holly-house'].status, 'taken');
+    assert.ok(next.campaign.inventory.includes(item.name));
+    assert.match(document.querySelector('#magic-item-content').innerHTML, /Use item/);
+    document.querySelector('#magic-item-content').dispatch('click', { target: actionTarget('use') });
+    syncWrite = storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1);
+    next = JSON.parse(syncWrite.value).state;
+    assert.equal(next.campaign.magicItems['holly-house'].status, 'used');
+    assert.equal(document.querySelector('#magic-item-dialog').open, false);
   });
 });

@@ -26,13 +26,11 @@ import {
   allCellKeys,
   beginQuarter,
   cellKey,
-  chaosInteractionKey,
   countdownRemaining,
   cozyOutcome,
   createInitialState,
   elapsedSeconds,
   heatInteractionKey,
-  interactChaos,
   interactHeat,
   missUrge,
   moveToken,
@@ -52,6 +50,7 @@ import {
   rollLocation,
   rollSpecialCozies,
   rollSpecialEvent,
+  rollStealthCheck,
   rollWeather,
   setAdventurer,
   setAllFog,
@@ -67,11 +66,13 @@ import {
   satisfyUrge,
   startCountdown,
   startTimer,
+  takeMagicItem,
   triggerFinalPursuit,
   triggerHeat,
   urgeNextRemaining,
   updateLocation,
   updateTokenDetails,
+  useMagicItem,
 } from '../src/model.js';
 
 const high = () => 0.999999;
@@ -170,30 +171,44 @@ test('every building exits to town and has aligned door definitions', () => {
   }
 });
 
-test('interiors include valid rug and chaos prop layouts', () => {
+test('interiors include furniture, cozy storage, one magic item, and one to three residents', () => {
   for (const map of MAPS.filter((item) => item.parent)) {
-    assert.equal(map.chaos.length, 3, map.id);
-    assert.equal(new Set(map.chaos.map((point) => point.id)).size, 3, map.id);
+    assert.ok(map.magicItem, map.id);
+    assert.ok(map.furniture.length >= 4, map.id);
     assert.ok(map.rugs.length >= 1, map.id);
+    assert.ok(map.furniture.some((item) => /cupboard|press|pantry|drawers|wardrobe/i.test(item.label)), map.id);
+    assert.ok(map.furniture.some((item) => /cozy|basket|blanket|pillow|linen/i.test(item.label)), map.id);
+    const residentCount = map.tokens.filter((token) => token.kind !== 'player' && token.sleeping).length;
+    assert.ok(residentCount >= 1 && residentCount <= 3, `${map.id}: ${residentCount}`);
     const occupied = new Set(map.tokens.map((token) => cellKey(token.x, token.y)));
     const doors = new Set(map.doorRooms.map((room) => cellKey(room.door.x, room.door.y)));
-    for (const point of map.chaos) {
-      const key = cellKey(point.x, point.y);
-      assert.ok(Number.isInteger(point.x) && Number.isInteger(point.y), key);
-      assert.ok(point.x >= 0 && point.x < map.grid.columns && point.y >= 0 && point.y < map.grid.rows, key);
-      assert.ok(point.name && point.symbol && point.art && point.interactionLabel && point.result, point.id);
-      assert.ok(['improvise', 'loot', 'cover', 'distraction'].includes(point.effect), point.id);
-      if (point.effect === 'loot') assert.ok(point.lootName, point.id);
-      assert.equal(occupied.has(key), false, `${map.id}/${point.id} starts under a token`);
-      assert.equal(doors.has(key), false, `${map.id}/${point.id} blocks a door`);
-      assert.equal(map.exits.some((exit) => point.x >= exit.x && point.x < exit.x + exit.width && point.y >= exit.y && point.y < exit.y + exit.height), false, `${map.id}/${point.id} blocks an exit`);
-    }
+    const point = map.magicItem;
+    const key = cellKey(point.x, point.y);
+    assert.ok(Number.isInteger(point.x) && Number.isInteger(point.y), key);
+    assert.ok(point.x >= 0 && point.x < map.grid.columns && point.y >= 0 && point.y < map.grid.rows, key);
+    assert.ok(point.name && point.symbol && point.art && point.interactionLabel && point.result, point.id);
+    assert.ok(['improvise', 'loot', 'cover', 'distraction', 'ride'].includes(point.effect), point.id);
+    if (['loot', 'ride'].includes(point.effect)) assert.ok(point.lootName, point.id);
+    assert.equal(occupied.has(key), false, `${map.id}/${point.id} starts under a token`);
+    assert.equal(doors.has(key), false, `${map.id}/${point.id} blocks a door`);
+    assert.equal(map.exits.some((exit) => point.x >= exit.x && point.x < exit.x + exit.width && point.y >= exit.y && point.y < exit.y + exit.height), false, `${map.id}/${point.id} blocks an exit`);
     for (const item of map.rugs) {
       assert.ok(item.color && item.accent, map.id);
       if (item.type === 'circle') assert.ok(item.radius > 0, map.id);
       else assert.ok(item.width > 0 && item.height > 0, map.id);
     }
   }
+});
+
+test('cats and other PDF creatures are spread throughout town and interiors', () => {
+  const town = getMapDefinition('town');
+  assert.ok(town.tokens.filter((token) => token.templateId === 'cat').length >= 8);
+  for (const map of MAPS.filter((item) => item.parent)) {
+    assert.ok(map.tokens.some((token) => token.templateId === 'cat'), map.id);
+  }
+  const creatures = MAPS.flatMap((map) => map.tokens);
+  assert.ok(creatures.filter((token) => token.templateId === 'cat').length >= 18);
+  assert.ok(creatures.filter((token) => ['mastiff', 'bodacious', 'villager'].includes(token.templateId)).length >= 8);
 });
 
 test('town artwork is readable and every interior renders distinct data-driven art', () => {
@@ -213,9 +228,10 @@ test('town artwork is readable and every interior renders distinct data-driven a
     assert.match(svg, /room-feature-label-bg/);
     assert.match(svg, /room-name-label-bg/);
     assert.match(svg, /feDropShadow/);
-    assert.match(svg, /room-plant/);
-    assert.equal((svg.match(/class="chaos-prop /g) ?? []).length, 3, map.id);
-    assert.doesNotMatch(svg, /floor-lines/);
+    assert.match(svg, /gritty-room-art/);
+    assert.match(svg, /room-patina/);
+    assert.doesNotMatch(svg, /room-plant|chaos-prop|floor-lines/);
+    assert.ok(map.furniture.length >= 4, map.id);
     assert.equal((svg.match(/class="window-marker"/g) ?? []).length, map.windows.length);
     assert.ok(map.windows.length >= 3, map.id);
     artwork.add(svg);
@@ -225,12 +241,13 @@ test('town artwork is readable and every interior renders distinct data-driven a
 
 test('initial town fog leaves starting vision clear and interiors fog only closed rooms', () => {
   const state = createInitialState();
-  assert.equal(state.version, 4);
+  assert.equal(state.version, 5);
   assert.ok(state.maps.town.fog.length > 0);
   assert.ok(state.maps.town.fog.length < 600);
-  for (const token of getMapDefinition('town').tokens) {
+  for (const token of getMapDefinition('town').tokens.filter((item) => item.kind === 'player')) {
     assert.equal(state.maps.town.fog.includes(cellKey(token.x, token.y)), false);
   }
+  assert.equal(state.maps.town.fog.includes(cellKey(2, 2)), true);
   for (const map of MAPS.filter((item) => item.parent)) {
     const runtime = state.maps[map.id];
     const closedCells = new Set(map.doorRooms.filter((room) => !runtime.doors[room.id]).flatMap((room) => {
@@ -247,13 +264,13 @@ test('initial town fog leaves starting vision clear and interiors fog only close
 
 test('goblin movement permanently reveals the surrounding town fog', () => {
   const state = createInitialState();
-  assert.equal(state.maps.town.fog.includes(cellKey(2, 2)), true);
-  const next = moveToken(state, 'town-stubtoe', 2, 2);
-  assert.equal(next.maps.town.fog.includes(cellKey(2, 2)), false);
+  assert.equal(state.maps.town.fog.includes(cellKey(0, 0)), true);
+  const next = moveToken(state, 'town-stubtoe', 0, 0);
+  assert.equal(next.maps.town.fog.includes(cellKey(0, 0)), false);
+  assert.equal(next.maps.town.fog.includes(cellKey(1, 1)), false);
   assert.equal(next.maps.town.fog.includes(cellKey(3, 3)), false);
-  assert.equal(next.maps.town.fog.includes(cellKey(5, 5)), false);
   assert.equal(next.maps.town.fog.includes(cellKey(29, 19)), true);
-  assert.equal(state.maps.town.fog.includes(cellKey(2, 2)), true);
+  assert.equal(state.maps.town.fog.includes(cellKey(0, 0)), true);
 });
 
 test('enemy movement does not reveal fog and player placement does', () => {
@@ -280,12 +297,12 @@ test('movement validates map-specific bounds, occupancy, and unknown tokens', ()
 test('closed rooms block entry until their door opens', () => {
   const state = navigate(createInitialState(), 'holly-house');
   assert.equal(state.maps['holly-house'].doors.bedroom, false);
-  assert.throws(() => moveToken(state, 'holly-house-stubtoe', 1, 1), /Open Bedroom/);
+  assert.throws(() => moveToken(state, 'holly-house-stubtoe', 0, 1), /Open Bedroom/);
   const opened = setDoor(state, 'bedroom', true);
   assert.equal(opened.maps['holly-house'].doors.bedroom, true);
   assert.equal(opened.maps['holly-house'].fog.length, 0);
-  const moved = moveToken(opened, 'holly-house-stubtoe', 1, 1);
-  assert.equal(moved.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-stubtoe').x, 1);
+  const moved = moveToken(opened, 'holly-house-stubtoe', 0, 1);
+  assert.equal(moved.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-stubtoe').x, 0);
   const closed = setDoor(moved, 'bedroom', false);
   assert.equal(closed.maps['holly-house'].fog.length, 12);
 });
@@ -303,31 +320,28 @@ test('DMs can toggle resident sleep and sleeping survives save normalization', (
   assert.throws(() => setTokenSleep(state, 'missing', true), /not on this map/);
 });
 
-test('nearby goblin movement wakes sleepers in the same room', () => {
+test('movement and stealth checks never wake residents without DM discretion', () => {
   const state = navigate(createInitialState(), 'holly-house');
   const opened = setDoor(state, 'bedroom', true);
-  const moved = moveToken(opened, 'holly-house-stubtoe', 2, 2);
-  assert.equal(moved.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').sleeping, false);
+  const moved = moveToken(opened, 'holly-house-stubtoe', 0, 1);
+  const residentId = 'holly-house-resident';
+  assert.equal(moved.maps['holly-house'].tokens.find((token) => token.id === residentId).sleeping, true);
+  const failed = rollStealthCheck(moved, residentId, 'holly-house-stubtoe', low);
+  assert.equal(failed.campaign.locations['holly-house'].lastStealthCheck.success, false);
+  assert.equal(failed.maps['holly-house'].tokens.find((token) => token.id === residentId).sleeping, true);
+  const succeeded = rollStealthCheck(failed, residentId, 'holly-house-stubtoe', high);
+  assert.equal(succeeded.campaign.locations['holly-house'].lastStealthCheck.success, true);
+  assert.equal(succeeded.maps['holly-house'].tokens.find((token) => token.id === residentId).sleeping, true);
+  assert.equal(normalizeState(succeeded).campaign.locations['holly-house'].lastStealthCheck.success, true);
+  const awake = setTokenSleep(succeeded, residentId, false);
+  assert.equal(awake.maps['holly-house'].tokens.find((token) => token.id === residentId).sleeping, false);
+  assert.throws(() => rollStealthCheck(awake, residentId, 'holly-house-stubtoe', high), /already awake/);
 });
 
-test('sleepers do not wake through walls or from moving enemies', () => {
+test('walls and moving enemies never trigger automatic awakening', () => {
   const state = navigate(createInitialState(), 'holly-house');
-  const map = state.maps['holly-house'];
-  const arranged = {
-    ...state,
-    maps: {
-      ...state.maps,
-      'holly-house': {
-        ...map,
-        tokens: map.tokens.map((token) => token.id === 'holly-house-resident' ? { ...token, x: 3, y: 1 } : token),
-      },
-    },
-  };
-  const outside = moveToken(arranged, 'holly-house-stubtoe', 4, 2);
+  const outside = moveToken(state, 'holly-house-stubtoe', 4, 2);
   assert.equal(outside.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').sleeping, true);
-  const opened = setDoor(outside, 'bedroom', true);
-  const inside = moveToken(opened, 'holly-house-stubtoe', 3, 2);
-  assert.equal(inside.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').sleeping, false);
   const stable = navigate(createInitialState(), 'stable');
   const enemyMoved = moveToken(stable, 'stable-mastiff', 6, 5);
   assert.equal(enemyMoved.maps.stable.tokens.find((token) => token.id === 'stable-bodacious').sleeping, true);
@@ -417,27 +431,28 @@ test('weather, adventurer selection, and pursuit follow campaign choices', () =>
   assert.equal(setDmMode(state, false).dmMode, false);
 });
 
-test('location rollers use PDF dice formulas and fixed residents', () => {
+test('location rollers use PDF defense formulas and fixed one to three residents', () => {
   const house = navigate(createInitialState(), 'holly-house');
   const highRoll = rollLocation(house, 'holly-house', high);
   assert.equal(highRoll.campaign.locations['holly-house'].defenseDc, 22);
-  assert.equal(highRoll.campaign.locations['holly-house'].residents, 6);
+  assert.equal(highRoll.campaign.locations['holly-house'].residents, 2);
   assert.equal(highRoll.campaign.locations['holly-house'].unlocked, false);
   const lowRoll = rollLocation(house, 'holly-house', low);
   assert.equal(lowRoll.campaign.locations['holly-house'].defenseDc, 4);
-  assert.equal(lowRoll.campaign.locations['holly-house'].residents, 1);
+  assert.equal(lowRoll.campaign.locations['holly-house'].residents, 2);
   assert.equal(lowRoll.campaign.locations['holly-house'].unlocked, true);
   const store = rollLocation(house, 'general-store', high);
   assert.equal(store.campaign.locations['general-store'].defenseDc, 22);
-  assert.equal(store.campaign.locations['general-store'].residents, 3);
+  assert.equal(store.campaign.locations['general-store'].residents, 1);
   assert.throws(() => rollLocation(house, 'town'), /rollable rules/);
 });
 
 test('location defenses, residents, inventory, and notes are customizable', () => {
   const state = navigate(createInitialState(), 'tavern');
-  const next = updateLocation(state, 'tavern', { defenseDc: 17, residents: 5, unlocked: true, inventory: 'Cocoa', notes: 'Sleeping patron' });
-  assert.deepEqual(next.campaign.locations.tavern, { defenseDc: 17, residents: 5, unlocked: true, inventory: 'Cocoa', notes: 'Sleeping patron' });
-  assert.throws(() => updateLocation(state, 'tavern', { residents: -1 }), /whole number/);
+  const next = updateLocation(state, 'tavern', { defenseDc: 17, residents: 3, unlocked: true, inventory: 'Cocoa', notes: 'Sleeping patron' });
+  assert.deepEqual(next.campaign.locations.tavern, { defenseDc: 17, residents: 3, unlocked: true, inventory: 'Cocoa', notes: 'Sleeping patron', lastStealthCheck: null });
+  assert.throws(() => updateLocation(state, 'tavern', { residents: -1 }), /between 1 and 3/);
+  assert.throws(() => updateLocation(state, 'tavern', { residents: 4 }), /between 1 and 3/);
   assert.throws(() => updateLocation(state, 'town', { residents: 2 }), /campaign rules/);
 });
 
@@ -551,7 +566,7 @@ test('legacy local tables migrate town coordinates to the smaller grid', () => {
     timer: { elapsedSeconds: 12, running: false, startedAt: null },
   };
   const migrated = normalizeState(legacy);
-  assert.equal(migrated.version, 4);
+  assert.equal(migrated.version, 5);
   assert.equal(migrated.dmMode, false);
   assert.equal(migrated.maps.town.tokens[0].x, 3);
   assert.equal(migrated.maps.town.tokens[0].y, 3);
@@ -583,11 +598,39 @@ test('version 3 saves scale town tokens and fog without losing residents or cove
     },
   };
   const migrated = normalizeState(version3);
-  assert.equal(migrated.version, 4);
+  assert.equal(migrated.version, 5);
   assert.equal(migrated.maps.town.tokens[0].x, 10);
   assert.equal(migrated.maps.town.tokens[0].y, 10);
   assert.equal(migrated.maps.town.fog.length, 600);
   assert.equal(migrated.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').sleeping, true);
+});
+
+test('version 4 saves gain ambient creatures, residents, and hidden magic without losing custom tokens', () => {
+  const current = createInitialState();
+  const custom = { id: 'custom-goblin', name: 'Custom', kind: 'player', x: 0, y: 0, hp: 3, maxHp: 9, color: '#55c7b4' };
+  const version4 = {
+    ...current,
+    version: 4,
+    maps: {
+      ...current.maps,
+      town: {
+        ...current.maps.town,
+        tokens: [...current.maps.town.tokens.filter((token) => token.kind === 'player'), custom],
+      },
+      'holly-house': {
+        ...current.maps['holly-house'],
+        tokens: current.maps['holly-house'].tokens.filter((token) => token.kind === 'player' || token.id === 'holly-house-resident'),
+      },
+    },
+    campaign: { ...current.campaign, magicItems: undefined },
+  };
+  const migrated = normalizeState(version4);
+  assert.equal(migrated.version, 5);
+  assert.equal(migrated.maps.town.tokens.find((token) => token.id === custom.id).hp, 3);
+  assert.ok(migrated.maps.town.tokens.filter((token) => token.templateId === 'cat').length >= 8);
+  assert.ok(migrated.maps['holly-house'].tokens.some((token) => token.id === 'holly-house-resident-2'));
+  assert.ok(migrated.maps['holly-house'].tokens.some((token) => token.templateId === 'cat'));
+  assert.equal(migrated.campaign.magicItems['holly-house'].status, 'hidden');
 });
 
 test('Heat and Urge data cover every requested condition with valid town positions', () => {
@@ -774,44 +817,67 @@ test('Heat interactions are town-only and stop when the adventure completes', ()
   assert.throws(() => triggerHeat(state, 2), /complete/);
 });
 
-test('indoor chaos provides loot, cover, and distractions with quarterly limits', () => {
+test('household magic is hidden until square entry and supports take, use, and run wild', () => {
   const initial = createInitialState();
-  assert.throws(() => interactChaos(initial, 'holly-bed'), /not on this map/);
+  assert.throws(() => takeMagicItem(initial), /Discover/);
   const holly = navigate(initial, 'holly-house');
-  assert.throws(() => interactChaos(holly, 'missing'), /not on this map/);
-  const loot = interactChaos(holly, 'holly-marshmallow');
-  assert.deepEqual(loot.campaign.inventory, ['Toasted marshmallow']);
-  assert.ok(loot.campaign.heat.usedInteractions.includes(chaosInteractionKey(loot, 'holly-marshmallow')));
-  assert.equal(loot.campaign.heat.interactionLog[0].conditionId, 'chaos:holly-marshmallow');
-  assert.throws(() => interactChaos(loot, 'holly-marshmallow'), /already been used/);
-  const cover = interactChaos(holly, 'holly-table');
-  assert.deepEqual(cover.campaign.inventory, []);
-  assert.ok(cover.campaign.heat.usedInteractions.includes(chaosInteractionKey(cover, 'holly-table')));
+  const item = getMapDefinition('holly-house').magicItem;
+  const player = holly.maps['holly-house'].tokens.find((token) => token.kind === 'player');
+  assert.equal(holly.campaign.magicItems['holly-house'].status, 'hidden');
+  assert.throws(() => takeMagicItem(holly), /Discover/);
+  const revealed = moveToken(holly, player.id, item.x, item.y);
+  assert.equal(revealed.campaign.magicItems['holly-house'].status, 'revealed');
+  assert.equal(revealed.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').sleeping, true);
+  const taken = takeMagicItem(revealed);
+  assert.equal(taken.campaign.magicItems['holly-house'].status, 'taken');
+  assert.ok(taken.campaign.inventory.includes(item.name));
+  const used = useMagicItem(taken);
+  assert.equal(used.campaign.magicItems['holly-house'].status, 'used');
+  assert.equal(used.campaign.magicItems['holly-house'].usedBy, 'party');
+  assert.equal(used.campaign.pursuitLevel, 1);
+  assert.equal(used.campaign.heat.interactionLog[0].conditionId, `magic:${item.id}`);
+  assert.ok(used.campaign.heat.usedInteractions.includes('magic:holly-house'));
+  assert.throws(() => useMagicItem(used), /not ready/);
+  assert.deepEqual(normalizeState(JSON.parse(JSON.stringify(used))), used);
+  const wild = useMagicItem(revealed, true);
+  assert.equal(wild.campaign.magicItems['holly-house'].usedBy, 'wild');
+  assert.equal(wild.campaign.pursuitLevel, 1);
+  assert.match(wild.campaign.heat.interactionLog[0].text, /runs wild/);
   const store = navigate(initial, 'general-store');
-  const distracted = interactChaos(store, 'cat-string');
-  assert.equal(distracted.campaign.pursuitLevel, 1);
-  assert.throws(() => interactChaos(distracted, 'cat-string'), /already been used/);
-  assert.equal(distracted.campaign.pursuitLevel, 1);
-  assert.deepEqual(normalizeState(JSON.parse(JSON.stringify(distracted))), distracted);
+  const storeItem = getMapDefinition('general-store').magicItem;
+  const storePlayer = store.maps['general-store'].tokens.find((token) => token.kind === 'player');
+  const storeRevealed = moveToken(store, storePlayer.id, storeItem.x, storeItem.y);
+  const storeUsed = useMagicItem(takeMagicItem(storeRevealed));
+  assert.deepEqual(storeUsed.campaign.inventory, ['Cupboard of Holding']);
 });
 
-test('indoor chaos becomes available in a new quarter and after a quarter reset', () => {
+test('household magic remains used across quarters and resets with the campaign clock', () => {
   let state = beginQuarter(navigate(createInitialState(), 'holly-house'), 1, low, 0);
-  state = interactChaos(state, 'holly-table');
+  const item = getMapDefinition('holly-house').magicItem;
+  const player = state.maps['holly-house'].tokens.find((token) => token.kind === 'player');
+  state = moveToken(state, player.id, item.x, item.y);
+  state = useMagicItem(takeMagicItem(state));
   state = advanceQuarterManually(state, high, 1000);
   assert.equal(state.campaign.quarter.number, 2);
-  const reused = interactChaos(state, 'holly-table');
-  assert.ok(reused.campaign.heat.usedInteractions.includes('chaos:2:holly-table'));
-  const reset = resetQuarters(reused);
+  assert.equal(state.campaign.magicItems['holly-house'].status, 'used');
+  assert.throws(() => useMagicItem(state), /not ready/);
+  const reset = resetQuarters(state);
+  assert.equal(reset.campaign.magicItems['holly-house'].status, 'hidden');
   assert.deepEqual(reset.campaign.heat.usedInteractions, []);
-  assert.doesNotThrow(() => interactChaos(reset, 'holly-table'));
+  const revealed = moveToken(reset, player.id, item.x, item.y);
+  assert.equal(revealed.campaign.magicItems['holly-house'].status, 'revealed');
+  assert.doesNotThrow(() => takeMagicItem(revealed));
 });
 
-test('indoor chaos stops when the adventure is complete', () => {
+test('household magic stops when the adventure is complete', () => {
   let state = beginQuarter(navigate(createInitialState(), 'holly-house'), 1, low, 0);
+  const item = getMapDefinition('holly-house').magicItem;
+  const player = state.maps['holly-house'].tokens.find((token) => token.kind === 'player');
+  state = moveToken(state, player.id, item.x, item.y);
+  state = takeMagicItem(state);
   state = advanceQuarters(state, 7200000, high);
   assert.equal(state.campaign.quarter.completed, true);
-  assert.throws(() => interactChaos(state, 'holly-table'), /complete/);
+  assert.throws(() => useMagicItem(state), /complete/);
 });
 
 test('Quarter 4 lowers pursuit threshold without auto-alerting and chase stays in town', () => {
@@ -921,7 +987,7 @@ test('version 2 saves gain new mechanics without losing campaign progress', () =
     countdown: { durationSeconds: 10800, remainingSeconds: 10800, running: false, startedAt: null, label: '3 hours', effect: 'failure' },
   };
   const migrated = normalizeState(version2);
-  assert.equal(migrated.version, 4);
+  assert.equal(migrated.version, 5);
   assert.equal(migrated.campaign.weather, 'blizzard');
   assert.equal(migrated.campaign.pursuitLevel, 7);
   assert.equal(migrated.campaign.forcedOutcome, null);

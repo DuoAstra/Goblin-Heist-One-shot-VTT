@@ -134,7 +134,7 @@
             <span><i class="legend-dot player"></i>Goblins</span>
             <span><i class="legend-dot enemy"></i>Threats</span>
             <span><i class="legend-dot npc"></i>NPCs</span>
-            <span class="legend-tip">V toggles player view · Arrow keys move a focused token</span>
+            <span class="legend-tip">Right-click: stat block · Arrow keys: move · V: player view</span>
           </div>
         </section>
 
@@ -211,6 +211,28 @@
       </form>
     </dialog>
 
+    <dialog class="modal small-modal" id="magic-item-dialog" aria-labelledby="magic-item-title">
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">Household magic</p>
+          <h2 id="magic-item-title">Magic item</h2>
+        </div>
+        <button class="icon-button" id="magic-item-close" type="button" aria-label="Close magic item">×</button>
+      </div>
+      <div class="magic-item-content" id="magic-item-content"></div>
+    </dialog>
+
+    <dialog class="modal token-inspector" id="token-inspector" aria-labelledby="token-inspector-title">
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">Right-click stat block</p>
+          <h2 id="token-inspector-title">Creature details</h2>
+        </div>
+        <button class="icon-button" id="token-inspector-close" type="button" aria-label="Close stat block">×</button>
+      </div>
+      <div id="token-inspector-content"></div>
+    </dialog>
+
     <dialog class="modal small-modal" id="reset-dialog" aria-labelledby="reset-title">
       <div class="modal-header">
         <div>
@@ -232,7 +254,7 @@
           <h2 id="quarter-reset-title">Reset all four quarters?</h2>
         </div>
       </div>
-      <p>This returns to an unstarted Quarter 1 and clears weather rolls, Heat, pursuit, Goblin Urges, indoor chaos usage, and improvised loot. Maps, tokens, doors, fog, locations, adventurer selection, cozy progress, and session timers are preserved.</p>
+      <p>This returns to an unstarted Quarter 1 and clears weather rolls, Heat, pursuit, Goblin Urges, household magic, and improvised loot. Maps, tokens, doors, fog, locations, adventurer selection, cozy progress, and session timers are preserved.</p>
       <div class="modal-actions">
         <button class="button secondary" id="quarter-reset-cancel" type="button">Keep current quarters</button>
         <button class="button danger" id="quarter-reset-confirm" type="button">Reset quarters</button>

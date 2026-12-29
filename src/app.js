@@ -27,13 +27,11 @@ import {
   advanceQuarters,
   advanceUrge,
   cellKey,
-  chaosInteractionKey,
   countdownRemaining,
   cozyOutcome,
   createInitialState,
   elapsedSeconds,
   heatInteractionKey,
-  interactChaos,
   interactHeat,
   missUrge,
   moveToken,
@@ -52,6 +50,7 @@ import {
   rollGubbin,
   rollLocation,
   rollSpecialCozies,
+  rollStealthCheck,
   rollSpecialEvent,
   rollWeather,
   setAdventurer,
@@ -68,15 +67,17 @@ import {
   satisfyUrge,
   startCountdown,
   startTimer,
+  takeMagicItem,
   triggerFinalPursuit,
   triggerHeat,
   urgeNextRemaining,
   updateLocation,
   updateTokenDetails,
+  useMagicItem,
 } from './model.js';
 
-const STORAGE_KEY = 'goblin-heist-vtt:v4';
-const LEGACY_STORAGE_KEYS = ['goblin-heist-vtt:v3', 'goblin-heist-vtt:v2', 'goblin-heist-vtt:v1'];
+const STORAGE_KEY = 'goblin-heist-vtt:v5';
+const LEGACY_STORAGE_KEYS = ['goblin-heist-vtt:v4', 'goblin-heist-vtt:v3', 'goblin-heist-vtt:v2', 'goblin-heist-vtt:v1'];
 const watchOnly = new URLSearchParams(window.location.search).get('display') === 'player';
 const sender = globalThis.crypto?.randomUUID?.() ?? `tab-${Math.random().toString(36).slice(2)}`;
 const elements = {
@@ -132,6 +133,13 @@ const elements = {
   quarterResetDialog: document.querySelector('#quarter-reset-dialog'),
   quarterResetCancel: document.querySelector('#quarter-reset-cancel'),
   quarterResetConfirm: document.querySelector('#quarter-reset-confirm'),
+  magicDialog: document.querySelector('#magic-item-dialog'),
+  magicDialogTitle: document.querySelector('#magic-item-title'),
+  magicDialogContent: document.querySelector('#magic-item-content'),
+  magicDialogClose: document.querySelector('#magic-item-close'),
+  tokenInspector: document.querySelector('#token-inspector'),
+  tokenInspectorContent: document.querySelector('#token-inspector-content'),
+  tokenInspectorClose: document.querySelector('#token-inspector-close'),
   toast: document.querySelector('#toast'),
 };
 
@@ -226,7 +234,8 @@ function initials(name) {
 function formatKind(token) {
   if (token.kind === 'player') return GOBLINS.some((goblin) => goblin.id === token.templateId) ? 'Goblin' : 'Player';
   if (token.kind === 'enemy' && ADVENTURERS.some((adventurer) => adventurer.id === token.templateId)) return 'Adventurer';
-  if (PDF_CREATURES.some((creature) => creature.id === token.templateId)) return 'PDF creature';
+  const creature = PDF_CREATURES.find((item) => item.id === token.templateId);
+  if (creature) return creature.name;
   return token.kind === 'npc' ? 'NPC' : 'Enemy';
 }
 
@@ -368,9 +377,9 @@ function renderToolbar() {
   } else if (!state.dmMode) {
     elements.mapHint.textContent = definition.fogMode === 'town'
       ? 'Move goblins to reveal fog · Click buildings to enter · V or Escape returns to DM.'
-      : 'Move goblins · Click closed doors, chaos props, and exits · Closed rooms reveal when opened.';
+      : 'Move goblins · Enter furniture squares to discover magic · Right-click creatures for stat blocks · Closed rooms reveal when opened.';
   } else if (definition.fogMode === 'rooms') {
-    elements.mapHint.textContent = 'Click doors and chaos props · Select a creature, then choose a square.';
+    elements.mapHint.textContent = 'Click doors and revealed magic · Right-click creatures for stat blocks and HP controls.';
   } else if (token) {
     elements.mapHint.textContent = `${token.name} selected · Choose an open square or select a building to enter.`;
   } else {
@@ -540,25 +549,33 @@ function renderHeatMarkers(definition, grid) {
   )).join('');
 }
 
-function renderChaosMarkers(definition, grid) {
-  if (!definition.parent) return '';
-  return (definition.chaos ?? []).map((point) => {
-    const key = cellKey(point.x, point.y);
-    if (!state.dmMode && currentRuntimeMap().fog.includes(key)) return '';
-    const used = state.campaign.heat.usedInteractions.includes(chaosInteractionKey(state, point.id));
-    const centerX = (point.x + 0.5) * grid.cellSize;
-    const centerY = (point.y + 0.5) * grid.cellSize;
-    const radius = grid.cellSize * 0.16;
-    const label = `${point.name} · ${used ? 'Used this quarter' : point.interactionLabel}`;
-    return `
-      <g class="chaos-marker${used ? ' used' : ''}" data-chaos-id="${escapeHtml(point.id)}" role="button" tabindex="0" aria-label="${escapeHtml(label)}" aria-disabled="${used}">
-        <title>${escapeHtml(label)}</title>
-        <circle class="chaos-hit-area" cx="${centerX}" cy="${centerY}" r="${grid.cellSize * 0.32}"/>
-        <path class="chaos-diamond" d="M${centerX} ${centerY - radius}L${centerX + radius} ${centerY}L${centerX} ${centerY + radius}L${centerX - radius} ${centerY}Z"/>
-        <text x="${centerX}" y="${centerY + radius * 0.34}" text-anchor="middle">${escapeHtml(point.symbol)}</text>
-      </g>
-    `;
-  }).join('');
+function renderMagicMarker(definition, grid) {
+  const item = definition.magicItem;
+  if (!item) return '';
+  const progress = state.campaign.magicItems?.[definition.id] ?? { status: 'hidden' };
+  if (!state.dmMode && ['hidden', 'used'].includes(progress.status)) return '';
+  const key = cellKey(item.x, item.y);
+  if (!state.dmMode && currentRuntimeMap().fog.includes(key)) return '';
+  const centerX = (item.x + 0.5) * grid.cellSize;
+  const centerY = (item.y + 0.5) * grid.cellSize;
+  const width = grid.cellSize * 0.46;
+  const height = grid.cellSize * 0.34;
+  const statusText = progress.status === 'hidden'
+    ? 'Hidden household magic · A player must enter this square'
+    : progress.status === 'revealed'
+      ? `${item.name} · Revealed · Click to take or use`
+      : progress.status === 'taken'
+        ? `${item.name} · Taken · Click to use`
+        : `${item.name} · Spent`;
+  return `
+    <g class="magic-marker ${escapeHtml(progress.status)}" data-magic-id="${escapeHtml(definition.id)}" role="button" tabindex="0" aria-label="${escapeHtml(statusText)}">
+      <title>${escapeHtml(statusText)}</title>
+      <rect class="magic-hit-area" x="${centerX - grid.cellSize * 0.34}" y="${centerY - grid.cellSize * 0.34}" width="${grid.cellSize * 0.68}" height="${grid.cellSize * 0.68}"/>
+      <rect class="magic-marker-bg" x="${centerX - width / 2}" y="${centerY - height / 2}" width="${width}" height="${height}" rx="3"/>
+      <path class="magic-marker-rune" d="M${centerX} ${centerY - height * 0.32}L${centerX + width * 0.12} ${centerY}L${centerX} ${centerY + height * 0.32}L${centerX - width * 0.12} ${centerY}Z"/>
+      <text x="${centerX}" y="${centerY + 3}" text-anchor="middle">${escapeHtml(item.symbol)}</text>
+    </g>
+  `;
 }
 
 function renderToken(token, grid) {
@@ -573,7 +590,7 @@ function renderToken(token, grid) {
   const nameFontSize = Math.max(8, 12 * scale);
   const nameY = 55 * scale;
   const nameWidth = token.name.length * nameFontSize * 0.62 + 10;
-  const label = `${token.name}, ${formatKind(token)}, ${token.hp} of ${token.maxHp} HP${token.exhaustion ? `, exhaustion ${token.exhaustion}` : ''}${token.sleeping ? ', sleeping' : ''}`;
+  const label = `${token.name}, ${formatKind(token)}, ${token.hp} of ${token.maxHp} HP, stealth ${token.stealth >= 0 ? '+' : ''}${token.stealth ?? 0}${token.exhaustion ? `, exhaustion ${token.exhaustion}` : ''}${token.sleeping ? ', sleeping' : ''} · Right-click for stat block`;
   return `
     <g class="token ${escapeHtml(token.kind)}${selected ? ' selected' : ''}${token.sleeping ? ' sleeping' : ''}" data-token-id="${escapeHtml(token.id)}" transform="translate(${centerX} ${centerY})" role="button" tabindex="0" aria-label="${escapeHtml(label)}" style="--token-color: ${escapeHtml(token.color)}; --token-ring-width: ${Math.max(1.5, 4 * scale)}; --token-ring-hover: ${Math.max(2, 5 * scale)}">
       <title>${escapeHtml(label)}</title>
@@ -616,7 +633,7 @@ function renderMap() {
       <g class="door-layer">${renderDoors(definition, grid)}</g>
       <g class="interaction-layer">${renderCells(definition, grid)}</g>
       <g class="heat-marker-layer">${renderHeatMarkers(definition, grid)}</g>
-      <g class="chaos-marker-layer">${renderChaosMarkers(definition, grid)}</g>
+      <g class="magic-marker-layer">${renderMagicMarker(definition, grid)}</g>
       <g class="token-layer">${tokens.map((token) => renderToken(token, grid)).join('')}</g>
     </svg>
   `;
@@ -635,7 +652,7 @@ function renderSelected() {
       <div class="empty-selection">
         <div class="empty-selection-icon" aria-hidden="true">⌖</div>
         <h2>No creature selected</h2>
-        <p>Choose a token on the map or in the roster to move it and view its campaign details.</p>
+        <p>Choose a token to move it, or right-click any visible creature for its stat block and linked HP controls.</p>
       </div>
     `;
     return;
@@ -650,7 +667,7 @@ function renderSelected() {
     </div>
     <div class="hp-label-row"><span>Hit points</span><strong>${token.hp} / ${token.maxHp}</strong></div>
     <div class="hp-track" aria-label="${token.hp} of ${token.maxHp} hit points"><span class="${hpRatio <= 0.25 ? 'low' : ''}" style="width: ${hpRatio * 100}%"></span></div>
-    ${token.ac !== null || token.speed !== null ? `<div class="token-traits"><span>AC ${token.ac ?? '—'}</span><span>Speed ${token.speed ?? '—'} ft</span><span>Exhaustion ${token.exhaustion}</span></div>` : ''}
+    <div class="token-traits"><span>AC ${token.ac ?? '—'}</span><span>Speed ${token.speed ?? '—'} ft</span><span>Stealth ${token.stealth >= 0 ? '+' : ''}${token.stealth ?? 0}</span><span>Exhaustion ${token.exhaustion}</span></div>
     ${token.ability ? `<p class="token-ability">${escapeHtml(token.ability)}</p>` : ''}
     ${state.dmMode ? `
       <div class="hp-editor">
@@ -663,7 +680,7 @@ function renderSelected() {
         <label class="compact-field">Gubbin<select data-token-gubbin="${escapeHtml(token.id)}"><option value="">None</option>${GUBBINS.map((item, index) => `<option value="${index}"${token.gubbinId === String(index) ? ' selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}</select></label>
         ${gubbin ? `<p class="gubbin-note">${escapeHtml(gubbin.description)}</p>` : ''}
       ` : ''}
-      ${token.kind !== 'player' ? `<button class="sleep-toggle${token.sleeping ? ' sleeping' : ''}" type="button" data-sleep-toggle="${escapeHtml(token.id)}">${token.sleeping ? 'Wake creature' : 'Put creature to sleep'}</button>` : ''}
+      ${token.kind !== 'player' ? `<button class="sleep-toggle${token.sleeping ? ' sleeping' : ''}" type="button" data-sleep-toggle="${escapeHtml(token.id)}">${token.sleeping ? 'Wake at DM discretion' : 'Put creature to sleep'}</button>` : ''}
       <button class="remove-token" type="button" data-remove-token="${escapeHtml(token.id)}">Remove from this map</button>
     ` : ''}
   `;
@@ -750,7 +767,7 @@ function renderQuarter() {
       <button class="button quiet" type="button" data-restart-quarter${canRestart ? '' : ' disabled'}>Restart Q${quarter.number} timer</button>
       <button class="button quiet danger-quiet" type="button" data-reset-quarters>Reset quarters</button>
     </div>
-    <p class="rules-note">Restart restores this quarter to 30:00. Reset returns to Quarter 1 and clears Heat, Urges, and indoor chaos after confirmation.</p>
+    <p class="rules-note">Restart restores this quarter to 30:00. Reset returns to Quarter 1 and clears Heat, Urges, and household magic after confirmation.</p>
     <details class="heat-details"${openAttribute(0, true)}>
       <summary>Heat · ${heat.triggered} triggered / ${heat.unlocked} unlocked</summary>
       <div class="heat-trigger-list">${[1, 2, 3].map((level) => {
@@ -864,24 +881,33 @@ function renderLocation() {
   }
   const location = state.campaign.locations[definition.id];
   const stealthDc = location.residents === null ? '—' : 10 + location.residents;
+  const item = definition.magicItem;
+  const magic = state.campaign.magicItems[definition.id];
+  const sleepers = currentRuntimeMap().tokens.filter((token) => token.kind !== 'player' && token.sleeping);
+  const check = location.lastStealthCheck;
   elements.locationPanel.innerHTML = `
     <p class="eyebrow">Location rules</p><h2>Defenses & residents</h2>
     <p class="rules-note">${escapeHtml(definition.rules.defense.label)} · ${escapeHtml(definition.rules.residents.label)}</p>
     <div class="location-numbers">
       <label class="compact-field">Defense DC<input type="number" min="0" max="999" data-location-field="defenseDc" value="${location.defenseDc ?? ''}" placeholder="Roll"></label>
-      <label class="compact-field">Residents<input type="number" min="0" max="999" data-location-field="residents" value="${location.residents ?? ''}" placeholder="Roll"></label>
+      <label class="compact-field">Residents<input type="number" min="1" max="3" data-location-field="residents" value="${location.residents ?? ''}" placeholder="1–3"></label>
     </div>
     <label class="check-field"><input type="checkbox" data-location-field="unlocked"${location.unlocked ? ' checked' : ''}> Doors unlocked</label>
     <p class="stealth-dc">Stealth DC <strong>${stealthDc}</strong> · 10 + residents</p>
-    <button class="button secondary full-width" type="button" data-roll-location>Roll defense & residents</button>
+    <button class="button secondary full-width" type="button" data-roll-location>Roll defense</button>
     <div class="door-controls"><h3>Room doors</h3>${definition.doorRooms.map((room) => `<button type="button" data-door-toggle="${escapeHtml(room.id)}" class="${currentRuntimeMap().doors[room.id] ? 'open' : 'closed'}"><span>${escapeHtml(room.name)}</span><strong>${currentRuntimeMap().doors[room.id] ? 'Open' : 'Closed'}</strong></button>`).join('')}</div>
-    <div class="chaos-controls">
-      <h3>Indoor chaos</h3>
-      <p class="rules-note">Once per opportunity each quarter · Loot and distractions use the existing campaign rules.</p>
-      ${definition.chaos.map((point) => {
-        const used = state.campaign.heat.usedInteractions.includes(chaosInteractionKey(state, point.id));
-        return `<button type="button" data-chaos-id="${escapeHtml(point.id)}" class="${used ? 'used' : ''}"${used || state.campaign.quarter.completed ? ' disabled' : ''}><span>${escapeHtml(point.symbol)} · ${escapeHtml(point.name)}</span><strong>${used ? 'Used this quarter' : escapeHtml(point.interactionLabel)}</strong></button>`;
-      }).join('')}
+    <div class="magic-controls">
+      <h3>Household magic</h3>
+      <p class="rules-note">${escapeHtml(item.name)} · <strong>${escapeHtml(magic.status)}</strong></p>
+      <p class="rules-note">Hidden from players until a goblin enters its furniture square. Take it for later or use it immediately.</p>
+      <button class="button secondary full-width" type="button" data-open-magic>Open item details</button>
+      <button class="button quiet full-width" type="button" data-magic-action="wild"${['revealed', 'taken'].includes(magic.status) ? '' : ' disabled'}>Let it run wild</button>
+    </div>
+    <div class="resident-controls">
+      <h3>Sleep & stealth</h3>
+      <p class="rules-note">Movement never wakes residents. Roll d20 + the selected goblin’s stealth, then decide whether to wake them.</p>
+      ${check ? `<div class="stealth-result ${check.success ? 'success' : 'failure'}"><strong>${escapeHtml(check.actorName)} · d20 ${check.roll} ${check.modifier >= 0 ? '+' : ''}${check.modifier} = ${check.total} vs DC ${check.dc}</strong><span>${check.success ? 'Success' : 'Failure'} · ${escapeHtml(check.residentName)} remains asleep unless you wake them.</span></div>` : ''}
+      ${sleepers.length ? sleepers.map((resident) => `<div class="resident-row"><span>${escapeHtml(resident.name)}</span><button type="button" data-stealth-resident="${escapeHtml(resident.id)}">Stealth d20</button><button type="button" data-sleep-toggle="${escapeHtml(resident.id)}">Wake</button></div>`).join('') : '<p class="rules-note">No residents are currently asleep.</p>'}
     </div>
     <label class="compact-field">Inventory<textarea data-location-field="inventory" rows="3">${escapeHtml(location.inventory)}</textarea></label>
     <label class="compact-field">DM notes<textarea data-location-field="notes" rows="3">${escapeHtml(location.notes)}</textarea></label>
@@ -926,6 +952,77 @@ function renderTimer() {
   elements.timerToggle.setAttribute('aria-pressed', String(running));
 }
 
+function renderMagicDialog() {
+  if (!elements.magicDialog.open) return;
+  const definition = currentDefinition();
+  const item = definition.magicItem;
+  if (!item) {
+    elements.magicDialog.close();
+    return;
+  }
+  const progress = state.campaign.magicItems[definition.id];
+  elements.magicDialogTitle.textContent = item.name;
+  elements.magicDialogContent.innerHTML = `
+    <p class="rules-note">${escapeHtml(item.interactionLabel)} · <strong>${escapeHtml(progress.status)}</strong></p>
+    <p>${escapeHtml(progress.status === 'hidden' ? 'An ordinary-looking household object with something unusual hidden inside.' : item.result)}</p>
+    ${progress.status === 'hidden' ? '<p class="rules-note">Players cannot see this marker. Move a goblin onto its square to reveal it.</p>' : ''}
+    <div class="modal-actions">
+      ${progress.status === 'revealed' ? '<button class="button secondary" type="button" data-magic-action="take">Take item</button><button class="button primary" type="button" data-magic-action="use">Use here</button>' : ''}
+      ${progress.status === 'taken' ? '<button class="button primary" type="button" data-magic-action="use">Use item</button>' : ''}
+      ${state.dmMode && ['revealed', 'taken'].includes(progress.status) ? '<button class="button quiet" type="button" data-magic-action="wild">Let it run wild</button>' : ''}
+    </div>
+  `;
+}
+
+function renderTokenInspector() {
+  if (!elements.tokenInspector.open) return;
+  const token = currentToken();
+  if (!token) {
+    elements.tokenInspector.close();
+    return;
+  }
+  const hpRatio = Math.max(0, Math.min(1, token.hp / token.maxHp));
+  const gubbin = token.gubbinId === null ? null : GUBBINS[Number(token.gubbinId)];
+  elements.tokenInspectorContent.innerHTML = `
+    <div class="selected-heading">
+      <span class="roster-token ${escapeHtml(token.kind)}" style="--token-color: ${escapeHtml(token.color)}">${escapeHtml(initials(token.name))}</span>
+      <div class="selected-heading-copy"><h2>${escapeHtml(token.name)}</h2><p>${escapeHtml(formatKind(token))}${token.sleeping ? ' · Sleeping' : ''}</p></div>
+      <span class="selected-position">SQ ${token.x + 1}·${token.y + 1}</span>
+    </div>
+    <div class="hp-label-row"><span>Hit points</span><strong>${token.hp} / ${token.maxHp}</strong></div>
+    <div class="hp-track inspector-hp-track" aria-label="${token.hp} of ${token.maxHp} HP"><span class="${hpRatio <= 0.25 ? 'low' : ''}" style="width: ${hpRatio * 100}%"></span></div>
+    <div class="inspector-stat-grid">
+      <span>AC<strong>${token.ac ?? '—'}</strong></span><span>Speed<strong>${token.speed ?? '—'} ft</strong></span>
+      <span>Stealth<strong>${token.stealth >= 0 ? '+' : ''}${token.stealth ?? 0}</strong></span><span>Exhaustion<strong>${token.exhaustion}</strong></span>
+    </div>
+    <p class="token-ability">${escapeHtml(token.ability || 'No special abilities recorded.')}</p>
+    ${gubbin ? `<p class="gubbin-note"><strong>${escapeHtml(gubbin.name)}</strong> · ${escapeHtml(gubbin.description)}</p>` : ''}
+    ${state.dmMode ? `
+      <div class="inspector-hp-controls" role="group" aria-label="Modify ${escapeHtml(token.name)} HP">
+        ${[-5, -1, 1, 5].map((delta) => `<button type="button" data-inspector-hp-delta="${delta}" data-token-id="${escapeHtml(token.id)}"${(delta < 0 && token.hp === 0) || (delta > 0 && token.hp === token.maxHp) ? ' disabled' : ''}>${delta > 0 ? '+' : ''}${delta} HP</button>`).join('')}
+      </div>
+      ${token.kind !== 'player' ? `<button class="button secondary full-width" type="button" data-inspector-sleep="${escapeHtml(token.id)}">${token.sleeping ? 'Wake at DM discretion' : 'Put to sleep'}</button>` : ''}
+      <p class="rules-note">These controls update the same token and health bar in the main DM dashboard.</p>
+    ` : '<p class="rules-note">Stat block shared by the DM · HP controls remain DM-only.</p>'}
+  `;
+}
+
+function openMagicDialog() {
+  if (watchOnly || !currentDefinition().magicItem) return;
+  if (!elements.magicDialog.open) elements.magicDialog.showModal();
+  renderMagicDialog();
+}
+
+function openTokenInspector(tokenId) {
+  if (watchOnly) return;
+  const token = currentRuntimeMap().tokens.find((item) => item.id === tokenId);
+  if (!isTokenVisible(token)) return;
+  selectedTokenId = tokenId;
+  render();
+  if (!elements.tokenInspector.open) elements.tokenInspector.showModal();
+  renderTokenInspector();
+}
+
 function render() {
   if (selectedTokenId && !isTokenVisible(currentToken())) selectedTokenId = null;
   renderView();
@@ -942,13 +1039,15 @@ function render() {
   renderLocation();
   renderCountdown();
   renderTimer();
+  renderMagicDialog();
+  renderTokenInspector();
 }
 
 function commitMovement(nextState) {
   const mapId = state.currentMapId;
-  const sleepingIds = new Set(state.maps[mapId].tokens.filter((token) => token.sleeping).map((token) => token.id));
-  const awakened = nextState.maps[mapId].tokens.filter((token) => sleepingIds.has(token.id) && !token.sleeping);
-  commit(nextState, awakened.length ? `${awakened.map((token) => token.name).join(', ')} awoken by nearby goblin movement.` : '');
+  const discovered = state.campaign.magicItems[mapId]?.status === 'hidden' && nextState.campaign.magicItems[mapId]?.status === 'revealed';
+  const item = getMapDefinition(mapId).magicItem;
+  commit(nextState, discovered ? `${item.name} discovered · Click its marker to take it or use it.` : '');
 }
 
 function moveSelectedTo(x, y) {
@@ -1009,11 +1108,19 @@ function interactWithHeatCondition(conditionId) {
   }
 }
 
-function interactWithChaos(chaosId) {
+function interactWithMagic(action) {
   if (watchOnly) return;
+  const item = currentDefinition().magicItem;
+  if (!item) return;
   try {
-    const next = interactChaos(state, chaosId);
-    commit(next, next.campaign.heat.interactionLog[0]?.text ?? 'Indoor chaos recorded.');
+    if (action === 'take') {
+      commit(takeMagicItem(state), `${item.name} taken · Click its marker again when you are ready to use it.`);
+      return;
+    }
+    const runWild = action === 'wild' && state.dmMode;
+    const next = useMagicItem(state, runWild);
+    commit(next, next.campaign.heat.interactionLog[0]?.text ?? `${item.name} activated.`);
+    if (elements.magicDialog.open) elements.magicDialog.close();
   } catch (error) {
     showToast(error.message);
   }
@@ -1069,7 +1176,7 @@ function placeCampaignCharacter(templateId, adventurer = false) {
 }
 
 if (watchOnly) {
-  ['click', 'keydown', 'input', 'change', 'submit', 'pointerdown'].forEach((type) => {
+  ['click', 'keydown', 'input', 'change', 'submit', 'pointerdown', 'contextmenu'].forEach((type) => {
     document.addEventListener(type, (event) => {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -1146,9 +1253,9 @@ elements.mapContainer.addEventListener('click', (event) => {
     selectToken(tokenElement.dataset.tokenId);
     return;
   }
-  const chaosElement = event.target.closest('[data-chaos-id]');
-  if (chaosElement) {
-    interactWithChaos(chaosElement.dataset.chaosId);
+  const magicElement = event.target.closest('[data-magic-id]');
+  if (magicElement) {
+    openMagicDialog();
     return;
   }
   const heatElement = event.target.closest('[data-heat-id]');
@@ -1164,10 +1271,10 @@ elements.mapContainer.addEventListener('click', (event) => {
 
 elements.mapContainer.addEventListener('keydown', (event) => {
   if (watchOnly) return;
-  const chaosElement = event.target.closest('[data-chaos-id]');
-  if (chaosElement && (event.key === 'Enter' || event.key === ' ')) {
+  const magicElement = event.target.closest('[data-magic-id]');
+  if (magicElement && (event.key === 'Enter' || event.key === ' ')) {
     event.preventDefault();
-    interactWithChaos(chaosElement.dataset.chaosId);
+    openMagicDialog();
     return;
   }
   const heatElement = event.target.closest('[data-heat-id]');
@@ -1203,6 +1310,20 @@ elements.mapContainer.addEventListener('keydown', (event) => {
     focusTokenAfterRender = null;
     showToast(error.message);
   }
+});
+
+elements.mapContainer.addEventListener('contextmenu', (event) => {
+  const tokenElement = event.target.closest('[data-token-id]');
+  if (!tokenElement || watchOnly) return;
+  event.preventDefault();
+  openTokenInspector(tokenElement.dataset.tokenId);
+});
+
+elements.tokenList.addEventListener('contextmenu', (event) => {
+  const tokenElement = event.target.closest('[data-select-token]');
+  if (!tokenElement || watchOnly) return;
+  event.preventDefault();
+  openTokenInspector(tokenElement.dataset.selectToken);
 });
 
 elements.mapContainer.addEventListener('pointerdown', (event) => {
@@ -1450,9 +1571,36 @@ elements.locationPanel.addEventListener('change', (event) => {
 });
 
 elements.locationPanel.addEventListener('click', (event) => {
-  const chaosButton = event.target.closest('[data-chaos-id]');
-  if (chaosButton) {
-    interactWithChaos(chaosButton.dataset.chaosId);
+  if (event.target.closest('[data-open-magic]')) {
+    openMagicDialog();
+    return;
+  }
+  const magicButton = event.target.closest('[data-magic-action]');
+  if (magicButton) {
+    interactWithMagic(magicButton.dataset.magicAction);
+    return;
+  }
+  const stealthButton = event.target.closest('[data-stealth-resident]');
+  if (stealthButton) {
+    try {
+      const selected = currentToken();
+      const next = rollStealthCheck(state, stealthButton.dataset.stealthResident, selected?.kind === 'player' ? selected.id : null);
+      const check = next.campaign.locations[state.currentMapId].lastStealthCheck;
+      commit(next, `${check.actorName} · stealth ${check.total} vs DC ${check.dc} · ${check.success ? 'Success' : 'Failure'} · ${check.residentName} remains asleep unless you wake them.`);
+    } catch (error) {
+      showToast(error.message);
+    }
+    return;
+  }
+  const sleepButton = event.target.closest('[data-sleep-toggle]');
+  if (sleepButton) {
+    const resident = currentRuntimeMap().tokens.find((token) => token.id === sleepButton.dataset.sleepToggle);
+    if (!resident) return;
+    try {
+      commit(setTokenSleep(state, resident.id, false), `${resident.name} woken at DM discretion · Movement and stealth rolls never wake residents automatically.`);
+    } catch (error) {
+      showToast(error.message);
+    }
     return;
   }
   const doorButton = event.target.closest('[data-door-toggle]');
@@ -1546,6 +1694,41 @@ elements.quarterResetConfirm.addEventListener('click', () => {
   activeTool = 'move';
   elements.quarterResetDialog.close();
   commit(resetQuarters(state), 'Quarters reset to Quarter 1 · Weather, Heat, pursuit, and Urges cleared · Maps and cozy progress preserved.');
+});
+
+elements.magicDialogClose.addEventListener('click', () => elements.magicDialog.close());
+elements.magicDialogContent.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-magic-action]');
+  if (button) interactWithMagic(button.dataset.magicAction);
+});
+elements.magicDialog.addEventListener('click', (event) => {
+  if (event.target === elements.magicDialog) elements.magicDialog.close();
+});
+elements.tokenInspectorClose.addEventListener('click', () => elements.tokenInspector.close());
+elements.tokenInspectorContent.addEventListener('click', (event) => {
+  const hpButton = event.target.closest('[data-inspector-hp-delta]');
+  if (hpButton && state.dmMode && !watchOnly) {
+    try {
+      commit(adjustHp(state, hpButton.dataset.tokenId, Number(hpButton.dataset.inspectorHpDelta)));
+    } catch (error) {
+      showToast(error.message);
+    }
+    return;
+  }
+  const sleepButton = event.target.closest('[data-inspector-sleep]');
+  if (sleepButton && state.dmMode && !watchOnly) {
+    const token = currentRuntimeMap().tokens.find((item) => item.id === sleepButton.dataset.inspectorSleep);
+    if (!token) return;
+    try {
+      const sleeping = !token.sleeping;
+      commit(setTokenSleep(state, token.id, sleeping), `${token.name} ${sleeping ? 'is now sleeping' : 'woken at DM discretion'}.`);
+    } catch (error) {
+      showToast(error.message);
+    }
+  }
+});
+elements.tokenInspector.addEventListener('click', (event) => {
+  if (event.target === elements.tokenInspector) elements.tokenInspector.close();
 });
 
 elements.resetSession.addEventListener('click', () => elements.resetDialog.showModal());
