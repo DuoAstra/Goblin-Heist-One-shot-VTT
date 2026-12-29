@@ -25,6 +25,7 @@ A dependency-free browser virtual tabletop for running the Goblin Heist campaign
 - Automatic fog removal around goblins when they move or are placed on the town map
 - Town-only fog brushes; interiors reveal only rooms whose doors are open
 - A full-screen, map-only player view for movement, doors, exits, and environmental interactions
+- A watch-only Extended Display Mode that mirrors the DM tab onto a second screen in the same browser
 - Six PDF goblins with HP, AC, speed, abilities, exhaustion, and assignable gubbins
 - Weather, four selectable adventurers, pursuit thresholds, and adventurer placement
 - Location defense and resident rollers, stealth DC, inventory, notes, and door controls
@@ -60,13 +61,27 @@ Loot and distraction effects are recorded in the DM panel. Distractions can redu
 | Open or close a room | Click a closed door; DMs can close rooms in Location rules |
 | Trigger indoor chaos | Click a sage diamond prop or use Indoor chaos in Location rules; each opportunity refreshes quarterly |
 | Preview player view | Press V or use the header toggle; press V or Escape to return |
+| Open a second screen | Use Extended display in the header, then move the new window to the other monitor |
 | Satisfy an Urge | Use Satisfy urge in the Goblin Urge panel to reset its penalty |
 | Place a goblin, villager, or PDF creature | Open Place goblins, villagers & creatures in the DM panel |
 | Place Santa | Use the same picker inside a building; Santa cannot be placed on the town map |
 | Place the adventurer | Choose an adventurer in Campaign, then Place on this map |
 | Resolve the final chase | Use Resolve confrontation in Campaign after the town pursuit begins |
 
-The small DM button in the corner provides a touch-friendly way to leave player view. Player view otherwise contains only the map and temporary status messages.
+The small DM button in the corner provides a touch-friendly way to leave the local player preview. Player view otherwise contains only the map and temporary status messages. The button is hidden in watch-only Extended Display Mode.
+
+## Watch-only extended display
+
+Use this mode when one computer has two screens and the second screen is only for players to watch:
+
+1. Keep one DM tab open on the main screen.
+2. Click **Extended display** in the DM header and allow the pop-up if the browser asks.
+3. Drag the new browser window to the extended monitor. Press F11 if you want it full-screen; the browser cannot choose the monitor automatically.
+4. Continue running the campaign in the DM tab. The display tab follows the current player-visible map, fog, tokens, doors, weather, Heat, and chaos interactions live.
+
+The display opens at `?display=player` and is strictly read-only. It cannot move creatures, open doors, trigger interactions, change maps or views, advance campaign timers, or write local saves. Quarter, countdown, and Urge advancement remains in the DM tab. Close the display tab to stop the second screen.
+
+Synchronization uses `BroadcastChannel`, with browser storage events as a fallback. It requires the same browser profile and origin on the same computer; use one authoritative DM tab. It does not synchronize different browsers, computers, or remote players and does not require a backend.
 
 ## Run locally
 
@@ -90,9 +105,9 @@ The production app is written to `dist/` as static files. `vercel.json` configur
 
 ## Save data and scope
 
-Version 4 game state is stored under `goblin-heist-vtt:v4` in browser local storage. Versions 1–3 are migrated where possible. Town tokens and fog are scaled to the 30 × 20 grid without leaving gaps in fully hidden maps, built-in residents receive their updated stats and sleeping states, and custom tokens and campaign progress are retained. Indoor chaos uses the existing quarterly interaction keys, inventory, pursuit, and log, so it requires no save-version change. Reset quarters clears transient quarter, weather, Heat, pursuit, Urge, indoor chaos usage, and improvised-loot state while preserving maps and cozy/location progress. Reset campaign restores the original Little Humbleton setup.
+Version 4 game state is stored under `goblin-heist-vtt:v4` in browser local storage. Extended Display Mode publishes revisioned snapshots under `goblin-heist-vtt:display-sync`; watch-only tabs read these snapshots but never write either key. Versions 1–3 are migrated where possible. Town tokens and fog are scaled to the 30 × 20 grid without leaving gaps in fully hidden maps, built-in residents receive their updated stats and sleeping states, and custom tokens and campaign progress are retained. Indoor chaos uses the existing quarterly interaction keys, inventory, pursuit, and log, so it requires no save-version change. Reset quarters clears transient quarter, weather, Heat, pursuit, Urge, indoor chaos usage, and improvised-loot state while preserving maps and cozy/location progress. Reset campaign restores the original Little Humbleton setup.
 
-This is a local tabletop prototype, not a networked Owlbear Rodeo replacement. Player view is a local preview, not a security boundary. Real-time shared sessions, authenticated DM/player permissions, remote map uploads, and synchronized timers require a backend.
+This is a local tabletop prototype, not a networked Owlbear Rodeo replacement. Player view and watch-only mode are not security boundaries. Extended Display Mode is the single same-browser, same-computer exception to the local-only scope. Real-time shared sessions across devices, authenticated DM/player permissions, remote map uploads, and remotely synchronized timers require a backend.
 
 ## Project structure
 
@@ -100,6 +115,8 @@ This is a local tabletop prototype, not a networked Owlbear Rodeo replacement. P
 - `src/model.js` — pure movement, vision, quarters, Heat, pursuit, Urges, save migration, and timer rules
 - `src/room-images.js` — storybook interior artwork with textured floors, rugs, layered furniture, plants, windows, and chaos props aligned to map coordinates
 - `src/app.js` — SVG rendering, DM panels, environmental markers, and browser interactions
+- `src/display-sync.js` — revisioned same-browser display publishing, requests, and storage fallback
 - `assets/maps/` — supplied Little Humbleton town artwork
 - `tests/model.test.js` — Node test suite for campaign rules and map data
+- `tests/display-sync.test.js` — display synchronization and watch-only regression tests
 - `scripts/` — loopback development server, syntax checks, and static build
