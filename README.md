@@ -18,7 +18,9 @@ A dependency-free browser virtual tabletop for running the Goblin Heist campaign
 - A 30 × 20 town grid with smaller tokens, allowing goblins to stand side by side along narrow streets
 - Roof-aligned building anchors and click targets with large high-contrast labels, leader lines, and clickable label backgrounds
 - Ten visitable locations: seven residential houses plus Hooting Owlbear Inn, General Store, and Stable
-- Distinct data-driven interior artwork with textured floors, detailed furniture, wall gaps at doors, framed windows, and a separate movable grid overlay
+- Muted sage, teal, and parchment map typography with dark slate labels instead of harsh yellow or white outlined text
+- Storybook interiors with textured floors, patterned rugs, layered walls, furniture shadows, plants, framed windows, and illustrated props
+- Three indoor chaos opportunities per building, with loot, cover, and distraction interactions once per opportunity per quarter
 - A sleeping resident in every house, with DM wake/sleep controls and automatic awakening when a goblin moves nearby in the same room or open area
 - Automatic fog removal around goblins when they move or are placed on the town map
 - Town-only fog brushes; interiors reveal only rooms whose doors are open
@@ -56,6 +58,7 @@ Loot and distraction effects are recorded in the DM panel. Distractions can redu
 | Reveal town fog | Move a goblin; surrounding squares are revealed automatically |
 | Enter or leave a building | Click its town marker or interior exit marker |
 | Open or close a room | Click a closed door; DMs can close rooms in Location rules |
+| Trigger indoor chaos | Click a sage diamond prop or use Indoor chaos in Location rules; each opportunity refreshes quarterly |
 | Preview player view | Press V or use the header toggle; press V or Escape to return |
 | Satisfy an Urge | Use Satisfy urge in the Goblin Urge panel to reset its penalty |
 | Place a goblin, villager, or PDF creature | Open Place goblins, villagers & creatures in the DM panel |
@@ -87,7 +90,7 @@ The production app is written to `dist/` as static files. `vercel.json` configur
 
 ## Save data and scope
 
-Version 4 game state is stored under `goblin-heist-vtt:v4` in browser local storage. Versions 1–3 are migrated where possible. Town tokens and fog are scaled to the 30 × 20 grid without leaving gaps in fully hidden maps, built-in residents receive their updated stats and sleeping states, and custom tokens and campaign progress are retained. Reset quarters clears transient quarter, weather, Heat, pursuit, Urge, and improvised-loot state while preserving maps and cozy/location progress. Reset campaign restores the original Little Humbleton setup.
+Version 4 game state is stored under `goblin-heist-vtt:v4` in browser local storage. Versions 1–3 are migrated where possible. Town tokens and fog are scaled to the 30 × 20 grid without leaving gaps in fully hidden maps, built-in residents receive their updated stats and sleeping states, and custom tokens and campaign progress are retained. Indoor chaos uses the existing quarterly interaction keys, inventory, pursuit, and log, so it requires no save-version change. Reset quarters clears transient quarter, weather, Heat, pursuit, Urge, indoor chaos usage, and improvised-loot state while preserving maps and cozy/location progress. Reset campaign restores the original Little Humbleton setup.
 
 This is a local tabletop prototype, not a networked Owlbear Rodeo replacement. Player view is a local preview, not a security boundary. Real-time shared sessions, authenticated DM/player permissions, remote map uploads, and synchronized timers require a backend.
 
@@ -95,7 +98,7 @@ This is a local tabletop prototype, not a networked Owlbear Rodeo replacement. P
 
 - `src/data.js` — PDF characters, weather, Heat conditions, Urges, grids, maps, portals, doors, and location rules
 - `src/model.js` — pure movement, vision, quarters, Heat, pursuit, Urges, save migration, and timer rules
-- `src/room-images.js` — textured data-driven interior artwork, furniture, wall gaps, and windows aligned to map coordinates
+- `src/room-images.js` — storybook interior artwork with textured floors, rugs, layered furniture, plants, windows, and chaos props aligned to map coordinates
 - `src/app.js` — SVG rendering, DM panels, environmental markers, and browser interactions
 - `assets/maps/` — supplied Little Humbleton town artwork
 - `tests/model.test.js` — Node test suite for campaign rules and map data

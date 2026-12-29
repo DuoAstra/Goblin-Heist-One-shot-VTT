@@ -26,11 +26,13 @@ import {
   allCellKeys,
   beginQuarter,
   cellKey,
+  chaosInteractionKey,
   countdownRemaining,
   cozyOutcome,
   createInitialState,
   elapsedSeconds,
   heatInteractionKey,
+  interactChaos,
   interactHeat,
   missUrge,
   moveToken,
@@ -168,6 +170,32 @@ test('every building exits to town and has aligned door definitions', () => {
   }
 });
 
+test('interiors include valid rug and chaos prop layouts', () => {
+  for (const map of MAPS.filter((item) => item.parent)) {
+    assert.equal(map.chaos.length, 3, map.id);
+    assert.equal(new Set(map.chaos.map((point) => point.id)).size, 3, map.id);
+    assert.ok(map.rugs.length >= 1, map.id);
+    const occupied = new Set(map.tokens.map((token) => cellKey(token.x, token.y)));
+    const doors = new Set(map.doorRooms.map((room) => cellKey(room.door.x, room.door.y)));
+    for (const point of map.chaos) {
+      const key = cellKey(point.x, point.y);
+      assert.ok(Number.isInteger(point.x) && Number.isInteger(point.y), key);
+      assert.ok(point.x >= 0 && point.x < map.grid.columns && point.y >= 0 && point.y < map.grid.rows, key);
+      assert.ok(point.name && point.symbol && point.art && point.interactionLabel && point.result, point.id);
+      assert.ok(['improvise', 'loot', 'cover', 'distraction'].includes(point.effect), point.id);
+      if (point.effect === 'loot') assert.ok(point.lootName, point.id);
+      assert.equal(occupied.has(key), false, `${map.id}/${point.id} starts under a token`);
+      assert.equal(doors.has(key), false, `${map.id}/${point.id} blocks a door`);
+      assert.equal(map.exits.some((exit) => point.x >= exit.x && point.x < exit.x + exit.width && point.y >= exit.y && point.y < exit.y + exit.height), false, `${map.id}/${point.id} blocks an exit`);
+    }
+    for (const item of map.rugs) {
+      assert.ok(item.color && item.accent, map.id);
+      if (item.type === 'circle') assert.ok(item.radius > 0, map.id);
+      else assert.ok(item.width > 0 && item.height > 0, map.id);
+    }
+  }
+});
+
 test('town artwork is readable and every interior renders distinct data-driven art', () => {
   const town = getMapDefinition('town');
   const url = new URL(`../${town.image.replace('./', '')}`, import.meta.url);
@@ -181,6 +209,12 @@ test('town artwork is readable and every interior renders distinct data-driven a
     const svg = renderRoomArt(map);
     assert.match(svg, /room-art/);
     assert.match(svg, /room-feature-label|room-name-label/);
+    assert.match(svg, /room-rug/);
+    assert.match(svg, /room-feature-label-bg/);
+    assert.match(svg, /room-name-label-bg/);
+    assert.match(svg, /feDropShadow/);
+    assert.match(svg, /room-plant/);
+    assert.equal((svg.match(/class="chaos-prop /g) ?? []).length, 3, map.id);
     assert.doesNotMatch(svg, /floor-lines/);
     assert.equal((svg.match(/class="window-marker"/g) ?? []).length, map.windows.length);
     assert.ok(map.windows.length >= 3, map.id);
@@ -738,6 +772,46 @@ test('Heat interactions are town-only and stop when the adventure completes', ()
   state = advanceQuarters(state, 7200000, high);
   assert.throws(() => interactHeat(state, 'christmas-lights'), /complete/);
   assert.throws(() => triggerHeat(state, 2), /complete/);
+});
+
+test('indoor chaos provides loot, cover, and distractions with quarterly limits', () => {
+  const initial = createInitialState();
+  assert.throws(() => interactChaos(initial, 'holly-bed'), /not on this map/);
+  const holly = navigate(initial, 'holly-house');
+  assert.throws(() => interactChaos(holly, 'missing'), /not on this map/);
+  const loot = interactChaos(holly, 'holly-marshmallow');
+  assert.deepEqual(loot.campaign.inventory, ['Toasted marshmallow']);
+  assert.ok(loot.campaign.heat.usedInteractions.includes(chaosInteractionKey(loot, 'holly-marshmallow')));
+  assert.equal(loot.campaign.heat.interactionLog[0].conditionId, 'chaos:holly-marshmallow');
+  assert.throws(() => interactChaos(loot, 'holly-marshmallow'), /already been used/);
+  const cover = interactChaos(holly, 'holly-table');
+  assert.deepEqual(cover.campaign.inventory, []);
+  assert.ok(cover.campaign.heat.usedInteractions.includes(chaosInteractionKey(cover, 'holly-table')));
+  const store = navigate(initial, 'general-store');
+  const distracted = interactChaos(store, 'cat-string');
+  assert.equal(distracted.campaign.pursuitLevel, 1);
+  assert.throws(() => interactChaos(distracted, 'cat-string'), /already been used/);
+  assert.equal(distracted.campaign.pursuitLevel, 1);
+  assert.deepEqual(normalizeState(JSON.parse(JSON.stringify(distracted))), distracted);
+});
+
+test('indoor chaos becomes available in a new quarter and after a quarter reset', () => {
+  let state = beginQuarter(navigate(createInitialState(), 'holly-house'), 1, low, 0);
+  state = interactChaos(state, 'holly-table');
+  state = advanceQuarterManually(state, high, 1000);
+  assert.equal(state.campaign.quarter.number, 2);
+  const reused = interactChaos(state, 'holly-table');
+  assert.ok(reused.campaign.heat.usedInteractions.includes('chaos:2:holly-table'));
+  const reset = resetQuarters(reused);
+  assert.deepEqual(reset.campaign.heat.usedInteractions, []);
+  assert.doesNotThrow(() => interactChaos(reset, 'holly-table'));
+});
+
+test('indoor chaos stops when the adventure is complete', () => {
+  let state = beginQuarter(navigate(createInitialState(), 'holly-house'), 1, low, 0);
+  state = advanceQuarters(state, 7200000, high);
+  assert.equal(state.campaign.quarter.completed, true);
+  assert.throws(() => interactChaos(state, 'holly-table'), /complete/);
 });
 
 test('Quarter 4 lowers pursuit threshold without auto-alerting and chase stays in town', () => {

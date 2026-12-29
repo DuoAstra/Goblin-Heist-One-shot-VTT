@@ -6,12 +6,12 @@
   --panel-soft: #13201d;
   --border: rgba(221, 228, 211, 0.11);
   --border-strong: rgba(221, 228, 211, 0.2);
-  --text: #f2efe5;
+  --text: #e2e8e3;
   --muted: #9aa9a1;
   --faint: #6f8078;
-  --accent: #e5b65c;
-  --accent-bright: #f4d58a;
-  --accent-dark: #3c3120;
+  --accent: #6f9f92;
+  --accent-bright: #b7d2c5;
+  --accent-dark: #263f38;
   --player: #55c7b4;
   --enemy: #e46f61;
   --npc: #d7aa5b;
@@ -73,7 +73,7 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 [tabindex]:focus-visible {
-  outline: 3px solid rgba(244, 213, 138, 0.72);
+  outline: 3px solid rgba(183, 210, 197, 0.72);
   outline-offset: 3px;
 }
 
@@ -197,18 +197,18 @@ h3,
   align-items: center;
   justify-content: center;
   gap: 9px;
-  border: 1px solid rgba(229, 182, 92, 0.35);
+  border: 1px solid rgba(111, 159, 146, 0.35);
   border-radius: 999px;
   color: var(--accent-bright);
-  background: rgba(229, 182, 92, 0.09);
+  background: rgba(111, 159, 146, 0.09);
   font-size: 13px;
   font-weight: 750;
   transition: 160ms ease;
 }
 
 .view-toggle:hover {
-  border-color: rgba(229, 182, 92, 0.7);
-  background: rgba(229, 182, 92, 0.15);
+  border-color: rgba(111, 159, 146, 0.7);
+  background: rgba(111, 159, 146, 0.15);
 }
 
 .view-toggle[aria-pressed="false"] {
@@ -328,8 +328,8 @@ h3,
 }
 
 .location-button.active {
-  border-color: rgba(229, 182, 92, 0.28);
-  background: linear-gradient(90deg, rgba(229, 182, 92, 0.13), rgba(229, 182, 92, 0.035));
+  border-color: rgba(111, 159, 146, 0.28);
+  background: linear-gradient(90deg, rgba(111, 159, 146, 0.13), rgba(111, 159, 146, 0.035));
 }
 
 .location-index {
@@ -347,7 +347,7 @@ h3,
 
 .location-button.active .location-index {
   color: var(--accent-bright);
-  border-color: rgba(229, 182, 92, 0.3);
+  border-color: rgba(111, 159, 146, 0.3);
 }
 
 .location-copy {
@@ -389,9 +389,9 @@ h3,
   bottom: -35px;
   width: 110px;
   height: 110px;
-  border: 1px solid rgba(229, 182, 92, 0.09);
+  border: 1px solid rgba(111, 159, 146, 0.09);
   border-radius: 50%;
-  box-shadow: 0 0 0 18px rgba(229, 182, 92, 0.025), 0 0 0 36px rgba(229, 182, 92, 0.018);
+  box-shadow: 0 0 0 18px rgba(111, 159, 146, 0.025), 0 0 0 36px rgba(111, 159, 146, 0.018);
   content: "";
   pointer-events: none;
 }
@@ -491,14 +491,14 @@ h3,
 }
 
 .button.primary {
-  color: #242318;
-  border-color: #e7bd6b;
-  background: linear-gradient(135deg, #f0cd82, #d9a64e);
-  box-shadow: 0 5px 16px rgba(229, 182, 92, 0.12);
+  color: #1d332d;
+  border-color: #6f9f92;
+  background: linear-gradient(135deg, #b7d2c5, #8fb5a6);
+  box-shadow: 0 5px 16px rgba(111, 159, 146, 0.12);
 }
 
 .button.primary:hover {
-  background: linear-gradient(135deg, #f6d994, #e2b45e);
+  background: linear-gradient(135deg, #c7ddd2, #9fc2b3);
 }
 
 .button.secondary {
@@ -508,8 +508,8 @@ h3,
 }
 
 .button.secondary:hover {
-  border-color: rgba(229, 182, 92, 0.4);
-  background: rgba(229, 182, 92, 0.07);
+  border-color: rgba(111, 159, 146, 0.4);
+  background: rgba(111, 159, 146, 0.07);
 }
 
 .button.quiet {
@@ -614,8 +614,8 @@ h3,
 
 .tool-button.active {
   color: var(--accent-bright);
-  border-color: rgba(229, 182, 92, 0.2);
-  background: rgba(229, 182, 92, 0.11);
+  border-color: rgba(111, 159, 146, 0.2);
+  background: rgba(111, 159, 146, 0.11);
 }
 
 .tool-icon {
@@ -682,14 +682,14 @@ h3,
 
 .text-button:hover {
   color: var(--accent-bright);
-  background: rgba(229, 182, 92, 0.07);
+  background: rgba(111, 159, 146, 0.07);
 }
 
 .map-frame {
   position: relative;
   padding: 9px;
   overflow: hidden;
-  border: 1px solid rgba(229, 182, 92, 0.2);
+  border: 1px solid rgba(111, 159, 146, 0.2);
   border-radius: 18px;
   background: #0a100f;
   box-shadow: 0 22px 55px rgba(0, 0, 0, 0.32), 0 0 0 5px rgba(255, 255, 255, 0.015);
@@ -737,8 +737,8 @@ h3,
 }
 
 .house-zone {
-  fill: rgba(244, 213, 138, 0.035);
-  stroke: rgba(244, 213, 138, 0.65);
+  fill: rgba(183, 210, 197, 0.035);
+  stroke: rgba(183, 210, 197, 0.65);
   stroke-width: 2;
   stroke-dasharray: 8 7;
   vector-effect: non-scaling-stroke;
@@ -746,7 +746,7 @@ h3,
 
 .house-label-bg {
   fill: rgba(18, 25, 23, 0.9);
-  stroke: rgba(229, 182, 92, 0.55);
+  stroke: rgba(111, 159, 146, 0.55);
   stroke-width: 1;
 }
 
@@ -785,7 +785,7 @@ h3,
 
 .fog-cell.dm-fog {
   fill: url(#fog-pattern);
-  stroke: rgba(229, 182, 92, 0.2);
+  stroke: rgba(111, 159, 146, 0.2);
   stroke-width: 1;
 }
 
@@ -806,8 +806,8 @@ h3,
 }
 
 .grid-cell:hover {
-  fill: rgba(244, 213, 138, 0.12);
-  stroke: rgba(244, 213, 138, 0.65);
+  fill: rgba(183, 210, 197, 0.12);
+  stroke: rgba(183, 210, 197, 0.65);
 }
 
 .game-map[data-tool="fog"] .grid-cell:hover {
@@ -849,7 +849,7 @@ h3,
 }
 
 .token.selected .token-ring {
-  filter: drop-shadow(0 0 5px rgba(244, 213, 138, 0.8));
+  filter: drop-shadow(0 0 5px rgba(183, 210, 197, 0.8));
 }
 
 .token-initials {
@@ -1091,8 +1091,8 @@ h3,
 }
 
 .hp-editor button:hover {
-  border-color: rgba(229, 182, 92, 0.45);
-  background: rgba(229, 182, 92, 0.08);
+  border-color: rgba(111, 159, 146, 0.45);
+  background: rgba(111, 159, 146, 0.08);
 }
 
 .hp-editor span {
@@ -1179,8 +1179,8 @@ h3,
 }
 
 .token-row.selected {
-  border-color: rgba(229, 182, 92, 0.28);
-  background: rgba(229, 182, 92, 0.065);
+  border-color: rgba(111, 159, 146, 0.28);
+  background: rgba(111, 159, 146, 0.065);
 }
 
 .token-select {
@@ -1370,7 +1370,7 @@ h3,
 
 .form-field input:focus,
 .form-field select:focus {
-  border-color: rgba(229, 182, 92, 0.55);
+  border-color: rgba(111, 159, 146, 0.55);
 }
 
 .form-row {
@@ -1407,7 +1407,7 @@ h3,
   z-index: 20;
   max-width: min(90vw, 440px);
   padding: 11px 17px;
-  border: 1px solid rgba(229, 182, 92, 0.3);
+  border: 1px solid rgba(111, 159, 146, 0.3);
   border-radius: 999px;
   color: var(--text);
   background: rgba(25, 36, 32, 0.97);
@@ -1898,8 +1898,8 @@ h3,
 
 .countdown-presets button.active {
   color: var(--accent-bright);
-  border-color: rgba(229, 182, 92, 0.35);
-  background: rgba(229, 182, 92, 0.09);
+  border-color: rgba(111, 159, 146, 0.35);
+  background: rgba(111, 159, 146, 0.09);
 }
 
 .countdown-section.complete {
@@ -1959,8 +1959,8 @@ h3,
 }
 
 .character-template:hover {
-  border-color: rgba(229, 182, 92, 0.35);
-  background: rgba(229, 182, 92, 0.06);
+  border-color: rgba(111, 159, 146, 0.35);
+  background: rgba(111, 159, 146, 0.06);
 }
 
 .character-template .roster-token {
@@ -2101,7 +2101,7 @@ h3,
   z-index: 50;
   width: 43px;
   height: 43px;
-  border: 1px solid rgba(229, 182, 92, 0.45);
+  border: 1px solid rgba(111, 159, 146, 0.45);
   border-radius: 50%;
   color: var(--accent-bright);
   background: rgba(14, 21, 20, 0.88);
@@ -2216,8 +2216,8 @@ body.player-view {
 
 .quarter-track span.active {
   color: var(--accent-bright);
-  border-color: rgba(229, 182, 92, 0.4);
-  background: rgba(229, 182, 92, 0.1);
+  border-color: rgba(111, 159, 146, 0.4);
+  background: rgba(111, 159, 146, 0.1);
 }
 
 .quarter-track span.complete {
@@ -2339,10 +2339,10 @@ body.player-view {
 .heat-condition button {
   margin-top: 6px;
   padding: 5px 7px;
-  border: 1px solid rgba(229, 182, 92, 0.25);
+  border: 1px solid rgba(111, 159, 146, 0.25);
   border-radius: 5px;
   color: var(--accent-bright);
-  background: rgba(229, 182, 92, 0.07);
+  background: rgba(111, 159, 146, 0.07);
   font-size: 8px;
 }
 
@@ -2608,8 +2608,8 @@ body.player-view {
 
 .sleep-toggle.sleeping {
   color: var(--accent-bright);
-  border-color: rgba(229, 182, 92, 0.3);
-  background: rgba(229, 182, 92, 0.07);
+  border-color: rgba(111, 159, 146, 0.3);
+  background: rgba(111, 159, 146, 0.07);
 }
 
 .token-ring {
@@ -2648,7 +2648,7 @@ body.player-view {
 }
 
 .town-map .house-zone {
-  fill: rgba(244, 213, 138, 0.08);
+  fill: rgba(183, 210, 197, 0.08);
   stroke: rgba(255, 240, 179, 0.9);
   stroke-width: 1.5;
   stroke-dasharray: 4 3;
@@ -2656,7 +2656,7 @@ body.player-view {
 
 .town-map .house-label-bg {
   fill: rgba(10, 18, 17, 0.94);
-  stroke: rgba(244, 213, 138, 0.9);
+  stroke: rgba(183, 210, 197, 0.9);
   stroke-width: 1.5;
   filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.55));
 }
@@ -2695,7 +2695,7 @@ body.player-view {
 }
 
 .room-map .grid-lines {
-  stroke: rgba(244, 213, 138, 0.15);
+  stroke: rgba(183, 210, 197, 0.15);
   stroke-width: 0.7;
   stroke-dasharray: 3 5;
 }
@@ -2763,4 +2763,292 @@ body.player-view {
 .town-map .heat-marker text {
   font-size: 5px;
   stroke-width: 0.6px;
+}
+
+.house-label-bg,
+.town-map .house-label-bg {
+  fill: #e6e1d2;
+  stroke: #55766d;
+  stroke-width: 1.5;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35));
+}
+
+.house-label-title,
+.house-label-title.compact {
+  fill: #243b3a;
+  stroke: none;
+  font-weight: 850;
+  letter-spacing: 0.03em;
+}
+
+.house-label-subtitle,
+.house-label-subtitle.compact {
+  fill: #4f6760;
+  stroke: none;
+  font-weight: 800;
+}
+
+.house-leader {
+  stroke: #55766d;
+  stroke-opacity: 0.9;
+  filter: drop-shadow(0 1px 1px rgba(230, 225, 210, 0.65));
+}
+
+.town-map .house-zone {
+  fill: rgba(85, 118, 109, 0.1);
+  stroke: #55766d;
+}
+
+.room-feature-label-bg {
+  fill: #e7e2d4;
+  stroke: #65736b;
+  stroke-width: 1;
+}
+
+.room-feature-label {
+  fill: #293d3a;
+  stroke: none;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+.room-name-label-bg {
+  fill: #dce5dc;
+  stroke: #55766d;
+  stroke-width: 1;
+}
+
+.room-name-label {
+  fill: #263f3a;
+  stroke: none;
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: 0.02em;
+}
+
+.room-feature,
+.room-rug,
+.chaos-prop,
+.room-plant,
+.room-feature-label-bg,
+.room-name-label-bg {
+  pointer-events: none;
+}
+
+.door-label-bg {
+  fill: #dfe5dc;
+  stroke: #55766d;
+  stroke-width: 1;
+}
+
+.door-marker .door-label {
+  fill: #263f3a;
+  stroke: none;
+  font-size: 7px;
+  font-weight: 850;
+  letter-spacing: 0.04em;
+}
+
+.door-slab {
+  fill: #7b6650;
+  stroke: #3c4b4a;
+}
+
+.door-marker.open .door-slab {
+  fill: #6f9484;
+  stroke: #365d50;
+}
+
+.door-knob {
+  fill: #c3d0c7;
+  stroke: #3c4b4a;
+}
+
+.door-light-spill {
+  fill: #b7d7cb;
+  opacity: 0.12;
+}
+
+.token-initials-bg {
+  fill: #e7e2d4;
+  stroke: #465b55;
+  stroke-width: 1;
+  pointer-events: none;
+}
+
+.token-initials,
+.token.enemy .token-initials {
+  fill: #243b3a;
+}
+
+.token-name-bg {
+  fill: #e7e2d4;
+  stroke: #5c6f67;
+  stroke-width: 1;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.token-name {
+  fill: #243b3a;
+  stroke: none;
+}
+
+.token:hover .token-name-bg,
+.token:focus .token-name-bg,
+.token.selected .token-name-bg {
+  opacity: 1;
+}
+
+.token-sleep-badge circle {
+  fill: #e1e8e5;
+  stroke: #5d7a86;
+}
+
+.token-sleep-badge text {
+  fill: #2c4650;
+}
+
+.urge-token-penalty circle {
+  fill: #e8b4a8;
+  stroke: #6b4a44;
+}
+
+.urge-token-penalty text {
+  fill: #4a2d2a;
+}
+
+.heat-marker text,
+.town-map .heat-marker text {
+  fill: #24353a;
+  stroke: none;
+  font-weight: 900;
+}
+
+.heat-marker .heat-dot {
+  stroke: #384f4d;
+}
+
+.heat-marker.heat-level-1 .heat-dot,
+.heat-symbol.heat-1 {
+  fill: #c8d9c5;
+  color: #24353a;
+}
+
+.heat-marker.heat-level-2 .heat-dot,
+.heat-symbol.heat-2 {
+  fill: #d9c6a5;
+  color: #24353a;
+}
+
+.heat-marker.heat-level-3 .heat-dot,
+.heat-symbol.heat-3 {
+  fill: #d8a49a;
+  color: #24353a;
+}
+
+.heat-marker.heat-level-1 .heat-hit-area,
+.heat-marker.heat-level-2 .heat-hit-area,
+.heat-marker.heat-level-3 .heat-hit-area {
+  fill: transparent;
+  stroke: none;
+}
+
+.heat-marker:hover .heat-dot,
+.heat-marker:focus .heat-dot {
+  stroke: #263f3a;
+}
+
+.chaos-marker-layer {
+  pointer-events: none;
+}
+
+.chaos-marker {
+  cursor: pointer;
+  pointer-events: all;
+  outline: none;
+}
+
+.chaos-hit-area {
+  fill: transparent;
+  stroke: none;
+}
+
+.chaos-diamond {
+  fill: #dce5dc;
+  stroke: #42675c;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.chaos-marker text {
+  fill: #243b3a;
+  stroke: none;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 900;
+  pointer-events: none;
+}
+
+.chaos-marker:hover .chaos-diamond,
+.chaos-marker:focus .chaos-diamond {
+  fill: #b7d2c5;
+  stroke: #243f38;
+  stroke-width: 3;
+}
+
+.chaos-marker.used {
+  opacity: 0.35;
+}
+
+.chaos-controls {
+  margin-top: 12px;
+}
+
+.chaos-controls h3 {
+  margin-bottom: 6px;
+  color: var(--text);
+  font-size: 11px;
+}
+
+.chaos-controls button {
+  width: 100%;
+  margin-top: 5px;
+  padding: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  border: 1px solid rgba(111, 159, 146, 0.28);
+  border-radius: 7px;
+  color: var(--text);
+  background: rgba(111, 159, 146, 0.06);
+  text-align: left;
+}
+
+.chaos-controls button:hover:not(:disabled) {
+  border-color: rgba(183, 210, 197, 0.55);
+  background: rgba(111, 159, 146, 0.12);
+}
+
+.chaos-controls button span {
+  font-size: 9px;
+  font-weight: 750;
+}
+
+.chaos-controls button strong {
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.chaos-controls button.used {
+  opacity: 0.5;
+}
+
+.roster-token.enemy {
+  color: #243b3a;
+  background: #e7e2d4;
 }

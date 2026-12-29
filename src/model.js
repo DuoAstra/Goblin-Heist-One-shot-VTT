@@ -264,6 +264,37 @@ export function interactHeat(state, conditionId) {
   return next;
 }
 
+export function chaosInteractionKey(state, chaosId) {
+  return `chaos:${state.campaign.quarter.number}:${chaosId}`;
+}
+
+export function interactChaos(state, chaosId) {
+  const definition = getMapDefinition(state.currentMapId);
+  const point = definition.chaos?.find((item) => item.id === chaosId);
+  if (!definition.parent || !point) throw new Error('That indoor chaos opportunity is not on this map.');
+  if (state.campaign.quarter.completed) throw new Error('The adventure is complete.');
+  const key = chaosInteractionKey(state, chaosId);
+  if (state.campaign.heat.usedInteractions.includes(key)) {
+    throw new Error('This indoor chaos opportunity has already been used this quarter.');
+  }
+  const inventory = ['loot', 'ride'].includes(point.effect) && point.lootName && !state.campaign.inventory.includes(point.lootName)
+    ? [...state.campaign.inventory, point.lootName]
+    : state.campaign.inventory;
+  let next = updateCampaign(state, {
+    inventory,
+    heat: {
+      ...state.campaign.heat,
+      usedInteractions: [...state.campaign.heat.usedInteractions, key],
+      interactionLog: [
+        { conditionId: `chaos:${point.id}`, quarter: state.campaign.quarter.number, text: point.result },
+        ...state.campaign.heat.interactionLog,
+      ].slice(0, 20),
+    },
+  });
+  if (point.effect === 'distraction') next = adjustPursuit(next, -1);
+  return next;
+}
+
 export function rollWeather(state, random = Math.random) {
   if (state.campaign.quarter.completed) throw new Error('The adventure is complete.');
   if (!Number.isFinite(state.campaign.quarter.startedAt)) throw new Error('Begin the quarter before re-rolling weather.');
