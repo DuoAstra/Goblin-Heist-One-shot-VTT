@@ -8,8 +8,11 @@ import {
   HEAT_CONDITIONS,
   MAPS,
   MAP_DIMENSIONS,
+  ORDINARY_COZIES,
   PDF_CREATURES,
+  REQUIRED_COZIES,
   SANTA,
+  SPECIAL_COZY_OPTIONS,
   getAdventurer,
   getMapDefinition,
 } from '../src/data.js';
@@ -19,6 +22,7 @@ import {
   addToken,
   adjustHp,
   adjustPursuit,
+  attemptEntry,
   advanceCountdown,
   advanceQuarterManually,
   advanceQuarters,
@@ -26,6 +30,7 @@ import {
   allCellKeys,
   beginQuarter,
   cellKey,
+  collectCozy,
   countdownRemaining,
   cozyOutcome,
   createInitialState,
@@ -43,9 +48,11 @@ import {
   removeToken,
   resolvePursuit,
   resetCountdown,
+  resetLocationGeneration,
   resetQuarters,
   resetTimer,
   restartQuarter,
+  rollCozyDiscovery,
   rollGubbin,
   rollLocation,
   rollSpecialCozies,
@@ -60,6 +67,7 @@ import {
   setDmMode,
   setDoor,
   setFogCell,
+  setRoomLock,
   setSpecialCozy,
   setTokenSleep,
   setWeather,
@@ -77,6 +85,10 @@ import {
 
 const high = () => 0.999999;
 const low = () => 0;
+const randomSequence = (...values) => {
+  let index = 0;
+  return () => values[Math.min(index++, values.length - 1)];
+};
 
 test('campaign data contains ten visitable buildings including the inn', () => {
   const buildings = MAPS.filter((map) => map.parent);
@@ -171,15 +183,15 @@ test('every building exits to town and has aligned door definitions', () => {
   }
 });
 
-test('interiors include furniture, cozy storage, one magic item, and one to three residents', () => {
+test('interiors include furniture, cozy storage, one magic item, and Chapter 2 baseline creatures', () => {
   for (const map of MAPS.filter((item) => item.parent)) {
     assert.ok(map.magicItem, map.id);
     assert.ok(map.furniture.length >= 4, map.id);
     assert.ok(map.rugs.length >= 1, map.id);
     assert.ok(map.furniture.some((item) => /cupboard|press|pantry|drawers|wardrobe/i.test(item.label)), map.id);
     assert.ok(map.furniture.some((item) => /cozy|basket|blanket|pillow|linen/i.test(item.label)), map.id);
-    const residentCount = map.tokens.filter((token) => token.kind !== 'player' && token.sleeping).length;
-    assert.ok(residentCount >= 1 && residentCount <= 3, `${map.id}: ${residentCount}`);
+    assert.ok(map.tokens.some((token) => token.role === 'resident' || token.role === 'ambient'), map.id);
+    if (map.buildingType === 'house') assert.equal(map.tokens.filter((token) => token.role === 'resident').length, 1, map.id);
     const occupied = new Set(map.tokens.map((token) => cellKey(token.x, token.y)));
     const doors = new Set(map.doorRooms.map((room) => cellKey(room.door.x, room.door.y)));
     const point = map.magicItem;
@@ -241,7 +253,7 @@ test('town artwork is readable and every interior renders distinct data-driven a
 
 test('initial town fog leaves starting vision clear and interiors fog only closed rooms', () => {
   const state = createInitialState();
-  assert.equal(state.version, 5);
+  assert.equal(state.version, 6);
   assert.ok(state.maps.town.fog.length > 0);
   assert.ok(state.maps.town.fog.length < 600);
   for (const token of getMapDefinition('town').tokens.filter((item) => item.kind === 'player')) {
@@ -431,29 +443,198 @@ test('weather, adventurer selection, and pursuit follow campaign choices', () =>
   assert.equal(setDmMode(state, false).dmMode, false);
 });
 
-test('location rollers use PDF defense formulas and fixed one to three residents', () => {
-  const house = navigate(createInitialState(), 'holly-house');
-  const highRoll = rollLocation(house, 'holly-house', high);
-  assert.equal(highRoll.campaign.locations['holly-house'].defenseDc, 22);
-  assert.equal(highRoll.campaign.locations['holly-house'].residents, 2);
-  assert.equal(highRoll.campaign.locations['holly-house'].unlocked, false);
-  const lowRoll = rollLocation(house, 'holly-house', low);
-  assert.equal(lowRoll.campaign.locations['holly-house'].defenseDc, 4);
-  assert.equal(lowRoll.campaign.locations['holly-house'].residents, 2);
-  assert.equal(lowRoll.campaign.locations['holly-house'].unlocked, true);
-  const store = rollLocation(house, 'general-store', high);
-  assert.equal(store.campaign.locations['general-store'].defenseDc, 22);
-  assert.equal(store.campaign.locations['general-store'].residents, 1);
-  assert.throws(() => rollLocation(house, 'town'), /rollable rules/);
+test('house generation uses 2d10 + 2, 1d6 residents, and defense-die awakening', () => {
+  const initial = createInitialState();
+  const highRoll = rollLocation(initial, 'holly-house', high);
+  const highLocation = highRoll.campaign.locations['holly-house'];
+  assert.equal(highRoll.currentMapId, 'town');
+  assert.equal(highRoll.maps.town.tokens.length, initial.maps.town.tokens.length);
+  assert.equal(highLocation.defenseDc, 22);
+  assert.deepEqual(highLocation.defenseRolls, [10, 10]);
+  assert.equal(highLocation.residents, 6);
+  assert.equal(highLocation.unlocked, false);
+  assert.match(highLocation.generatedInventory, /3 blankets · 6 pillows/);
+  const highResidents = highRoll.maps['holly-house'].tokens.filter((token) => token.role === 'resident');
+  assert.equal(highResidents.length, 6);
+  assert.ok(highResidents.every((token) => token.sleeping));
+  const lowRoll = rollLocation(initial, 'holly-house', low);
+  const lowLocation = lowRoll.campaign.locations['holly-house'];
+  assert.equal(lowLocation.defenseDc, 4);
+  assert.equal(lowLocation.residents, 1);
+  assert.equal(lowLocation.unlocked, true);
+  assert.equal(lowRoll.maps['holly-house'].tokens.find((token) => token.role === 'resident').sleeping, false);
+  const oneRoll = rollLocation(initial, 'holly-house', randomSequence(0, high(), high()));
+  assert.equal(oneRoll.campaign.locations['holly-house'].defenseDc, 13);
+  assert.equal(oneRoll.campaign.locations['holly-house'].unlocked, false);
+  assert.ok(oneRoll.maps['holly-house'].tokens.filter((token) => token.role === 'resident').every((token) => !token.sleeping));
+  assert.throws(() => rollLocation(highRoll, 'holly-house', low), /already been rolled/);
+  assert.throws(() => rollLocation(initial, 'town'), /rollable rules/);
 });
 
-test('location defenses, residents, inventory, and notes are customizable', () => {
+test('tavern generation rolls patrons, occupied guest rooms, and separate room defenses', () => {
+  let state = navigate(createInitialState(), 'tavern');
+  state = setRoomLock(state, 'guest-1', true);
+  state = setDoor(state, 'guest-1', true);
+  state = setRoomLock(state, 'guest-2', true);
+  state = setDoor(state, 'guest-2', true);
+  const rolled = rollLocation(state, 'tavern', randomSequence(
+    0, 0,
+    0, 0,
+    0,
+    high(), high(), high(),
+    0, 0,
+    high(), high(),
+    0.1, 0.2,
+    0.5, 0.5,
+    0.4, 0.4,
+  ));
+  const location = rolled.campaign.locations.tavern;
+  assert.equal(location.defenseDc, 4);
+  assert.equal(location.unlocked, true);
+  assert.equal(location.residents, 4);
+  assert.equal(location.guestRoomsOccupied, 1);
+  assert.deepEqual(Object.fromEntries(Object.entries(location.roomLocks).map(([id, lock]) => [id, { dc: lock.dc, unlocked: lock.unlocked }])), {
+    'guest-1': { dc: 4, unlocked: true },
+    'guest-2': { dc: 22, unlocked: false },
+    'guest-3': { dc: 7, unlocked: true },
+    'guest-4': { dc: 14, unlocked: false },
+    'owners-room': { dc: 12, unlocked: false },
+  });
+  assert.equal(rolled.maps.tavern.doors['guest-1'], true);
+  assert.equal(rolled.maps.tavern.doors['guest-2'], false);
+  const residents = rolled.maps.tavern.tokens.filter((token) => token.role === 'resident');
+  assert.equal(residents.length, 4);
+  assert.equal(residents.filter((token) => /Taproom patron/.test(token.name)).length, 2);
+  assert.equal(residents.filter((token) => /Sleeping guest/.test(token.name) && token.sleeping).length, 1);
+  assert.equal(residents.find((token) => token.name === 'Barman').sleeping, false);
+  const highRoll = rollLocation(navigate(createInitialState(), 'tavern'), 'tavern', high);
+  assert.equal(highRoll.campaign.locations.tavern.residents, 13);
+  assert.equal(highRoll.campaign.locations.tavern.guestRoomsOccupied, 4);
+  assert.equal(highRoll.maps.tavern.tokens.filter((token) => token.role === 'resident' && token.sleeping).length, 4);
+  assert.ok(Object.values(highRoll.campaign.locations.tavern.roomLocks).every((lock) => lock.dc === 22 && lock.unlocked === false));
+});
+
+test('stable generation applies animal parity, stable-hand lighting, and door thresholds', () => {
+  const initial = createInitialState();
+  const rolled = rollLocation(initial, 'stable', randomSequence(0, high(), 0.5, 0.25));
+  const location = rolled.campaign.locations.stable;
+  assert.equal(location.defenseDc, 9);
+  assert.equal(location.unlocked, true);
+  assert.equal(location.stableHand, true);
+  assert.equal(location.lighting, 'bright');
+  assert.equal(location.residents, 8);
+  assert.equal(rolled.maps.stable.tokens.filter((token) => /Horse or mule/.test(token.name)).length, 5);
+  assert.equal(rolled.maps.stable.tokens.find((token) => token.name === 'Bodacious').sleeping, false);
+  assert.ok(rolled.maps.stable.tokens.some((token) => token.name === 'Stable hand' && !token.sleeping));
+  const highRoll = rollLocation(initial, 'stable', high);
+  assert.equal(highRoll.campaign.locations.stable.defenseDc, 16);
+  assert.equal(highRoll.campaign.locations.stable.unlocked, false);
+  assert.equal(highRoll.campaign.locations.stable.stableHand, false);
+  assert.equal(highRoll.campaign.locations.stable.lighting, 'dark');
+  assert.equal(highRoll.campaign.locations.stable.residents, 10);
+  assert.equal(highRoll.maps.stable.tokens.find((token) => token.name === 'Bodacious').sleeping, true);
+});
+
+test('general store generation keeps exactly three PDF cats and leaves entry unresolved', () => {
+  const initial = createInitialState();
+  const rolled = rollLocation(initial, 'general-store', high);
+  const location = rolled.campaign.locations['general-store'];
+  assert.equal(rolled.currentMapId, 'town');
+  assert.equal(location.defenseDc, 22);
+  assert.deepEqual(location.defenseRolls, [12]);
+  assert.equal(location.residents, 3);
+  assert.equal(location.unlocked, null);
+  assert.deepEqual(rolled.maps['general-store'].tokens.filter((token) => token.templateId === 'cat').map((token) => token.name), ['This', 'That', 'It']);
+  assert.equal(rolled.maps['general-store'].tokens.some((token) => /Shopkeeper|Whisker/.test(token.name)), false);
+  assert.match(location.generatedInventory, /Large wooden sled/);
+  assert.match(location.notes, /40 ft per round over snow/);
+});
+
+test('location defenses, residents, locks, inventory, and notes are customizable', () => {
   const state = navigate(createInitialState(), 'tavern');
-  const next = updateLocation(state, 'tavern', { defenseDc: 17, residents: 3, unlocked: true, inventory: 'Cocoa', notes: 'Sleeping patron' });
-  assert.deepEqual(next.campaign.locations.tavern, { defenseDc: 17, residents: 3, unlocked: true, inventory: 'Cocoa', notes: 'Sleeping patron', lastStealthCheck: null });
-  assert.throws(() => updateLocation(state, 'tavern', { residents: -1 }), /between 1 and 3/);
-  assert.throws(() => updateLocation(state, 'tavern', { residents: 4 }), /between 1 and 3/);
+  const next = updateLocation(state, 'tavern', { defenseDc: 17, residents: 3, unlocked: null, inventory: 'Cocoa', notes: 'Sleeping patron' });
+  assert.deepEqual(next.campaign.locations.tavern, {
+    ...state.campaign.locations.tavern,
+    defenseDc: 17,
+    residents: 3,
+    unlocked: null,
+    inventory: 'Cocoa',
+    notes: 'Sleeping patron',
+  });
+  assert.throws(() => updateLocation(state, 'tavern', { residents: -1 }), /0 to 99/);
+  assert.throws(() => updateLocation(state, 'tavern', { residents: 100 }), /0 to 99/);
+  assert.throws(() => updateLocation(state, 'tavern', { unlocked: 'yes' }), /true, false, or null/);
   assert.throws(() => updateLocation(state, 'town', { residents: 2 }), /campaign rules/);
+});
+
+test('external entry uses goblin modifiers and controls player navigation', () => {
+  const initial = createInitialState();
+  assert.throws(() => attemptEntry(initial, 'holly-house', null, 'town-sneako', high), /Roll the building defenses/);
+  const rolled = rollLocation(initial, 'holly-house', high);
+  assert.throws(() => attemptEntry(rolled, 'holly-house', null, 'missing', high), /Select a goblin/);
+  const playerView = setDmMode(rolled, false);
+  const failed = attemptEntry(playerView, 'holly-house', null, 'town-sneako', low);
+  assert.deepEqual(failed.campaign.locations['holly-house'].lastEntryCheck, {
+    scope: 'external', roomId: null, actorId: 'town-sneako', actorName: 'Sneako', roll: 1, modifier: 7, total: 8, dc: 22, success: false,
+  });
+  assert.equal(failed.campaign.locations['holly-house'].unlocked, false);
+  assert.throws(() => navigate(failed, 'holly-house'), /locked or unresolved/);
+  const succeeded = attemptEntry(playerView, 'holly-house', null, 'town-sneako', high);
+  assert.equal(succeeded.campaign.locations['holly-house'].lastEntryCheck.total, 27);
+  assert.equal(succeeded.campaign.locations['holly-house'].lastEntryCheck.success, true);
+  assert.equal(succeeded.campaign.locations['holly-house'].unlocked, true);
+  assert.equal(navigate(succeeded, 'holly-house').currentMapId, 'holly-house');
+  const defaultActor = attemptEntry(rolled, 'holly-house', null, null, high);
+  assert.equal(defaultActor.campaign.locations['holly-house'].lastEntryCheck.actorName, 'Stubtoe');
+  assert.equal(defaultActor.campaign.locations['holly-house'].lastEntryCheck.modifier, 0);
+  const tavern = createInitialState();
+  assert.equal(attemptEntry(tavern, 'tavern', null, null, high), tavern);
+});
+
+test('room entry rolls, manual overrides, and normalization keep doors and fog consistent', () => {
+  const rolled = rollLocation(navigate(createInitialState(), 'tavern'), 'tavern', high);
+  const failed = attemptEntry(rolled, 'tavern', 'guest-1', 'tavern-sneako', low);
+  assert.equal(failed.campaign.locations.tavern.lastEntryCheck.total, 8);
+  assert.equal(failed.campaign.locations.tavern.roomLocks['guest-1'].unlocked, false);
+  assert.equal(failed.maps.tavern.doors['guest-1'], false);
+  const succeeded = attemptEntry(rolled, 'tavern', 'guest-1', 'tavern-sneako', high);
+  assert.equal(succeeded.campaign.locations.tavern.lastEntryCheck.total, 27);
+  assert.equal(succeeded.campaign.locations.tavern.roomLocks['guest-1'].unlocked, true);
+  assert.equal(succeeded.maps.tavern.doors['guest-1'], true);
+  assert.equal(succeeded.maps.tavern.fog.includes(cellKey(0, 0)), false);
+  const locked = setRoomLock(succeeded, 'guest-1', false);
+  assert.equal(locked.maps.tavern.doors['guest-1'], false);
+  assert.equal(locked.maps.tavern.fog.includes(cellKey(0, 0)), true);
+  assert.throws(() => setDoor(locked, 'guest-1', true), /locked/);
+  const unresolved = setRoomLock(locked, 'guest-1', null);
+  assert.throws(() => setDoor(unresolved, 'guest-1', true), /unresolved/);
+  const manual = setRoomLock(unresolved, 'guest-1', true, 17);
+  assert.equal(manual.campaign.locations.tavern.roomLocks['guest-1'].dc, 17);
+  assert.equal(setDoor(manual, 'guest-1', true).maps.tavern.doors['guest-1'], true);
+  assert.throws(() => setRoomLock(manual, 'guest-1', 'yes'), /true, false, or null/);
+  assert.throws(() => setRoomLock(manual, 'guest-1', true, -1), /0 to 999/);
+  const offMap = rollLocation(createInitialState(), 'tavern', high);
+  const offMapEntry = attemptEntry(offMap, 'tavern', 'guest-1', 'town-sneako', high);
+  assert.equal(offMapEntry.currentMapId, 'town');
+  assert.equal(offMapEntry.maps.tavern.doors['guest-1'], true);
+  const stale = normalizeState({
+    ...succeeded,
+    campaign: {
+      ...succeeded.campaign,
+      locations: {
+        ...succeeded.campaign.locations,
+        tavern: {
+          ...succeeded.campaign.locations.tavern,
+          roomLocks: {
+            ...succeeded.campaign.locations.tavern.roomLocks,
+            'guest-1': { ...succeeded.campaign.locations.tavern.roomLocks['guest-1'], unlocked: false },
+          },
+        },
+      },
+    },
+  });
+  assert.equal(stale.maps.tavern.doors['guest-1'], false);
+  assert.equal(stale.maps.tavern.fog.includes(cellKey(0, 0)), true);
 });
 
 test('cozy checklist, special cozies, points, and outcomes follow the PDF', () => {
@@ -470,6 +651,95 @@ test('cozy checklist, special cozies, points, and outcomes follow the PDF', () =
   assert.match(cozyOutcome(setCozyPoints(state, 21)), /Success/);
   assert.match(cozyOutcome(setCozyPoints(state, 27)), /Great success/);
   assert.throws(() => setCozyPoints(state, -1), /0 to 999/);
+});
+
+test('cozy discovery uses Chapter 2 location and category chances', () => {
+  const cases = [
+    ['holly-house', 'general', 25],
+    ['holly-house', 'food', 25],
+    ['tavern', 'general', 50],
+    ['tavern', 'food', 75],
+    ['general-store', 'general', 50],
+    ['stable', 'general', 10],
+    ['stable', 'animal', 75],
+    ['stable', 'food', 10],
+  ];
+  for (const [mapId, category, chance] of cases) {
+    const succeeded = rollCozyDiscovery(createInitialState(), mapId, { category, kind: 'ordinary' }, low);
+    const discovery = succeeded.campaign.locations[mapId].cozyDiscovery;
+    assert.equal(discovery.roll, 1, mapId);
+    assert.equal(discovery.chance, chance, mapId);
+    assert.equal(discovery.success, true, mapId);
+    assert.equal(discovery.items.length, 1, mapId);
+    const failed = rollCozyDiscovery(createInitialState(), mapId, { category, kind: 'ordinary' }, high);
+    assert.equal(failed.campaign.locations[mapId].cozyDiscovery.roll, 100, mapId);
+    assert.equal(failed.campaign.locations[mapId].cozyDiscovery.chance, chance, mapId);
+    assert.equal(failed.campaign.locations[mapId].cozyDiscovery.success, false, mapId);
+    assert.deepEqual(failed.campaign.locations[mapId].cozyDiscovery.items, [], mapId);
+    assert.throws(() => rollCozyDiscovery(succeeded, mapId, { category, kind: 'ordinary' }, low), /already been determined/);
+  }
+  assert.throws(() => rollCozyDiscovery(createInitialState(), 'holly-house', { category: 'unknown' }), /general, food, or animal/);
+  assert.throws(() => rollCozyDiscovery(createInitialState(), 'holly-house', { kind: 'unknown' }), /valid cozy discovery type/);
+  assert.throws(() => rollCozyDiscovery(createInitialState(), 'town'), /cozy rules/);
+});
+
+test('cozy discovery distinguishes Appendix A specials and app-defined ordinary and shopping tables', () => {
+  const special = rollCozyDiscovery(createInitialState(), 'tavern', { category: 'food', kind: 'special' }, low).campaign.locations.tavern.cozyDiscovery;
+  assert.equal(special.items[0].special, true);
+  assert.equal(special.items[0].id, '3');
+  assert.equal(special.items[0].name, SPECIAL_COZY_OPTIONS.find((item) => item.id === '3').name);
+  const ordinary = rollCozyDiscovery(createInitialState(), 'holly-house', { kind: 'ordinary' }, low).campaign.locations['holly-house'].cozyDiscovery;
+  assert.equal(ordinary.items[0].name, ORDINARY_COZIES[0].name);
+  assert.equal(ordinary.items[0].special, false);
+  assert.equal(ordinary.items[0].shopping, false);
+  const shopping = rollCozyDiscovery(createInitialState(), 'general-store', { kind: 'shopping' }, low).campaign.locations['general-store'].cozyDiscovery;
+  assert.equal(shopping.items[0].id, REQUIRED_COZIES[0].id);
+  assert.equal(shopping.items[0].shopping, true);
+  const random = rollCozyDiscovery(createInitialState(), 'holly-house', { kind: 'random' }, randomSequence(0, high(), high())).campaign.locations['holly-house'].cozyDiscovery;
+  assert.equal(random.kind, 'shopping');
+  assert.equal(random.items[0].name, 'New stuffed toy');
+});
+
+test('collecting cozies preserves duplicates and checks off shopping-list items', () => {
+  let first = rollCozyDiscovery(createInitialState(), 'holly-house', { kind: 'ordinary' }, low);
+  first = collectCozy(first, 'holly-house', 0);
+  assert.deepEqual(first.campaign.inventory, ['Blanket']);
+  assert.equal(first.campaign.locations['holly-house'].cozyDiscovery.items[0].collected, true);
+  assert.throws(() => collectCozy(first, 'holly-house', 0), /already been collected/);
+  assert.throws(() => collectCozy(createInitialState(), 'holly-house', 0), /not inside/);
+  let second = rollCozyDiscovery(first, 'frost-house', { kind: 'ordinary' }, low);
+  second = collectCozy(second, 'frost-house', 0);
+  assert.deepEqual(second.campaign.inventory, ['Blanket', 'Blanket']);
+  assert.deepEqual(normalizeState(second).campaign.inventory, ['Blanket', 'Blanket']);
+  let shopping = rollCozyDiscovery(second, 'general-store', { kind: 'shopping' }, low);
+  shopping = collectCozy(shopping, 'general-store', 0);
+  assert.equal(shopping.campaign.cozy.required.blankets, true);
+  assert.deepEqual(shopping.campaign.inventory, ['Blanket', 'Blanket', 'Blankets']);
+});
+
+test('reset location generation clears rolls and doors but preserves custom tokens and collected loot', () => {
+  let state = rollLocation(navigate(createInitialState(), 'holly-house'), 'holly-house', high);
+  state = rollCozyDiscovery(state, 'holly-house', { kind: 'ordinary' }, low);
+  state = collectCozy(state, 'holly-house', 0);
+  state = updateLocation(state, 'holly-house', { inventory: 'DM inventory', notes: 'DM notes' });
+  const custom = addToken(state, { name: 'Custom creature', kind: 'npc', maxHp: 5, position: { x: 11, y: 7 } });
+  state = custom.state;
+  state = setRoomLock(state, 'bedroom', true);
+  state = setDoor(state, 'bedroom', true);
+  const reset = resetLocationGeneration(state);
+  const location = reset.campaign.locations['holly-house'];
+  assert.equal(location.defenseDc, null);
+  assert.equal(location.residents, null);
+  assert.equal(location.unlocked, null);
+  assert.equal(location.cozyDiscovery, null);
+  assert.equal(location.inventory, 'DM inventory');
+  assert.equal(location.notes, 'DM notes');
+  assert.deepEqual(reset.campaign.inventory, ['Blanket']);
+  assert.ok(reset.maps['holly-house'].tokens.some((token) => token.id === custom.token.id));
+  assert.ok(reset.maps['holly-house'].tokens.some((token) => token.id === 'holly-house-resident'));
+  assert.equal(reset.maps['holly-house'].doors.bedroom, false);
+  assert.equal(reset.maps['holly-house'].fog.includes(cellKey(0, 0)), true);
+  assert.throws(() => resetLocationGeneration(createInitialState(), 'town'), /generated rules/);
 });
 
 test('gubbin and special event tables use their PDF ranges', () => {
@@ -536,7 +806,8 @@ test('four quarters complete after two hours without auto-triggering Heat', () =
 });
 
 test('normalization round-trips campaign state and derives interior fog from doors', () => {
-  const opened = setDoor(navigate(createInitialState(), 'tavern'), 'guest-1', true);
+  const unlocked = setRoomLock(navigate(createInitialState(), 'tavern'), 'guest-1', true);
+  const opened = setDoor(unlocked, 'guest-1', true);
   const normalized = normalizeState(JSON.parse(JSON.stringify(opened)));
   assert.equal(normalized.maps.tavern.doors['guest-1'], true);
   assert.deepEqual(normalized.maps.tavern.fog, opened.maps.tavern.fog);
@@ -566,7 +837,7 @@ test('legacy local tables migrate town coordinates to the smaller grid', () => {
     timer: { elapsedSeconds: 12, running: false, startedAt: null },
   };
   const migrated = normalizeState(legacy);
-  assert.equal(migrated.version, 5);
+  assert.equal(migrated.version, 6);
   assert.equal(migrated.dmMode, false);
   assert.equal(migrated.maps.town.tokens[0].x, 3);
   assert.equal(migrated.maps.town.tokens[0].y, 3);
@@ -574,6 +845,33 @@ test('legacy local tables migrate town coordinates to the smaller grid', () => {
   assert.ok(migrated.maps.town.fog.includes(cellKey(3, 3)));
   assert.equal(migrated.timer.elapsedSeconds, 12);
   assert.equal(migrated.campaign.pursuitLevel, 2);
+});
+
+test('legacy built-in creatures regain roles needed by Chapter 2 generation', () => {
+  const current = createInitialState();
+  const legacy = {
+    version: 1,
+    currentMapId: 'tavern',
+    dmMode: true,
+    nextTokenId: 100,
+    maps: {
+      tavern: {
+        ...current.maps.tavern,
+        tokens: current.maps.tavern.tokens.map((token) => {
+          const copy = { ...token };
+          delete copy.role;
+          return copy;
+        }),
+      },
+    },
+  };
+  const migrated = normalizeState(legacy);
+  assert.equal(migrated.maps.tavern.tokens.find((token) => token.id === 'tavern-barman').role, 'resident');
+  assert.equal(migrated.maps.tavern.tokens.find((token) => token.id === 'tavern-cat-cinder').role, 'ambient');
+  const rolled = rollLocation(migrated, 'tavern', low);
+  assert.equal(rolled.maps.tavern.tokens.filter((token) => token.name === 'Barman').length, 1);
+  assert.equal(rolled.maps.tavern.tokens.filter((token) => token.role === 'resident').length, 4);
+  assert.ok(rolled.maps.tavern.tokens.some((token) => token.id === 'tavern-cat-cinder'));
 });
 
 test('version 3 saves scale town tokens and fog without losing residents or coverage', () => {
@@ -598,14 +896,14 @@ test('version 3 saves scale town tokens and fog without losing residents or cove
     },
   };
   const migrated = normalizeState(version3);
-  assert.equal(migrated.version, 5);
+  assert.equal(migrated.version, 6);
   assert.equal(migrated.maps.town.tokens[0].x, 10);
   assert.equal(migrated.maps.town.tokens[0].y, 10);
   assert.equal(migrated.maps.town.fog.length, 600);
   assert.equal(migrated.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').sleeping, true);
 });
 
-test('version 4 saves gain ambient creatures, residents, and hidden magic without losing custom tokens', () => {
+test('version 4 saves gain ambient creatures, baseline residents, and hidden magic without losing custom tokens', () => {
   const current = createInitialState();
   const custom = { id: 'custom-goblin', name: 'Custom', kind: 'player', x: 0, y: 0, hp: 3, maxHp: 9, color: '#55c7b4' };
   const version4 = {
@@ -625,12 +923,64 @@ test('version 4 saves gain ambient creatures, residents, and hidden magic withou
     campaign: { ...current.campaign, magicItems: undefined },
   };
   const migrated = normalizeState(version4);
-  assert.equal(migrated.version, 5);
+  assert.equal(migrated.version, 6);
   assert.equal(migrated.maps.town.tokens.find((token) => token.id === custom.id).hp, 3);
   assert.ok(migrated.maps.town.tokens.filter((token) => token.templateId === 'cat').length >= 8);
-  assert.ok(migrated.maps['holly-house'].tokens.some((token) => token.id === 'holly-house-resident-2'));
+  assert.ok(migrated.maps['holly-house'].tokens.some((token) => token.id === 'holly-house-resident'));
+  assert.equal(migrated.maps['holly-house'].tokens.some((token) => token.id === 'holly-house-resident-2'), false);
   assert.ok(migrated.maps['holly-house'].tokens.some((token) => token.templateId === 'cat'));
   assert.equal(migrated.campaign.magicItems['holly-house'].status, 'hidden');
+});
+
+test('version 5 saves migrate to Chapter 2 without losing custom tokens or campaign progress', () => {
+  const current = createInitialState();
+  const custom = { id: 'custom-goblin', name: 'Custom', kind: 'player', x: 0, y: 0, hp: 3, maxHp: 9, color: '#55c7b4' };
+  const customStore = { id: 'custom-store', name: 'Store custom', kind: 'npc', x: 11, y: 7, hp: 4, maxHp: 4, color: '#d7aa5b' };
+  const obsolete = (id, name, x, templateId = null) => ({ id, name, kind: 'npc', templateId, x, y: 7, hp: 11, maxHp: 11, color: '#d7aa5b' });
+  const version5 = {
+    ...current,
+    version: 5,
+    maps: {
+      ...current.maps,
+      town: { ...current.maps.town, tokens: [...current.maps.town.tokens, custom] },
+      'general-store': {
+        ...current.maps['general-store'],
+        tokens: [
+          ...current.maps['general-store'].tokens,
+          customStore,
+          obsolete('general-store-shopkeeper', 'Shopkeeper', 0),
+          obsolete('general-store-cat-whisker', 'Whisker', 1, 'cat'),
+        ],
+      },
+    },
+    campaign: {
+      ...current.campaign,
+      weather: 'blizzard',
+      inventory: ['Keep me'],
+      locations: Object.fromEntries(Object.entries(current.campaign.locations).map(([mapId, location]) => [mapId, {
+        defenseDc: location.defenseDc,
+        residents: location.residents,
+        unlocked: location.unlocked,
+        inventory: location.inventory,
+        notes: location.notes,
+        lastStealthCheck: location.lastStealthCheck,
+      }])),
+    },
+  };
+  const migrated = normalizeState(version5);
+  assert.equal(migrated.version, 6);
+  assert.equal(migrated.campaign.weather, 'blizzard');
+  assert.deepEqual(migrated.campaign.inventory, ['Keep me']);
+  assert.equal(migrated.maps.town.tokens.find((token) => token.id === custom.id).hp, 3);
+  assert.ok(migrated.maps['general-store'].tokens.some((token) => token.id === customStore.id));
+  assert.equal(migrated.maps['general-store'].tokens.some((token) => token.id === 'general-store-shopkeeper'), false);
+  assert.equal(migrated.maps['general-store'].tokens.some((token) => token.id === 'general-store-cat-whisker'), false);
+  assert.deepEqual(migrated.maps['general-store'].tokens.filter((token) => token.templateId === 'cat').map((token) => token.name), ['This', 'That', 'It']);
+  assert.deepEqual(migrated.campaign.locations['general-store'].defenseRolls, []);
+  assert.equal(migrated.campaign.locations['general-store'].cozyDiscovery, null);
+  assert.equal(migrated.campaign.locations['general-store'].lastEntryCheck, null);
+  assert.equal(migrated.campaign.locations['general-store'].roomLocks.stockroom.unlocked, true);
+  assert.equal(migrated.campaign.locations.tavern.roomLocks['guest-1'].unlocked, null);
 });
 
 test('Heat and Urge data cover every requested condition with valid town positions', () => {
@@ -987,7 +1337,7 @@ test('version 2 saves gain new mechanics without losing campaign progress', () =
     countdown: { durationSeconds: 10800, remainingSeconds: 10800, running: false, startedAt: null, label: '3 hours', effect: 'failure' },
   };
   const migrated = normalizeState(version2);
-  assert.equal(migrated.version, 5);
+  assert.equal(migrated.version, 6);
   assert.equal(migrated.campaign.weather, 'blizzard');
   assert.equal(migrated.campaign.pursuitLevel, 7);
   assert.equal(migrated.campaign.forcedOutcome, null);

@@ -3049,12 +3049,14 @@ body.player-view {
 }
 
 .magic-controls,
-.resident-controls {
+.resident-controls,
+.cozy-discovery {
   margin-top: 12px;
 }
 
 .magic-controls h3,
-.resident-controls h3 {
+.resident-controls h3,
+.cozy-discovery h3 {
   margin-bottom: 6px;
   color: var(--text);
   font-size: 11px;
@@ -3120,6 +3122,92 @@ body.player-view {
 
 .stealth-result.failure {
   border-color: rgba(228, 111, 97, 0.45);
+}
+
+.lock-summary {
+  margin: 8px 0;
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  color: var(--muted);
+  background: rgba(0, 0, 0, 0.12);
+  font-size: 10px;
+}
+
+.lock-summary strong {
+  color: var(--text);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.lock-summary.unlocked {
+  border-color: rgba(85, 199, 180, 0.45);
+}
+
+.lock-summary.locked {
+  border-color: rgba(228, 111, 97, 0.5);
+}
+
+.lock-summary.unresolved {
+  border-style: dashed;
+}
+
+.cozy-discovery .button,
+.door-lock-row button,
+.cozy-item button {
+  margin-top: 5px;
+}
+
+.cozy-item {
+  margin-top: 6px;
+  padding: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--text);
+  background: rgba(111, 159, 146, 0.06);
+  font-size: 9px;
+}
+
+.cozy-item small {
+  margin-top: 3px;
+  display: block;
+  color: var(--muted);
+  font-size: 8px;
+}
+
+.cozy-item button,
+.door-lock-row button {
+  padding: 6px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  color: var(--text);
+  background: rgba(111, 159, 146, 0.08);
+  font-size: 8px;
+}
+
+.door-lock-row {
+  margin-top: 7px;
+}
+
+.door-lock-row > button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+}
+
+.door-lock-row > div {
+  display: flex;
+  gap: 5px;
 }
 
 .token-inspector {

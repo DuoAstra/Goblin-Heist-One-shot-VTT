@@ -4,7 +4,9 @@ import {
   GUBBINS,
   HEAT_CONDITIONS,
   MAPS,
+  ORDINARY_COZIES,
   REQUIRED_COZIES,
+  SPECIAL_COZY_OPTIONS,
   SPECIAL_EVENTS,
   WEATHER,
   getAdventurer,
@@ -12,7 +14,7 @@ import {
   getMapDefinition,
 } from './data.js';
 
-export const STATE_VERSION = 5;
+export const STATE_VERSION = 6;
 export const TOKEN_KINDS = new Set(['player', 'enemy', 'npc']);
 
 const defaultColors = { player: '#55c7b4', enemy: '#e46f61', npc: '#d7aa5b' };
@@ -59,6 +61,13 @@ function fogForDoors(map, doors) {
   return map.doorRooms.filter((room) => !doors[room.id]).flatMap(keysInRect);
 }
 
+function doorsForLocks(map, doors, roomLocks) {
+  return Object.fromEntries(map.doorRooms.map((room) => [
+    room.id,
+    roomLocks[room.id]?.unlocked === true && Boolean(doors[room.id]),
+  ]));
+}
+
 function keysAround(token, radius, mapId) {
   const grid = getMapDefinition(mapId).grid;
   const keys = [];
@@ -82,11 +91,20 @@ function startingFog(map) {
 }
 
 function initialLocation(map) {
-  const residentCount = map.tokens.filter((token) => token.kind !== 'player' && token.sleeping).length;
   return {
     defenseDc: null,
-    residents: Math.max(1, Math.min(3, residentCount)),
-    unlocked: map.rules?.externalUnlocked ?? false,
+    defenseRolls: [],
+    residents: map.id === 'general-store' ? 3 : null,
+    unlocked: map.rules?.externalUnlocked ?? null,
+    roomLocks: Object.fromEntries(map.doorRooms.map((room) => [room.id, map.id === 'tavern'
+      ? { dc: null, unlocked: null, rolls: [] }
+      : { dc: null, unlocked: true, rolls: [] }])),
+    generatedInventory: map.rules?.inventory ?? '',
+    cozyDiscovery: null,
+    lastEntryCheck: null,
+    stableHand: false,
+    lighting: null,
+    guestRoomsOccupied: null,
     inventory: map.rules?.inventory ?? '',
     notes: map.rules?.special ?? '',
     lastStealthCheck: null,
@@ -166,11 +184,15 @@ function updateCampaign(state, update) {
 }
 
 export function navigate(state, mapId) {
-  if (!getMapDefinition(mapId)) {
+  const definition = getMapDefinition(mapId);
+  if (!definition) {
     throw new Error('That location does not exist.');
   }
   if (state.campaign.heat?.chaseActive && mapId !== 'town') {
     throw new Error('The final Adventurer Pursuit must take place through town.');
+  }
+  if (definition.parent && mapId !== state.currentMapId && !state.dmMode && state.campaign.locations[mapId]?.unlocked !== true) {
+    throw new Error('Entry is locked or unresolved. Ask the DM to resolve the building defenses.');
   }
   return { ...state, currentMapId: mapId };
 }
@@ -483,14 +505,87 @@ export function missUrge(state) {
   });
 }
 
-export function setDoor(state, roomId, open) {
-  const mapId = state.currentMapId;
+function setMapDoor(state, mapId, roomId, open) {
   const definition = getMapDefinition(mapId);
   if (definition.fogMode !== 'rooms' || !definition.doorRooms.some((room) => room.id === roomId)) {
     throw new Error('That door is not on this map.');
   }
+  const lock = state.campaign.locations[mapId]?.roomLocks?.[roomId];
+  if (open && lock && lock.unlocked !== true) {
+    throw new Error(lock.unlocked === false ? 'That door is locked. Attempt entry or unlock it in the DM dashboard.' : 'That door’s defenses are unresolved. Ask the DM to roll them.');
+  }
   const doors = { ...state.maps[mapId].doors, [roomId]: Boolean(open) };
   return updateMap(state, mapId, { doors, fog: fogForDoors(definition, doors) });
+}
+
+export function setDoor(state, roomId, open) {
+  return setMapDoor(state, state.currentMapId, roomId, open);
+}
+
+export function setRoomLock(state, roomId, unlocked, dc) {
+  const mapId = state.currentMapId;
+  const definition = getMapDefinition(mapId);
+  if (!definition.doorRooms.some((room) => room.id === roomId)) throw new Error('That door is not on this map.');
+  if (unlocked !== null && typeof unlocked !== 'boolean') throw new Error('Lock state must be true, false, or null.');
+  if (dc !== undefined && dc !== null && (!Number.isInteger(dc) || dc < 0 || dc > 999)) throw new Error('dc must be a whole number from 0 to 999.');
+  const location = state.campaign.locations[mapId];
+  const current = location.roomLocks[roomId];
+  const next = updateCampaign(state, {
+    locations: {
+      ...state.campaign.locations,
+      [mapId]: {
+        ...location,
+        roomLocks: {
+          ...location.roomLocks,
+          [roomId]: { ...current, unlocked, dc: dc === undefined ? current.dc : dc },
+        },
+      },
+    },
+  });
+  return unlocked === true ? next : setMapDoor(next, mapId, roomId, false);
+}
+
+export function attemptEntry(state, mapId = state.currentMapId, roomId = null, actorId = null, random = Math.random) {
+  const definition = getMapDefinition(mapId);
+  const location = state.campaign.locations[mapId];
+  if (!definition?.parent || !location) throw new Error('That building does not have entry rules.');
+  if (roomId && !definition.doorRooms.some((room) => room.id === roomId)) throw new Error('That door is not on this map.');
+  const lock = roomId ? location.roomLocks[roomId] : location;
+  if (lock.unlocked === true) return state;
+  const dc = roomId ? lock.dc ?? location.defenseDc : location.defenseDc;
+  if (!Number.isInteger(dc)) throw new Error('Roll the building defenses before attempting entry.');
+  const actors = state.maps[state.currentMapId]?.tokens ?? [];
+  const actor = actorId
+    ? actors.find((token) => token.id === actorId && token.kind === 'player')
+    : actors.find((token) => token.kind === 'player') ?? null;
+  if (actorId && !actor) throw new Error('Select a goblin on this map for the entry check.');
+  const modifier = actor ? Number.isInteger(actor.entry) ? actor.entry : getCharacterTemplate(actor.templateId)?.entry ?? 0 : 0;
+  const roll = Math.floor(random() * 20) + 1;
+  const total = roll + modifier;
+  const success = total >= dc;
+  const lastEntryCheck = {
+    scope: roomId ?? 'external',
+    roomId,
+    actorId: actor?.id ?? null,
+    actorName: actor?.name ?? 'DM',
+    roll,
+    modifier,
+    total,
+    dc,
+    success,
+  };
+  const nextLocation = roomId
+    ? {
+      ...location,
+      roomLocks: { ...location.roomLocks, [roomId]: { ...lock, unlocked: success } },
+      lastEntryCheck,
+    }
+    : { ...location, unlocked: success, lastEntryCheck };
+  let next = updateCampaign(state, {
+    locations: { ...state.campaign.locations, [mapId]: nextLocation },
+  });
+  if (roomId && success) next = setMapDoor(next, mapId, roomId, true);
+  return next;
 }
 
 export function setTokenSleep(state, tokenId, sleeping) {
@@ -519,7 +614,7 @@ export function rollStealthCheck(state, residentId, actorId = null, random = Mat
   if (!actor) throw new Error('Select a goblin on this map for the stealth check.');
   const location = state.campaign.locations[mapId];
   const residents = location?.residents ?? map.tokens.filter((token) => token.kind !== 'player' && token.sleeping).length;
-  const dc = 10 + Math.max(1, Math.min(3, residents));
+  const dc = 10 + Math.max(0, Math.min(99, residents));
   const modifier = Number.isInteger(actor.stealth) ? actor.stealth : getCharacterTemplate(actor.templateId)?.stealth ?? 0;
   const roll = Math.floor(random() * 20) + 1;
   const total = roll + modifier;
@@ -591,21 +686,24 @@ export function setAllFog(state, hidden) {
   return updateMap(state, mapId, { fog: hidden ? allCellKeys(mapId) : [] });
 }
 
-function firstOpenCell(tokens, mapId) {
+function firstOpenCell(tokens, mapId, { roomId = null, includeRooms = false } = {}) {
   const definition = getMapDefinition(mapId);
   const grid = definition.grid;
   const occupied = new Set(tokens.map((token) => cellKey(token.x, token.y)));
+  if (definition.magicItem) occupied.add(cellKey(definition.magicItem.x, definition.magicItem.y));
   for (const portal of [...definition.houses, ...definition.exits]) {
     keysInRect(portal).forEach((key) => occupied.add(key));
   }
   for (const room of definition.doorRooms) {
-    keysInRect(room).forEach((key) => occupied.add(key));
+    if (!includeRooms && !roomId) keysInRect(room).forEach((key) => occupied.add(key));
     occupied.add(cellKey(room.door.x, room.door.y));
   }
+  const room = roomId ? definition.doorRooms.find((candidate) => candidate.id === roomId) : null;
+  if (roomId && !room) throw new Error('That room is not on this map.');
   const cells = [];
   for (let y = 0; y < grid.rows; y += 1) {
     for (let x = 0; x < grid.columns; x += 1) {
-      cells.push({ x, y });
+      if (!room || isInRect(x, y, room)) cells.push({ x, y });
     }
   }
   cells.sort((a, b) => {
@@ -636,14 +734,20 @@ export function addToken(state, details) {
   const mapId = state.currentMapId;
   const definition = getMapDefinition(mapId);
   const map = state.maps[mapId];
-  const position = firstOpenCell(map.tokens, mapId);
+  const requested = details.position;
+  const occupied = map.tokens.some((token) => token.x === requested?.x && token.y === requested?.y);
+  const position = requested && isValidCell(requested.x, requested.y, mapId) && !occupied
+    ? { x: requested.x, y: requested.y }
+    : firstOpenCell(map.tokens, mapId, { roomId: details.roomId ?? null, includeRooms: details.includeRooms === true });
   const id = `token-${state.nextTokenId}`;
+  const role = ['player', 'resident', 'ambient', 'custom'].includes(details.role) ? details.role : kind === 'player' ? 'player' : 'custom';
   const color = typeof details.color === 'string' && /^#[0-9a-f]{6}$/i.test(details.color) ? details.color : defaultColors[kind];
   const token = {
     id,
     templateId: typeof details.templateId === 'string' ? details.templateId.slice(0, 80) : null,
     name,
     kind,
+    role,
     ...position,
     hp: maxHp,
     maxHp,
@@ -651,6 +755,7 @@ export function addToken(state, details) {
     ac: Number.isInteger(details.ac) ? details.ac : null,
     speed: Number.isInteger(details.speed) ? details.speed : null,
     stealth: Number.isInteger(details.stealth) ? Math.max(-5, Math.min(20, details.stealth)) : 0,
+    entry: Number.isInteger(details.entry) ? Math.max(-5, Math.min(20, details.entry)) : 0,
     ability: String(details.ability ?? '').slice(0, 300),
     exhaustion: Number.isInteger(details.exhaustion) ? Math.max(0, Math.min(6, details.exhaustion)) : 0,
     sleeping: details.sleeping === true,
@@ -688,6 +793,7 @@ export function addCampaignCharacter(state, templateId) {
     ac: template.ac,
     speed: template.speed,
     stealth: template.stealth ?? 0,
+    entry: template.entry ?? 0,
     ability: template.ability,
     sleeping: template.sleeping ?? false,
   });
@@ -785,13 +891,14 @@ export function updateLocation(state, mapId, patch) {
   }
   if (Object.hasOwn(patch, 'residents')) {
     const value = patch.residents;
-    if (value !== null && (!Number.isInteger(value) || value < 1 || value > 3)) {
-      throw new Error('residents must be between 1 and 3.');
+    if (value !== null && (!Number.isInteger(value) || value < 0 || value > 99)) {
+      throw new Error('residents must be a whole number from 0 to 99.');
     }
     next.residents = value;
   }
   if (Object.hasOwn(patch, 'unlocked')) {
-    next.unlocked = Boolean(patch.unlocked);
+    if (patch.unlocked !== null && typeof patch.unlocked !== 'boolean') throw new Error('Lock state must be true, false, or null.');
+    next.unlocked = patch.unlocked;
   }
   for (const field of ['inventory', 'notes']) {
     if (Object.hasOwn(patch, field)) {
@@ -801,30 +908,234 @@ export function updateLocation(state, mapId, patch) {
   return updateCampaign(state, { locations: { ...state.campaign.locations, [mapId]: next } });
 }
 
-function rollFormula(formula, random) {
-  if (Number.isInteger(formula.fixed)) {
-    return formula.fixed;
+function rollFormulaDetails(formula, random) {
+  if (Number.isInteger(formula.fixed)) return { total: formula.fixed, rolls: [] };
+  const rolls = Array.from({ length: formula.count }, () => Math.floor(random() * formula.sides) + 1);
+  return { total: (formula.modifier ?? 0) + rolls.reduce((total, roll) => total + roll, 0), rolls };
+}
+
+function residentDetails(name, options = {}) {
+  return {
+    name,
+    kind: 'npc',
+    maxHp: 11,
+    color: '#d7aa5b',
+    ac: 12,
+    speed: 30,
+    stealth: 1,
+    entry: 1,
+    ability: 'Villager',
+    sleeping: true,
+    ...options,
+  };
+}
+
+function replaceResidents(state, mapId, residents) {
+  const currentMapId = state.currentMapId;
+  const map = state.maps[mapId];
+  let next = updateMap(state, mapId, { tokens: map.tokens.filter((token) => token.role !== 'resident') });
+  if (currentMapId !== mapId) next = { ...next, currentMapId: mapId };
+  for (const resident of residents) {
+    next = addToken(next, { ...resident, role: 'resident', includeRooms: Boolean(resident.roomId), roomId: resident.roomId ?? null }).state;
   }
-  let total = formula.modifier ?? 0;
-  for (let index = 0; index < formula.count; index += 1) {
-    total += Math.floor(random() * formula.sides) + 1;
+  return currentMapId === mapId ? next : { ...next, currentMapId };
+}
+
+function shuffled(items, random) {
+  const next = [...items];
+  for (let index = next.length - 1; index > 0; index -= 1) {
+    const target = Math.floor(random() * (index + 1));
+    [next[index], next[target]] = [next[target], next[index]];
   }
-  return total;
+  return next;
+}
+
+function generatedInventory(mapId, residents, definition) {
+  if (mapId === 'tavern') return 'Stuffed owlbear toy ×1 · Hot water bottles · Bedding · Drinks · Fully stocked kitchen · 50% cozy discovery, 75% food related.';
+  if (mapId === 'stable') return 'Horse blankets · Hay · Apples and carrots · Manure · Bodacious’s warm blanket ×1 · 10% cozy discovery, 75% animal related.';
+  if (mapId === 'general-store') return definition.rules.inventory;
+  return `${Math.ceil(residents / 2)} blankets · ${residents} pillows · 25% chance of another specific or special cozy.`;
 }
 
 export function rollLocation(state, mapId = state.currentMapId, random = Math.random) {
   const definition = getMapDefinition(mapId);
-  if (!definition?.rules) {
-    throw new Error('That location does not have rollable rules.');
+  if (!definition?.rules) throw new Error('That location does not have rollable rules.');
+  const location = state.campaign.locations[mapId];
+  if (location.defenseDc !== null) throw new Error('Defenses have already been rolled for this building. Reset its generated rolls first.');
+  const defense = rollFormulaDetails(definition.rules.defense, random);
+  const ones = defense.rolls.includes(1);
+  const residents = [];
+  let residentCount = 0;
+  let unlocked = false;
+  let stableHand = false;
+  let lighting = null;
+  let guestRoomsOccupied = null;
+  let roomLocks = {};
+
+  if (mapId === 'tavern') {
+    const taproomCount = rollFormulaDetails({ count: 2, sides: 4, modifier: 1 }, random).total;
+    guestRoomsOccupied = rollFormulaDetails({ count: 1, sides: 4 }, random).total;
+    residents.push(residentDetails('Barman', { sleeping: false, ability: 'Barman · Taproom resident' }));
+    for (let index = 1; index < taproomCount; index += 1) {
+      residents.push(residentDetails(`Taproom patron ${index}`, { sleeping: false, ability: 'Villager · Taproom patron' }));
+    }
+    const guestRooms = shuffled(definition.doorRooms.filter((room) => room.id.startsWith('guest-')), random).slice(0, guestRoomsOccupied);
+    for (const room of guestRooms) {
+      residents.push(residentDetails(`Sleeping guest · ${room.name}`, { roomId: room.id, sleeping: true, ability: 'Villager · Sleeping guest' }));
+    }
+    residentCount = taproomCount + guestRoomsOccupied;
+    unlocked = true;
+    roomLocks = Object.fromEntries(definition.doorRooms.map((room) => {
+      const roll = rollFormulaDetails(definition.rules.defense, random);
+      return [room.id, { dc: roll.total, unlocked: roll.total < 10, rolls: roll.rolls }];
+    }));
+  } else if (mapId === 'stable') {
+    const animalCount = rollFormulaDetails({ count: 2, sides: 4 }, random).total;
+    stableHand = ones;
+    lighting = stableHand ? 'bright' : 'dark';
+    residents.push(residentDetails('Bodacious', {
+      templateId: 'bodacious', maxHp: 19, color: '#e58fa8', ac: 10, speed: 30, stealth: -1,
+      ability: 'Large temperamental pig · Exceptionally warm blanket', sleeping: animalCount % 2 === 0,
+    }));
+    residents.push(residentDetails('Guard mastiff', {
+      templateId: 'mastiff', kind: 'enemy', maxHp: 5, color: '#e46f61', ac: 12, speed: 40, stealth: 2,
+      ability: 'Excitable guard mastiff', sleeping: false,
+    }));
+    for (let index = 0; index < animalCount; index += 1) {
+      residents.push(residentDetails(`Horse or mule ${index + 1}`, {
+        maxHp: 13, color: '#b8a98a', speed: 50, stealth: 0, ability: 'Stable horse or mule', sleeping: false,
+      }));
+    }
+    if (stableHand) residents.push(residentDetails('Stable hand', { sleeping: false, ability: 'Villager · Working late · Brightly lit stable' }));
+    residentCount = 2 + animalCount + (stableHand ? 1 : 0);
+    unlocked = defense.total < 10;
+  } else if (mapId === 'general-store') {
+    residentCount = 3;
+    unlocked = null;
+  } else {
+    const houseCount = rollFormulaDetails({ count: 1, sides: 6 }, random).total;
+    for (let index = 0; index < houseCount; index += 1) {
+      residents.push(residentDetails(`Resident ${index + 1}`, {
+        sleeping: !ones,
+        ability: ones ? 'Villager · Awake after the defense roll' : 'Villager · Sleeping resident',
+      }));
+    }
+    residentCount = houseCount;
+    unlocked = defense.total < 10;
   }
-  const defenseDc = rollFormula(definition.rules.defense, random);
-  const residents = initialLocation(definition).residents;
-  const unlocked = definition.rules.externalUnlocked
-    ? true
-    : Number.isInteger(definition.rules.unlockedBelow)
-      ? defenseDc < definition.rules.unlockedBelow
-      : false;
-  return updateLocation(state, mapId, { defenseDc, residents, unlocked });
+
+  if (mapId !== 'tavern') {
+    roomLocks = Object.fromEntries(definition.doorRooms.map((room) => [room.id, { dc: defense.total, unlocked: true, rolls: [] }]));
+  }
+  const generated = replaceResidents(state, mapId, residents);
+  const doors = doorsForLocks(definition, generated.maps[mapId].doors, roomLocks);
+  const next = updateMap(generated, mapId, { doors, fog: fogForDoors(definition, doors) });
+  return updateCampaign(next, {
+    locations: {
+      ...next.campaign.locations,
+      [mapId]: {
+        ...next.campaign.locations[mapId],
+        defenseDc: defense.total,
+        defenseRolls: defense.rolls,
+        residents: residentCount,
+        unlocked,
+        roomLocks,
+        generatedInventory: generatedInventory(mapId, residentCount, definition),
+        stableHand,
+        lighting,
+        guestRoomsOccupied,
+        lastEntryCheck: null,
+        lastStealthCheck: null,
+      },
+    },
+  });
+}
+
+export function resetLocationGeneration(state, mapId = state.currentMapId) {
+  const definition = getMapDefinition(mapId);
+  if (!definition?.parent) throw new Error('That location does not have generated rules.');
+  const location = state.campaign.locations[mapId];
+  const map = state.maps[mapId];
+  const kept = map.tokens.filter((token) => token.role !== 'resident');
+  const ids = new Set(kept.map((token) => token.id));
+  const occupied = new Set(kept.map((token) => cellKey(token.x, token.y)));
+  const residents = definition.tokens.filter((token) => {
+    const key = cellKey(token.x, token.y);
+    if (token.role !== 'resident' || ids.has(token.id) || occupied.has(key)) return false;
+    ids.add(token.id);
+    occupied.add(key);
+    return true;
+  }).map((token) => ({ ...token }));
+  const doors = createDoors(definition);
+  const next = updateMap(state, mapId, { tokens: [...kept, ...residents], doors, fog: fogForDoors(definition, doors) });
+  return updateCampaign(next, {
+    locations: {
+      ...next.campaign.locations,
+      [mapId]: { ...initialLocation(definition), inventory: location.inventory, notes: location.notes },
+    },
+  });
+}
+
+function cozyPool(kind, category) {
+  const pool = kind === 'special' ? SPECIAL_COZY_OPTIONS : kind === 'ordinary' ? ORDINARY_COZIES : REQUIRED_COZIES;
+  if (category === 'general') return pool;
+  const filtered = pool.filter((item) => item.tags?.includes(category));
+  return filtered.length ? filtered : pool;
+}
+
+export function rollCozyDiscovery(state, mapId = state.currentMapId, options = {}, random = Math.random) {
+  const definition = getMapDefinition(mapId);
+  const location = state.campaign.locations[mapId];
+  if (!definition?.parent || !location) throw new Error('That location does not have cozy rules.');
+  if (location.cozyDiscovery) throw new Error('Cozy contents have already been determined. Reset its generated rolls first.');
+  const category = options.category ?? 'general';
+  if (!['general', 'food', 'animal'].includes(category)) throw new Error('Choose general, food, or animal cozy rules.');
+  const requestedKind = options.kind ?? 'random';
+  if (!['random', 'special', 'ordinary', 'shopping'].includes(requestedKind)) throw new Error('Choose a valid cozy discovery type.');
+  const rules = definition.cozyRules ?? { chance: 25, boostCategory: null, boostChance: 25 };
+  const chance = rules.boostCategory === category ? rules.boostChance : rules.chance;
+  const roll = Math.floor(random() * 100) + 1;
+  const success = roll <= chance;
+  let kind = requestedKind;
+  let items = [];
+  if (success) {
+    if (kind === 'random') kind = ['special', 'ordinary', 'shopping'][Math.floor(random() * 3)];
+    const pool = cozyPool(kind, category);
+    const item = pool[Math.floor(random() * pool.length)];
+    items = [{
+      id: item.id ?? null,
+      name: item.name,
+      special: kind === 'special',
+      shopping: kind === 'shopping',
+      collected: false,
+    }];
+  }
+  return updateCampaign(state, {
+    locations: {
+      ...state.campaign.locations,
+      [mapId]: { ...location, cozyDiscovery: { roll, chance, category, kind, success, items } },
+    },
+  });
+}
+
+export function collectCozy(state, mapId = state.currentMapId, itemIndex = 0) {
+  const location = state.campaign.locations[mapId];
+  const discovery = location?.cozyDiscovery;
+  const item = discovery?.items?.[itemIndex];
+  if (!discovery?.success || !item) throw new Error('That cozy is not inside this location.');
+  if (item.collected) throw new Error('That cozy has already been collected.');
+  const items = discovery.items.map((candidate, index) => index === itemIndex ? { ...candidate, collected: true } : candidate);
+  const required = item.shopping && REQUIRED_COZIES.some((candidate) => candidate.id === item.id)
+    ? { ...state.campaign.cozy.required, [item.id]: true }
+    : state.campaign.cozy.required;
+  return updateCampaign(state, {
+    inventory: [...state.campaign.inventory, item.name],
+    cozy: { ...state.campaign.cozy, required },
+    locations: {
+      ...state.campaign.locations,
+      [mapId]: { ...location, cozyDiscovery: { ...discovery, items } },
+    },
+  });
 }
 
 export function setCozyRequired(state, itemId, completed) {
@@ -1008,6 +1319,7 @@ function normalizeToken(token, mapId) {
     templateId: typeof token.templateId === 'string' ? token.templateId.slice(0, 80) : null,
     name: String(token.name ?? 'Unnamed').trim().slice(0, 40) || 'Unnamed',
     kind: token.kind,
+    role: ['player', 'resident', 'ambient', 'custom'].includes(token.role) ? token.role : token.kind === 'player' ? 'player' : 'custom',
     x: token.x,
     y: token.y,
     hp: Number.isFinite(hp) ? Math.max(0, Math.min(maxHp, hp)) : maxHp,
@@ -1016,6 +1328,7 @@ function normalizeToken(token, mapId) {
     ac: Number.isInteger(token.ac) ? token.ac : null,
     speed: Number.isInteger(token.speed) ? token.speed : null,
     stealth: Number.isInteger(token.stealth) ? Math.max(-5, Math.min(20, token.stealth)) : getCharacterTemplate(token.templateId)?.stealth ?? 0,
+    entry: Number.isInteger(token.entry) ? Math.max(-5, Math.min(20, token.entry)) : getCharacterTemplate(token.templateId)?.entry ?? 0,
     ability: String(token.ability ?? '').slice(0, 300),
     exhaustion: Number.isInteger(token.exhaustion) ? Math.max(0, Math.min(6, token.exhaustion)) : 0,
     sleeping: token.sleeping === true,
@@ -1123,7 +1436,7 @@ function normalizeStealthCheck(check) {
   if (!check || typeof check.actorId !== 'string' || typeof check.residentId !== 'string' || !Number.isInteger(check.roll) || check.roll < 1 || check.roll > 20 || !Number.isInteger(check.modifier)) return null;
   const modifier = Math.max(-5, Math.min(20, check.modifier));
   const total = check.roll + modifier;
-  const dc = Number.isInteger(check.dc) ? Math.max(11, Math.min(13, check.dc)) : 11;
+  const dc = Number.isInteger(check.dc) ? Math.max(10, Math.min(109, check.dc)) : 10;
   return {
     actorId: check.actorId.slice(0, 80),
     residentId: check.residentId.slice(0, 80),
@@ -1149,15 +1462,69 @@ function normalizeMagicItems(campaign, fallback) {
   }));
 }
 
+function normalizeEntryCheck(check) {
+  if (!check || !Number.isInteger(check.roll) || check.roll < 1 || check.roll > 20 || !Number.isInteger(check.modifier) || !Number.isInteger(check.dc)) return null;
+  const modifier = Math.max(-5, Math.min(20, check.modifier));
+  const total = check.roll + modifier;
+  const dc = Math.max(0, Math.min(999, check.dc));
+  return {
+    scope: String(check.scope ?? 'external').slice(0, 80),
+    roomId: typeof check.roomId === 'string' ? check.roomId.slice(0, 80) : null,
+    actorId: typeof check.actorId === 'string' ? check.actorId.slice(0, 80) : null,
+    actorName: String(check.actorName ?? 'DM').slice(0, 40),
+    roll: check.roll,
+    modifier,
+    total,
+    dc,
+    success: total >= dc,
+  };
+}
+
+function normalizeCozyDiscovery(discovery) {
+  if (!discovery || !Number.isInteger(discovery.roll) || discovery.roll < 1 || discovery.roll > 100 || !Number.isInteger(discovery.chance) || discovery.chance < 0 || discovery.chance > 100 || !['general', 'food', 'animal'].includes(discovery.category) || !['random', 'special', 'ordinary', 'shopping'].includes(discovery.kind)) return null;
+  const success = discovery.success === true;
+  return {
+    roll: discovery.roll,
+    chance: discovery.chance,
+    category: discovery.category,
+    kind: discovery.kind,
+    success,
+    items: success && Array.isArray(discovery.items) ? discovery.items.filter((item) => typeof item?.name === 'string').map((item) => ({
+      id: typeof item.id === 'string' ? item.id.slice(0, 80) : null,
+      name: item.name.slice(0, 80),
+      special: item.special === true,
+      shopping: item.shopping === true,
+      collected: item.collected === true,
+    })).slice(0, 20) : [],
+  };
+}
+
 function normalizeCampaign(campaign, fallback) {
   const cozy = campaign?.cozy ?? {};
   const locations = {};
   for (const map of MAPS.filter((item) => item.parent)) {
     const saved = campaign?.locations?.[map.id] ?? fallback.locations[map.id];
+    const fallbackLocation = fallback.locations[map.id];
+    const roomLocks = Object.fromEntries(map.doorRooms.map((room) => {
+      const lock = saved.roomLocks?.[room.id] ?? fallbackLocation.roomLocks[room.id];
+      return [room.id, {
+        dc: Number.isInteger(lock.dc) && lock.dc >= 0 && lock.dc <= 999 ? lock.dc : null,
+        unlocked: typeof lock.unlocked === 'boolean' ? lock.unlocked : lock.unlocked === null ? null : fallbackLocation.roomLocks[room.id].unlocked,
+        rolls: Array.isArray(lock.rolls) ? lock.rolls.filter((roll) => Number.isInteger(roll) && roll >= 1 && roll <= 20).slice(0, 20) : [],
+      }];
+    }));
     locations[map.id] = {
       defenseDc: Number.isInteger(saved.defenseDc) && saved.defenseDc >= 0 && saved.defenseDc <= 999 ? saved.defenseDc : null,
-      residents: saved.residents === null ? null : Number.isInteger(saved.residents) && saved.residents >= 1 && saved.residents <= 3 ? saved.residents : fallback.locations[map.id].residents,
-      unlocked: typeof saved.unlocked === 'boolean' ? saved.unlocked : false,
+      defenseRolls: Array.isArray(saved.defenseRolls) ? saved.defenseRolls.filter((roll) => Number.isInteger(roll) && roll >= 1 && roll <= 20).slice(0, 20) : [],
+      residents: saved.residents === null ? null : Number.isInteger(saved.residents) && saved.residents >= 0 && saved.residents <= 99 ? saved.residents : fallbackLocation.residents,
+      unlocked: typeof saved.unlocked === 'boolean' ? saved.unlocked : saved.unlocked === null ? null : fallbackLocation.unlocked,
+      roomLocks,
+      generatedInventory: String(saved.generatedInventory ?? fallbackLocation.generatedInventory).slice(0, 2000),
+      cozyDiscovery: normalizeCozyDiscovery(saved.cozyDiscovery),
+      lastEntryCheck: normalizeEntryCheck(saved.lastEntryCheck),
+      stableHand: saved.stableHand === true,
+      lighting: saved.lighting === null ? null : ['bright', 'dark'].includes(saved.lighting) ? saved.lighting : fallbackLocation.lighting,
+      guestRoomsOccupied: Number.isInteger(saved.guestRoomsOccupied) && saved.guestRoomsOccupied >= 0 && saved.guestRoomsOccupied <= 4 ? saved.guestRoomsOccupied : null,
       inventory: String(saved.inventory ?? '').slice(0, 2000),
       notes: String(saved.notes ?? '').slice(0, 2000),
       lastStealthCheck: normalizeStealthCheck(saved.lastStealthCheck),
@@ -1172,7 +1539,7 @@ function normalizeCampaign(campaign, fallback) {
     heat: normalizeHeat(campaign?.heat, fallback.heat),
     urge: normalizeUrge(campaign?.urge, fallback.urge),
     inventory: Array.isArray(campaign?.inventory)
-      ? [...new Set(campaign.inventory.filter((item) => typeof item === 'string').map((item) => item.slice(0, 80)))].slice(0, 50)
+      ? campaign.inventory.filter((item) => typeof item === 'string').map((item) => item.slice(0, 80)).slice(0, 99)
       : [],
     cozy: {
       required: Object.fromEntries(REQUIRED_COZIES.map((item) => [item.id, campaign?.cozy?.required?.[item.id] === true])),
@@ -1243,6 +1610,9 @@ function refreshBuiltInResidents(value) {
           ...token,
           name: fresh.name,
           kind: fresh.kind,
+          role: fresh.role,
+          templateId: fresh.templateId,
+          entry: fresh.entry,
           hp,
           maxHp: fresh.maxHp,
           color: fresh.color,
@@ -1300,6 +1670,47 @@ function migrateVersion4(value) {
     }).map((token) => ({ ...token }));
     maps[definition.id] = { ...saved, tokens: [...savedTokens, ...additions] };
   }
+  return { ...value, version: 5, maps };
+}
+
+function migrateVersion5(value) {
+  const initial = createInitialState();
+  const legacyAmbient = new Set([
+    'town-cat-ash', 'town-cat-soot', 'town-cat-pip', 'town-cat-moss', 'town-cat-ember', 'town-cat-nettle', 'town-cat-flint', 'town-cat-willow',
+    'town-villager-watch', 'town-mastiff-stray', 'town-bodacious-visitor', 'tavern-cat-cinder', 'tavern-villager-patron',
+    'general-store-this', 'general-store-that', 'general-store-it', 'general-store-cat-whisker', 'stable-cat-straw', 'stable-cat-midnight',
+    'smithy-cat-ash', 'smithy-mastiff-guard', 'shrine-cat-vigil', 'shrine-villager-acolyte', 'holly-house-cat-holly',
+    'frost-house-cat-frost', 'frost-house-mastiff-draft', 'lantern-house-cat-lumen', 'lantern-house-villager-caller',
+    'burrow-house-cat-root', 'burrow-house-bodacious-cellar', 'chimney-house-cat-smoke', 'chimney-house-mastiff-hearth',
+  ]);
+  const obsolete = new Set([
+    'general-store-shopkeeper', 'general-store-cat-whisker', 'tavern-villager-patron', 'tavern-patron-1', 'tavern-patron-2',
+    'smithy-smith-family', 'shrine-keeper-family', 'holly-house-resident-2', 'frost-house-resident-2', 'frost-house-resident-3',
+    'burrow-house-resident-2', 'chimney-house-resident-2', 'chimney-house-resident-3',
+  ]);
+  const maps = { ...value.maps };
+  for (const definition of MAPS) {
+    const saved = value.maps?.[definition.id];
+    if (!saved) {
+      maps[definition.id] = initial.maps[definition.id];
+      continue;
+    }
+    const fresh = new Map(initial.maps[definition.id].tokens.map((token) => [token.id, token]));
+    const savedTokens = (Array.isArray(saved.tokens) ? saved.tokens : []).filter((token) => !obsolete.has(token.id)).map((token) => {
+      const role = fresh.get(token.id)?.role ?? (legacyAmbient.has(token.id) ? 'ambient' : token.id.startsWith(`${definition.id}-`) && token.kind !== 'player' ? 'resident' : token.kind === 'player' ? 'player' : 'custom');
+      return { ...token, role };
+    });
+    const ids = new Set(savedTokens.map((token) => token.id));
+    const occupied = new Set(savedTokens.map((token) => cellKey(token.x, token.y)));
+    const additions = initial.maps[definition.id].tokens.filter((token) => {
+      const key = cellKey(token.x, token.y);
+      if (ids.has(token.id) || occupied.has(key)) return false;
+      ids.add(token.id);
+      occupied.add(key);
+      return true;
+    }).map((token) => ({ ...token }));
+    maps[definition.id] = { ...saved, tokens: [...savedTokens, ...additions] };
+  }
   return { ...value, version: STATE_VERSION, maps };
 }
 
@@ -1334,6 +1745,7 @@ export function normalizeState(value) {
     if (value?.version === 2) value = migrateVersion2(value);
     if (value?.version === 3) value = migrateVersion3(value);
     if (value?.version === 4) value = migrateVersion4(value);
+    if (value?.version === 5) value = migrateVersion5(value);
   }
   const initial = createInitialState();
   if (!value || value.version !== STATE_VERSION || !value.maps || typeof value.maps !== 'object') {
@@ -1366,6 +1778,10 @@ export function normalizeState(value) {
   let nextTokenId = Number.isInteger(value.nextTokenId) ? Math.max(100, value.nextTokenId) : 100;
   while (usedIds.has(`token-${nextTokenId}`)) nextTokenId += 1;
   const campaign = normalizeCampaign(value.campaign, initial.campaign);
+  for (const definition of MAPS.filter((map) => map.parent)) {
+    const doors = doorsForLocks(definition, maps[definition.id].doors, campaign.locations[definition.id].roomLocks);
+    maps[definition.id] = { ...maps[definition.id], doors, fog: fogForDoors(definition, doors) };
+  }
   return {
     version: STATE_VERSION,
     currentMapId: campaign.heat.chaseActive ? 'town' : getMapDefinition(value.currentMapId) ? value.currentMapId : 'town',

@@ -16,12 +16,12 @@ export const ADVENTURERS = Object.freeze([
 ]);
 
 export const GOBLINS = Object.freeze([
-  { id: 'stubtoe', name: 'Stubtoe', hp: 10, ac: 12, speed: 35, stealth: 2, color: '#55c7b4', kind: 'player', ability: 'Go For The Toes · Yeet · Nimble Escape' },
-  { id: 'sneako', name: 'Sneako', hp: 10, ac: 14, speed: 30, stealth: 4, color: '#78a9e8', kind: 'player', ability: 'Long Fringe · Nimbler Escape · Nosepicker' },
-  { id: 'chunkz', name: 'Chunkz', hp: 22, ac: 14, speed: 30, stealth: 0, color: '#e5b567', kind: 'player', ability: 'Sugar Rush · Thick Skin · Nimble Escape' },
-  { id: 'worm', name: 'Worm', hp: 13, ac: 12, speed: 30, stealth: 1, color: '#c39be8', kind: 'player', ability: 'Big Brain · Wielder of Booyagh · Nimble Escape' },
-  { id: 'peepers', name: 'Peepers', hp: 4, ac: 12, speed: 30, stealth: 3, color: '#e58fa8', kind: 'player', ability: 'Got A Bad Feeling · Magic Eye · Dodgy' },
-  { id: 'sweet-baboo', name: 'Sweet Baboo', hp: 7, ac: 13, speed: 25, stealth: 0, color: '#8fd0a5', kind: 'player', ability: 'Baby · Puppy Eyes · Nimble Escape' },
+  { id: 'stubtoe', name: 'Stubtoe', hp: 10, ac: 12, speed: 35, stealth: 0, entry: 0, color: '#55c7b4', kind: 'player', ability: 'Go For The Toes · Yeet · Nimble Escape' },
+  { id: 'sneako', name: 'Sneako', hp: 10, ac: 14, speed: 30, stealth: 5, entry: 7, color: '#78a9e8', kind: 'player', ability: 'Long Fringe · Nimbler Escape · Nosepicker +2 with fingernails' },
+  { id: 'chunkz', name: 'Chunkz', hp: 22, ac: 14, speed: 30, stealth: -1, entry: -1, color: '#e5b567', kind: 'player', ability: 'Sugar Rush · Thick Skin · Nimble Escape' },
+  { id: 'worm', name: 'Worm', hp: 13, ac: 12, speed: 30, stealth: 1, entry: 1, color: '#c39be8', kind: 'player', ability: 'Big Brain · Wielder of Booyagh · Nimble Escape' },
+  { id: 'peepers', name: 'Peepers', hp: 4, ac: 12, speed: 30, stealth: 3, entry: 1, color: '#e58fa8', kind: 'player', ability: 'Got A Bad Feeling · Magic Eye · Dodgy' },
+  { id: 'sweet-baboo', name: 'Sweet Baboo', hp: 7, ac: 13, speed: 25, stealth: 4, entry: 2, color: '#8fd0a5', kind: 'player', ability: 'Baby · Puppy Eyes · Nimble Escape' },
 ]);
 
 export const SANTA = Object.freeze({
@@ -45,33 +45,58 @@ export const PDF_CREATURES = Object.freeze([
 export const CHARACTER_TEMPLATES = Object.freeze([...GOBLINS, ...ADVENTURERS, ...PDF_CREATURES, SANTA]);
 
 export const REQUIRED_COZIES = Object.freeze([
-  { id: 'blankets', name: 'Blankets', quantity: '2×' },
-  { id: 'pillows', name: 'Pillows', quantity: '4×' },
-  { id: 'chocolate', name: 'Chocolate', quantity: '1×' },
-  { id: 'stuffed-toy', name: 'New stuffed toy', quantity: '1×' },
+  { id: 'blankets', name: 'Blankets', quantity: '2×', tags: ['animal'] },
+  { id: 'pillows', name: 'Pillows', quantity: '4×', tags: ['animal'] },
+  { id: 'chocolate', name: 'Chocolate', quantity: '1×', tags: ['food'] },
+  { id: 'stuffed-toy', name: 'New stuffed toy', quantity: '1×', tags: ['general'] },
 ]);
 
-export const SPECIAL_COZIES = Object.freeze([
-  'Extra blanket',
-  'Two extra pillows',
-  'Three snikkety snacks',
-  'Hot water bottle',
-  'Onesie',
-  'Bathrobe',
-  'Fur coat',
-  'Big kettle',
-  'Mattress',
-  'Musical instrument',
-  'Storybook with lots of pictures',
-  'Hot chocolate',
-  'Shiny mittens',
-  'Red mug',
-  'Nightlight',
-  'Big beanbag',
-  'Scented candles',
-  'Warm socks taken off someone’s feet',
-  'A puppy',
-  'Something from the adventurer',
+export const SPECIAL_COZY_OPTIONS = Object.freeze([
+  { name: 'Extra blanket', tags: ['animal'] },
+  { name: 'Two extra pillows', tags: ['animal'] },
+  { name: 'Three snikkety snacks', tags: ['food'] },
+  { name: 'Hot water bottle', tags: ['animal'] },
+  { name: 'Onesie', tags: ['general'] },
+  { name: 'Bathrobe', tags: ['general'] },
+  { name: 'Fur coat', tags: ['animal'] },
+  { name: 'Big kettle', tags: ['food'] },
+  { name: 'Mattress', tags: ['animal'] },
+  { name: 'Musical instrument', tags: ['general'] },
+  { name: 'Storybook with lots of pictures', tags: ['general'] },
+  { name: 'Hot chocolate', tags: ['food'] },
+  { name: 'Shiny mittens', tags: ['general'] },
+  { name: 'Red mug', tags: ['food'] },
+  { name: 'Nightlight', tags: ['general'] },
+  { name: 'Big beanbag', tags: ['animal'] },
+  { name: 'Scented candles', tags: ['general'] },
+  { name: 'Warm socks taken off someone’s feet', tags: ['animal'] },
+  { name: 'A puppy', tags: ['animal'] },
+  { name: 'Something from the adventurer', tags: ['general'] },
+].map((option, index) => ({ ...option, id: String(index + 1) })));
+
+export const SPECIAL_COZIES = Object.freeze(SPECIAL_COZY_OPTIONS.map((option) => option.name));
+
+export const ORDINARY_COZIES = Object.freeze([
+  { name: 'Blanket', tags: ['animal'] },
+  { name: 'Pillow', tags: ['animal'] },
+  { name: 'Chocolate', tags: ['food'] },
+  { name: 'New stuffed toy', tags: ['general'] },
+  { name: 'Hot water bottle', tags: ['animal'] },
+  { name: 'Red mug', tags: ['food'] },
+  { name: 'Warm socks', tags: ['animal'] },
+  { name: 'Bread and cheese', tags: ['food'] },
+  { name: 'Apples and carrots', tags: ['food', 'animal'] },
+  { name: 'Horse blanket', tags: ['animal'] },
+  { name: 'Dog basket', tags: ['animal'] },
+  { name: 'Wool cloak', tags: ['general'] },
+  { name: 'Candle bundle', tags: ['general'] },
+  { name: 'Firewood', tags: ['general'] },
+  { name: 'Storybook', tags: ['general'] },
+  { name: 'Wooden toy', tags: ['general'] },
+  { name: 'Soup pot', tags: ['food'] },
+  { name: 'Ale barrel', tags: ['food'] },
+  { name: 'Spare quilt', tags: ['animal'] },
+  { name: 'Velvet cushion', tags: ['general'] },
 ]);
 
 export const GUBBINS = Object.freeze([
@@ -160,7 +185,7 @@ export const GOBLIN_URGES = Object.freeze([
 
 const houseRules = {
   defense: { count: 2, sides: 10, modifier: 2, label: '2d10 + 2' },
-  residents: { fixed: 1, label: '1 resident' },
+  residents: { count: 1, sides: 6, modifier: 0, label: '1d6 residents' },
   unlockedBelow: 10,
   inventory: 'One blanket per two residents · One pillow per resident · 25% chance of a specific item or special cozy.',
   special: 'If either defense die rolls a 1, all residents are awake. Stealth DC equals 10 + residents.',
@@ -172,6 +197,7 @@ function party(mapId, positions = [[3, 6], [4, 6], [5, 6], [6, 6], [7, 6], [8, 6
     templateId: goblin.id,
     name: goblin.name,
     kind: 'player',
+    role: 'player',
     x: positions[index][0],
     y: positions[index][1],
     hp: goblin.hp,
@@ -180,6 +206,7 @@ function party(mapId, positions = [[3, 6], [4, 6], [5, 6], [6, 6], [7, 6], [8, 6
     ac: goblin.ac,
     speed: goblin.speed,
     stealth: goblin.stealth,
+    entry: goblin.entry,
     ability: goblin.ability,
     exhaustion: 0,
     sleeping: false,
@@ -193,6 +220,7 @@ function resident(mapId, id, name, x, y, options = {}) {
     templateId: options.templateId ?? null,
     name,
     kind: options.kind ?? 'npc',
+    role: 'resident',
     x,
     y,
     hp: options.hp ?? 11,
@@ -201,6 +229,7 @@ function resident(mapId, id, name, x, y, options = {}) {
     ac: options.ac ?? 12,
     speed: options.speed ?? 30,
     stealth: options.stealth ?? 0,
+    entry: options.entry ?? 0,
     ability: options.ability ?? 'Villager',
     exhaustion: 0,
     sleeping: options.sleeping ?? true,
@@ -211,12 +240,15 @@ function resident(mapId, id, name, x, y, options = {}) {
 function ambient(mapId, id, templateId, x, y, options = {}) {
   const template = PDF_CREATURES.find((creature) => creature.id === templateId);
   if (!template) throw new Error(`Unknown ambient creature: ${templateId}`);
-  return resident(mapId, id, options.name ?? template.name, x, y, {
-    ...template,
-    ...options,
-    templateId,
-    sleeping: options.sleeping ?? false,
-  });
+  return {
+    ...resident(mapId, id, options.name ?? template.name, x, y, {
+      ...template,
+      ...options,
+      templateId,
+      sleeping: options.sleeping ?? false,
+    }),
+    role: 'ambient',
+  };
 }
 
 function rect(x, y, width, height, color, label = '') {
@@ -242,14 +274,17 @@ function magic(id, name, symbol, x, y, art, interactionLabel, result, effect = '
 const defaultExit = [{ target: 'town', name: 'Little Humbleton', label: 'Exit', x: 5, y: 7, width: 2, height: 1 }];
 
 function room(config) {
-  const residentCount = config.residents?.length ?? 1;
+  const defaultResidents = config.id === 'general-store'
+    ? { fixed: 3, label: 'This, That, and It · 3 CN cats' }
+    : config.id === 'tavern'
+      ? { count: 2, sides: 4, modifier: 1, label: 'Barman + 2d4 patrons + 1d4 guest sleepers' }
+      : config.id === 'stable'
+        ? { count: 2, sides: 4, modifier: 0, label: 'Bodacious + mastiff + 2d4 horses and mules' }
+        : { count: 1, sides: 6, modifier: 0, label: '1d6 residents' };
   const rules = {
     ...houseRules,
     ...config.rules,
-    residents: {
-      fixed: residentCount,
-      label: config.rules?.residents?.label ?? `${residentCount} sleeping ${residentCount === 1 ? 'resident' : 'residents'}`,
-    },
+    residents: config.rules?.residents ?? defaultResidents,
   };
   return {
     parent: 'town',
@@ -267,6 +302,7 @@ function room(config) {
     magicItem: null,
     furniture: [],
     ambient: [],
+    cozyRules: { chance: 25, boostCategory: null, boostChance: 25 },
     ...config,
     rules,
     tokens: [...party(config.id), ...(config.residents ?? []), ...(config.ambient ?? [])],
@@ -324,11 +360,12 @@ export const MAPS = Object.freeze([
     buildingType: 'village',
     description: 'Taproom, kitchen, four guest rooms, and the owner’s bedroom.',
     palette: 'tavern',
+    cozyRules: { chance: 50, boostCategory: 'food', boostChance: 75 },
     rules: {
       defense: { count: 2, sides: 10, modifier: 2, label: '2d10 + 2 · External doors unlocked' },
-      residents: { fixed: 3, label: '3 sleeping residents' },
+      residents: { count: 2, sides: 4, modifier: 1, label: 'Barman + 2d4 patrons + 1d4 guest sleepers' },
       externalUnlocked: true,
-      inventory: 'Drinks · Fully stocked kitchen · Hot water bottles · Bedding · Stuffed owlbear toy on the mantle.',
+      inventory: 'Drinks · Fully stocked kitchen · Hot water bottles · Bedding · Stuffed owlbear toy on the mantle · 50% cozy discovery, 75% food related.',
       special: 'Roll separate defenses for guest rooms. While pursuit is zero, the adventurer is in the taproom.',
     },
     doorRooms: [
@@ -352,14 +389,9 @@ export const MAPS = Object.freeze([
       rect(9, 3, 2, 1, '#4b3b2d', 'Cozy basket'), rect(2, 5, 2, 1, '#4b3b2d', 'Drawers'),
       circle(11, 6, 0.35, '#5a4632', 'Blanket basket'),
     ],
-    ambient: [
-      ambient('tavern', 'cat-cinder', 'cat', 6, 5, { name: 'Cinder' }),
-      ambient('tavern', 'villager-patron', 'villager', 8, 3, { name: 'Late patron' }),
-    ],
+    ambient: [ambient('tavern', 'cat-cinder', 'cat', 6, 5, { name: 'Cinder' })],
     residents: [
-      resident('tavern', 'barman', 'Barman', 1, 1, { ability: 'Barman · Light sleeper' }),
-      resident('tavern', 'patron-1', 'Patron', 3, 1, { ability: 'Taproom patron · Light sleeper' }),
-      resident('tavern', 'patron-2', 'Patron', 10, 1, { ability: 'Owner · Light sleeper' }),
+      resident('tavern', 'barman', 'Barman', 2, 4, { ability: 'Barman · Taproom resident', sleeping: false }),
     ],
   }),
   room({
@@ -367,13 +399,14 @@ export const MAPS = Object.freeze([
     name: 'The General Store',
     shortName: 'General Store',
     buildingType: 'village',
-    description: 'Winter gear, adventuring supplies, four cats, and a large wooden sled.',
+    description: 'Winter gear, adventuring supplies, three CN cats, and a large wooden sled.',
     palette: 'store',
+    cozyRules: { chance: 50, boostCategory: null, boostChance: 50 },
     rules: {
       defense: { count: 1, sides: 12, modifier: 10, label: '1d12 + 10' },
-      residents: { fixed: 1, label: '1 sleeping shopkeeper · 4 cats' },
-      inventory: 'Basic adventuring gear worth 25gp or less · Winter gear · Large wooden sled.',
-      special: 'The shopkeeper sleeps in the stockroom. This, That, It, and Whisker are CN cats. The sled carries four goblins and moves 40 ft per round over snow.',
+      residents: { fixed: 3, label: 'This, That, and It · 3 CN cats' },
+      inventory: 'Basic adventuring gear worth 25gp or less · Winter gear · Large wooden sled · 50% cozy discovery.',
+      special: 'This, That, and It are three CN cats. The sled carries four goblins and moves 40 ft per round over snow.',
     },
     doorRooms: [{ id: 'stockroom', name: 'Stockroom', x: 9, y: 0, width: 3, height: 3, door: { x: 10, y: 3 }, open: false }],
     features: [
@@ -390,11 +423,8 @@ export const MAPS = Object.freeze([
       ambient('general-store', 'this', 'cat', 2, 2, { name: 'This' }),
       ambient('general-store', 'that', 'cat', 4, 2, { name: 'That' }),
       ambient('general-store', 'it', 'cat', 6, 2, { name: 'It' }),
-      ambient('general-store', 'cat-whisker', 'cat', 11, 4, { name: 'Whisker' }),
     ],
-    residents: [
-      resident('general-store', 'shopkeeper', 'Shopkeeper', 10, 1, { ability: 'Villager · Light sleeper' }),
-    ],
+    residents: [],
   }),
   room({
     id: 'stable',
@@ -403,12 +433,13 @@ export const MAPS = Object.freeze([
     buildingType: 'village',
     description: 'A drafty wooden stable with animals, horse blankets, and a tack room.',
     palette: 'stable',
+    cozyRules: { chance: 10, boostCategory: 'animal', boostChance: 75 },
     rules: {
       defense: { count: 2, sides: 8, modifier: 0, label: '2d8 · Unlocked below 10' },
-      residents: { fixed: 3, label: '3 sleeping animals' },
+      residents: { count: 2, sides: 4, modifier: 0, label: 'Bodacious + mastiff + 2d4 horses and mules' },
       unlockedBelow: 10,
-      inventory: 'Horse blankets · Hay · Apples and carrots · Manure · 10% chance of a special cozy.',
-      special: 'Bodacious the pig sleeps beneath an exceptionally warm blanket. A mastiff guards the stable.',
+      inventory: 'Horse blankets · Hay · Apples and carrots · Manure · Bodacious’s warm blanket · 10% cozy discovery, 75% animal related.',
+      special: 'Bodacious is awake when the animal total is odd. A stable hand works late and lights the stable if either defense die rolls a 1.',
     },
     doorRooms: [{ id: 'tack-room', name: 'Tack room', x: 0, y: 0, width: 3, height: 3, door: { x: 2, y: 3 }, open: false }],
     features: [
@@ -426,9 +457,9 @@ export const MAPS = Object.freeze([
       ambient('stable', 'cat-midnight', 'cat', 10, 5, { name: 'Midnight' }),
     ],
     residents: [
-      resident('stable', 'bodacious', 'Bodacious', 5, 5, { hp: 19, ac: 10, speed: 30, ability: 'Large temperamental pig · Sleeping beneath a warm blanket', color: '#e58fa8', sleeping: true }),
-      resident('stable', 'mastiff', 'Guard mastiff', 8, 3, { hp: 5, ac: 12, speed: 40, ability: 'Excitable guard mastiff', kind: 'enemy', color: '#e46f61' }),
-      resident('stable', 'horse', 'Horse', 5, 2, { hp: 13, ac: 12, speed: 50, ability: 'Stable horse', color: '#b8a98a' }),
+      resident('stable', 'bodacious', 'Bodacious', 5, 5, { templateId: 'bodacious', hp: 19, ac: 10, speed: 30, ability: 'Large temperamental pig · Sleeping beneath an exceptionally warm blanket', color: '#e58fa8', sleeping: true }),
+      resident('stable', 'mastiff', 'Guard mastiff', 8, 3, { templateId: 'mastiff', hp: 5, ac: 12, speed: 40, ability: 'Excitable guard mastiff', kind: 'enemy', color: '#e46f61', sleeping: false }),
+      resident('stable', 'horse', 'Horse', 5, 2, { hp: 13, ac: 12, speed: 50, ability: 'Stable horse', color: '#b8a98a', sleeping: false }),
     ],
   }),
   room({
@@ -452,10 +483,7 @@ export const MAPS = Object.freeze([
       ambient('smithy', 'cat-ash', 'cat', 2, 6, { name: 'Ash' }),
       ambient('smithy', 'mastiff-guard', 'mastiff', 7, 3, { name: 'Forge mastiff' }),
     ],
-    residents: [
-      resident('smithy', 'smith', 'Smith', 10, 1, { ability: 'Villager · Light sleeper' }),
-      resident('smithy', 'smith-family', 'Family member', 11, 2, { ability: 'Villager · Light sleeper' }),
-    ],
+    residents: [resident('smithy', 'smith', 'Smith', 10, 1, { ability: 'Villager · Light sleeper' })],
   }),
   room({
     id: 'shrine',
@@ -478,10 +506,7 @@ export const MAPS = Object.freeze([
       ambient('shrine', 'cat-vigil', 'cat', 9, 5, { name: 'Vigil' }),
       ambient('shrine', 'villager-acolyte', 'villager', 2, 4, { name: 'Acolyte' }),
     ],
-    residents: [
-      resident('shrine', 'keeper', 'Keeper', 5, 1, { ability: 'Villager · Light sleeper' }),
-      resident('shrine', 'keeper-family', 'Family member', 6, 2, { ability: 'Villager · Light sleeper' }),
-    ],
+    residents: [resident('shrine', 'keeper', 'Keeper', 5, 1, { ability: 'Villager · Light sleeper' })],
   }),
   room({
     id: 'holly-house',
@@ -498,10 +523,7 @@ export const MAPS = Object.freeze([
       rect(1, 4, 2, 1, '#40352c', 'Cozy cupboard'), rect(9, 6, 2, 1, '#40352c', 'Snack drawers'),
     ],
     ambient: [ambient('holly-house', 'cat-holly', 'cat', 8, 5, { name: 'Holly' })],
-    residents: [
-      resident('holly-house', 'resident', 'Resident', 1, 1, { ability: 'Villager · Light sleeper' }),
-      resident('holly-house', 'resident-2', 'Family member', 2, 2, { ability: 'Villager · Light sleeper' }),
-    ],
+    residents: [resident('holly-house', 'resident', 'Resident', 1, 1, { ability: 'Villager · Light sleeper' })],
   }),
   room({
     id: 'frost-house',
@@ -521,11 +543,7 @@ export const MAPS = Object.freeze([
       ambient('frost-house', 'cat-frost', 'cat', 3, 5, { name: 'Frost' }),
       ambient('frost-house', 'mastiff-draft', 'mastiff', 7, 3, { name: 'Draft mastiff' }),
     ],
-    residents: [
-      resident('frost-house', 'resident', 'Resident', 10, 1, { ability: 'Villager · Light sleeper' }),
-      resident('frost-house', 'resident-2', 'Family member', 11, 1, { ability: 'Villager · Light sleeper' }),
-      resident('frost-house', 'resident-3', 'Family member', 10, 2, { ability: 'Villager · Light sleeper' }),
-    ],
+    residents: [resident('frost-house', 'resident', 'Resident', 10, 1, { ability: 'Villager · Light sleeper' })],
   }),
   room({
     id: 'lantern-house',
@@ -565,10 +583,7 @@ export const MAPS = Object.freeze([
       ambient('burrow-house', 'cat-root', 'cat', 7, 5, { name: 'Root' }),
       ambient('burrow-house', 'bodacious-cellar', 'bodacious', 9, 4, { name: 'Cellar Bodacious' }),
     ],
-    residents: [
-      resident('burrow-house', 'resident', 'Resident', 1, 5, { ability: 'Villager · Light sleeper' }),
-      resident('burrow-house', 'resident-2', 'Family member', 2, 6, { ability: 'Villager · Light sleeper' }),
-    ],
+    residents: [resident('burrow-house', 'resident', 'Resident', 1, 5, { ability: 'Villager · Light sleeper' })],
   }),
   room({
     id: 'chimney-house',
@@ -588,11 +603,7 @@ export const MAPS = Object.freeze([
       ambient('chimney-house', 'cat-smoke', 'cat', 2, 6, { name: 'Smoke' }),
       ambient('chimney-house', 'mastiff-hearth', 'mastiff', 8, 4, { name: 'Hearth mastiff' }),
     ],
-    residents: [
-      resident('chimney-house', 'resident', 'Resident', 5, 1, { ability: 'Villager · Light sleeper' }),
-      resident('chimney-house', 'resident-2', 'Family member', 6, 1, { ability: 'Villager · Light sleeper' }),
-      resident('chimney-house', 'resident-3', 'Family member', 6, 2, { ability: 'Villager · Light sleeper' }),
-    ],
+    residents: [resident('chimney-house', 'resident', 'Resident', 5, 1, { ability: 'Villager · Light sleeper' })],
   }),
 ]);
 
