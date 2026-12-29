@@ -4,24 +4,24 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#121a19">
-    <meta name="description" content="A local, browser-based virtual tabletop for the Goblin Heist D&D one-shot.">
-    <title>Goblin Heist — One-shot VTT</title>
+    <meta name="description" content="A local browser virtual tabletop for the Goblin Heist campaign in Little Humbleton.">
+    <title>Goblin Heist — Little Humbleton VTT</title>
     <link rel="stylesheet" href="./styles.css">
     <script type="module" src="./src/app.js"></script>
   </head>
   <body>
     <div class="app-shell">
-      <header class="topbar">
-        <div class="brand" aria-label="Goblin Heist one-shot virtual tabletop">
+      <header class="topbar dm-only">
+        <div class="brand" aria-label="Goblin Heist Little Humbleton virtual tabletop">
           <span class="brand-mark" aria-hidden="true">GH</span>
           <span class="brand-copy">
             <strong>Goblin Heist</strong>
-            <small>Brackenwick · One-shot VTT</small>
+            <small>Little Humbleton · Campaign VTT</small>
           </span>
         </div>
         <div class="header-actions">
           <span class="save-status" id="save-status"><span class="status-dot" aria-hidden="true"></span>Saved in this browser</span>
-          <button class="view-toggle" id="view-toggle" type="button" aria-pressed="true" title="Switch to player view">
+          <button class="view-toggle" id="view-toggle" type="button" aria-pressed="true" title="Switch to player view (V)">
             <span class="view-toggle-dot" aria-hidden="true"></span>
             <span id="view-toggle-label">DM view</span>
           </button>
@@ -29,71 +29,86 @@
       </header>
 
       <main class="workspace">
-        <aside class="sidebar left-sidebar">
+        <aside class="sidebar left-sidebar dm-only">
           <section class="panel-section locations-section">
             <div class="section-heading">
               <div>
-                <p class="eyebrow">Campaign</p>
+                <p class="eyebrow">Little Humbleton</p>
                 <h2>Locations</h2>
               </div>
-              <span class="count-badge">4 maps</span>
+              <span class="count-badge" id="location-count">10 buildings</span>
             </div>
             <nav class="location-list" id="location-list" aria-label="Map locations"></nav>
           </section>
 
-          <section class="panel-section objective-section">
-            <p class="eyebrow">Current objective</p>
-            <h3>The stolen moonstone</h3>
-            <p>Follow the goblin trail through Brackenwick and recover the Moonwell’s stolen stone.</p>
-            <div class="objective-progress" aria-label="Adventure progress">
-              <span class="progress-step active">1</span>
-              <span class="progress-line"></span>
-              <span class="progress-step">2</span>
-              <span class="progress-line"></span>
-              <span class="progress-step">3</span>
+          <section class="panel-section campaign-section">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Chapter 1–3</p>
+                <h2>Campaign</h2>
+              </div>
             </div>
-            <small>Search town · Explore interiors · Confront Sneek</small>
+            <div id="campaign-panel" class="campaign-panel"></div>
           </section>
 
-          <section class="panel-section timer-section" id="timer-card">
+          <section class="panel-section location-rules-section">
+            <div id="location-panel"></div>
+          </section>
+
+          <section class="panel-section countdown-section" id="countdown-card">
             <div class="section-heading compact">
               <div>
-                <p class="eyebrow">Session</p>
-                <h2>Table timer</h2>
+                <p class="eyebrow">Real-time pressure</p>
+                <h2>Countdown</h2>
               </div>
-              <span class="timer-state" id="timer-state">Paused</span>
+              <span class="timer-state" id="countdown-state">Paused</span>
             </div>
-            <strong class="timer-display" id="timer-display">00:00</strong>
+            <strong class="timer-display" id="countdown-display">30:00</strong>
+            <p class="countdown-label" id="countdown-label">30 minutes · Pursuit +1 on completion</p>
+            <div class="countdown-presets" role="group" aria-label="Countdown presets">
+              <button type="button" data-countdown-preset="1800">30 min</button>
+              <button type="button" data-countdown-preset="300">5 min</button>
+              <button type="button" data-countdown-preset="10800">3 hours</button>
+            </div>
             <div class="timer-actions">
-              <button class="button secondary" id="timer-toggle" type="button" aria-pressed="false">Start timer</button>
-              <button class="button quiet" id="timer-reset" type="button">Reset</button>
+              <button class="button secondary" id="countdown-toggle" type="button" aria-pressed="false">Start countdown</button>
+              <button class="button quiet" id="countdown-reset" type="button">Reset</button>
             </div>
           </section>
+
+          <details class="panel-section session-details" id="timer-card">
+            <summary>Session elapsed <span id="timer-state">Paused</span></summary>
+            <strong class="session-display" id="timer-display">00:00</strong>
+            <div class="timer-actions">
+              <button class="button secondary" id="timer-toggle" type="button" aria-pressed="false">Start</button>
+              <button class="button quiet" id="timer-reset" type="button">Reset</button>
+            </div>
+          </details>
         </aside>
 
         <section class="table-area" aria-label="Interactive game table">
-          <div class="map-header">
+          <div class="map-header dm-only">
             <div>
-              <p class="breadcrumb" id="breadcrumb">Brackenwick / Town overview</p>
-              <h1 id="map-title">Brackenwick</h1>
+              <p class="breadcrumb" id="breadcrumb">Little Humbleton / Village overview</p>
+              <h1 id="map-title">Little Humbleton</h1>
               <p class="map-description" id="map-description"></p>
             </div>
             <button class="button secondary back-button" id="back-to-town" type="button" hidden>Back to town</button>
           </div>
 
-          <div class="map-toolbar">
+          <div class="map-toolbar dm-only">
             <div class="tool-group" role="group" aria-label="Map tool">
               <button class="tool-button active" type="button" data-tool="move" aria-pressed="true">
                 <span class="tool-icon move-icon" aria-hidden="true"></span>Move
               </button>
-              <button class="tool-button dm-only" type="button" data-tool="fog" aria-pressed="false">
+              <button class="tool-button dm-only fog-tool" type="button" data-tool="fog" aria-pressed="false">
                 <span class="tool-icon fog-icon" aria-hidden="true"></span>Hide squares
               </button>
-              <button class="tool-button dm-only" type="button" data-tool="reveal" aria-pressed="false">
+              <button class="tool-button dm-only fog-tool" type="button" data-tool="reveal" aria-pressed="false">
                 <span class="tool-icon reveal-icon" aria-hidden="true"></span>Reveal
               </button>
             </div>
-            <div class="tool-group fog-actions dm-only" role="group" aria-label="Fog of war actions">
+            <div class="tool-group fog-actions dm-only fog-tool" role="group" aria-label="Fog of war actions">
               <button class="text-button" id="reveal-all" type="button">Reveal all</button>
               <button class="text-button" id="hide-all" type="button">Hide all</button>
             </div>
@@ -103,19 +118,19 @@
             <div class="map-container" id="map-container"></div>
           </div>
 
-          <div class="map-statusbar">
-            <p id="map-hint" aria-live="polite">Select a creature, then choose a square.</p>
-            <span id="map-meta">12 × 8 grid</span>
+          <div class="map-statusbar dm-only">
+            <p id="map-hint" aria-live="polite">Select a goblin, then choose a square.</p>
+            <span id="map-meta">24 × 16 grid</span>
           </div>
-          <div class="map-legend" aria-label="Token legend">
-            <span><i class="legend-dot player"></i>Players</span>
-            <span><i class="legend-dot enemy"></i>Enemies</span>
+          <div class="map-legend dm-only" aria-label="Token legend">
+            <span><i class="legend-dot player"></i>Goblins</span>
+            <span><i class="legend-dot enemy"></i>Threats</span>
             <span><i class="legend-dot npc"></i>NPCs</span>
-            <span class="legend-tip">Arrow keys move a focused token</span>
+            <span class="legend-tip">V toggles player view · Arrow keys move a focused token</span>
           </div>
         </section>
 
-        <aside class="sidebar right-sidebar">
+        <aside class="sidebar right-sidebar dm-only">
           <section class="panel-section selected-panel" id="selected-panel" aria-label="Selected creature"></section>
 
           <section class="panel-section roster-section">
@@ -128,23 +143,28 @@
             </div>
             <div class="filter-tabs" id="roster-filters" role="group" aria-label="Filter creatures">
               <button class="active" type="button" data-filter="all" aria-pressed="true">All</button>
-              <button type="button" data-filter="player" aria-pressed="false">Players</button>
-              <button type="button" data-filter="enemy" aria-pressed="false">Enemies</button>
+              <button type="button" data-filter="player" aria-pressed="false">Goblins</button>
+              <button type="button" data-filter="enemy" aria-pressed="false">Threats</button>
             </div>
             <div class="token-list" id="token-list"></div>
           </section>
 
-          <section class="panel-section dm-actions dm-only">
-            <button class="button primary full-width" id="add-token-open" type="button">Add creature</button>
-            <button class="button quiet full-width" id="reset-session" type="button">Reset demo</button>
+          <section class="panel-section dm-actions">
+            <details class="template-picker">
+              <summary>Place campaign character</summary>
+              <div class="character-templates" id="character-templates"></div>
+            </details>
+            <button class="button primary full-width" id="add-token-open" type="button">Add custom creature</button>
+            <button class="button quiet full-width" id="reset-session" type="button">Reset campaign</button>
           </section>
         </aside>
       </main>
 
-      <footer class="app-footer">
-        <span>Local tabletop prototype · No account or server required</span>
-        <span>Changes save automatically in this browser</span>
+      <footer class="app-footer dm-only">
+        <span>Local campaign prototype · PDF-driven DM tools</span>
+        <span>Player view: press V or Escape to return · Changes save automatically</span>
       </footer>
+      <button class="player-exit" id="player-exit" type="button" aria-label="Exit player view" title="Exit player view (V or Escape)" hidden>DM</button>
     </div>
 
     <dialog class="modal" id="add-token-dialog" aria-labelledby="add-token-title">
@@ -152,13 +172,13 @@
         <div class="modal-header">
           <div>
             <p class="eyebrow">Current map</p>
-            <h2 id="add-token-title">Add a creature</h2>
+            <h2 id="add-token-title">Add a custom creature</h2>
           </div>
           <button class="icon-button" id="add-token-close" type="button" aria-label="Close dialog">×</button>
         </div>
         <label class="form-field">
           <span>Name</span>
-          <input id="token-name" name="name" required maxlength="40" autocomplete="off" placeholder="e.g. Goblin archer">
+          <input id="token-name" name="name" required maxlength="40" autocomplete="off" placeholder="e.g. Sleepy villager">
         </label>
         <div class="form-row">
           <label class="form-field">
@@ -171,10 +191,10 @@
           </label>
           <label class="form-field">
             <span>Maximum HP</span>
-            <input id="token-hp" name="maxHp" type="number" min="1" max="999" step="1" value="7" required>
+            <input id="token-hp" name="maxHp" type="number" min="1" max="999" step="1" value="11" required>
           </label>
         </div>
-        <p class="form-help">The creature appears on the nearest open square. Select it to move or edit its HP.</p>
+        <p class="form-help">Campaign goblins, adventurers, and Santa are available under Place campaign character.</p>
         <p class="form-error" id="add-token-error" role="alert"></p>
         <div class="modal-actions">
           <button class="button secondary" id="add-token-cancel" type="button">Cancel</button>
@@ -187,12 +207,12 @@
       <div class="modal-header">
         <div>
           <p class="eyebrow">Start fresh</p>
-          <h2 id="reset-title">Reset the demo?</h2>
+          <h2 id="reset-title">Reset the campaign?</h2>
         </div>
       </div>
-      <p>This restores every map, creature, HP value, fog square, and the timer to its original state.</p>
+      <p>This restores every map, goblin, door, fog square, campaign rule, cozy checklist, and timer to its original state.</p>
       <div class="modal-actions">
-        <button class="button secondary" id="reset-cancel" type="button">Keep my table</button>
+        <button class="button secondary" id="reset-cancel" type="button">Keep my campaign</button>
         <button class="button danger" id="reset-confirm" type="button">Reset everything</button>
       </div>
     </dialog>
