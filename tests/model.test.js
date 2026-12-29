@@ -6,12 +6,14 @@ import {
   GOBLINS,
   GOBLIN_URGES,
   HEAT_CONDITIONS,
+  LOCATION_COZIES,
   LOCATION_WORLD_DESCRIPTIONS,
   MAPS,
   MAP_DIMENSIONS,
   ORDINARY_COZIES,
   PDF_CREATURES,
   REQUIRED_COZIES,
+  ROOM_WORLD_DESCRIPTIONS,
   SANTA,
   SPECIAL_COZY_OPTIONS,
   getAdventurer,
@@ -79,7 +81,6 @@ import {
   startTimer,
   triggerFinalPursuit,
   triggerHeat,
-  triggerLocationHook,
   urgeNextRemaining,
   updateLocation,
   updateLocationWorld,
@@ -110,7 +111,7 @@ test('campaign data contains ten visitable buildings including the inn', () => {
   }
 });
 
-test('entry and world modules are full-width below-map DM-only sections', () => {
+test('entry and world modules are full-width below-map DM-only sections without advanced rules', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const leftStart = html.indexOf('<aside class="sidebar left-sidebar');
   const tableStart = html.indexOf('<section class="table-area"');
@@ -118,13 +119,13 @@ test('entry and world modules are full-width below-map DM-only sections', () => 
   const mapFrame = html.indexOf('id="map-frame"');
   const entry = html.indexOf('id="entry-panel"');
   const world = html.indexOf('id="location-world-panel"');
-  const advanced = html.indexOf('id="location-panel"');
   const right = html.indexOf('<aside class="sidebar right-sidebar');
-  assert.ok(mapFrame < entry && entry < world && world < advanced && advanced < right);
+  assert.ok(mapFrame < entry && entry < world && world < right);
   assert.match(html.slice(entry - 100, entry), /dm-only/);
   assert.match(html.slice(world - 100, world), /dm-only/);
   assert.equal(left.includes('id="location-panel"'), false);
-  assert.match(html.slice(advanced - 160, advanced), /location-rules-section dm-only/);
+  assert.equal(html.includes('id="location-panel"'), false);
+  assert.equal(html.includes('location-rules-section'), false);
 });
 
 test('top-bar reset and compact scrolling roster are present', () => {
@@ -385,6 +386,22 @@ test('movement and stealth checks never wake residents without DM discretion', (
   const awake = setTokenSleep(succeeded, residentId, false);
   assert.equal(awake.maps['holly-house'].tokens.find((token) => token.id === residentId).sleeping, false);
   assert.throws(() => rollStealthCheck(awake, residentId, 'holly-house-stubtoe', high), /already awake/);
+});
+
+test('world cards can run off-map stealth and wake residents without navigating away', () => {
+  const state = createInitialState();
+  const residentId = 'holly-house-resident';
+  const checked = rollStealthCheck(state, residentId, 'town-sneako', high, 'holly-house');
+  const check = checked.campaign.locations['holly-house'].lastStealthCheck;
+  assert.equal(checked.currentMapId, 'town');
+  assert.equal(check.actorId, 'town-sneako');
+  assert.equal(check.residentId, residentId);
+  assert.equal(check.success, true);
+  assert.equal(checked.maps['holly-house'].tokens.find((token) => token.id === residentId).sleeping, true);
+  const awake = setTokenSleep(checked, residentId, false, 'holly-house');
+  assert.equal(awake.currentMapId, 'town');
+  assert.equal(awake.maps['holly-house'].tokens.find((token) => token.id === residentId).sleeping, false);
+  assert.throws(() => rollStealthCheck(state, 'town-sneako', 'town-sneako', high, 'town'), /inside buildings/);
 });
 
 test('walls and moving enemies never trigger automatic awakening', () => {
@@ -739,6 +756,13 @@ test('cozy discovery uses Chapter 2 location and category chances', () => {
     assert.equal(discovery.chance, chance, mapId);
     assert.equal(discovery.success, true, mapId);
     assert.equal(discovery.items.length, 1, mapId);
+    const point = discovery.items[0].location;
+    const grid = getMapDefinition(mapId).grid;
+    assert.ok(point.label, mapId);
+    assert.ok(Number.isInteger(point.x) && Number.isInteger(point.y), mapId);
+    assert.ok(point.x >= 0 && point.x < grid.columns && point.y >= 0 && point.y < grid.rows, mapId);
+    assert.ok(point.roomId === '' || getMapDefinition(mapId).doorRooms.some((room) => room.id === point.roomId), mapId);
+    assert.deepEqual(normalizeState(succeeded).campaign.locations[mapId].cozyDiscovery.items[0].location, point, mapId);
     const failed = rollCozyDiscovery(createInitialState(), mapId, { category, kind: 'ordinary' }, high);
     assert.equal(failed.campaign.locations[mapId].cozyDiscovery.roll, 100, mapId);
     assert.equal(failed.campaign.locations[mapId].cozyDiscovery.chance, chance, mapId);
@@ -756,6 +780,9 @@ test('cozy discovery distinguishes Appendix A specials and app-defined ordinary 
   assert.equal(special.items[0].special, true);
   assert.equal(special.items[0].id, '3');
   assert.equal(special.items[0].name, SPECIAL_COZY_OPTIONS.find((item) => item.id === '3').name);
+  const none = rollCozyDiscovery(createInitialState(), 'holly-house', { category: 'general', kind: 'special' }, () => 0.99).campaign.locations['holly-house'].cozyDiscovery;
+  assert.equal(none.success, false);
+  assert.deepEqual(none.items, []);
   const ordinary = rollCozyDiscovery(createInitialState(), 'holly-house', { kind: 'ordinary' }, low).campaign.locations['holly-house'].cozyDiscovery;
   assert.equal(ordinary.items[0].name, ORDINARY_COZIES[0].name);
   assert.equal(ordinary.items[0].special, false);
@@ -810,17 +837,32 @@ test('reset location generation clears rolls and doors but preserves custom toke
   assert.throws(() => resetLocationGeneration(createInitialState(), 'town'), /generated rules/);
 });
 
-test('every location starts with deterministic packed content, NPC notes, and exact 4×4 trap areas', () => {
+test('every location starts with deterministic room prose, packed content, NPC notes, exact cozies, and 4×4 trap areas', () => {
   const initial = createInitialState();
   const second = createInitialState();
   for (const map of MAPS) assert.ok(LOCATION_WORLD_DESCRIPTIONS[map.id], map.id);
   for (const map of MAPS.filter((candidate) => candidate.parent)) {
     const world = initial.campaign.locations[map.id].world;
     assert.deepEqual(world, second.campaign.locations[map.id].world, map.id);
+    assert.deepEqual(Object.keys(world).sort(), ['contents', 'description'], map.id);
     assert.ok(world.description.length > LOCATION_WORLD_DESCRIPTIONS[map.id].length, map.id);
     assert.ok(world.contents.length >= 8, map.id);
-    assert.ok(world.hooks.length >= 2, map.id);
     assert.ok(world.contents.every((item) => item.name && item.detail), map.id);
+    for (const roomId of ['main', ...map.doorRooms.map((room) => room.id)]) {
+      assert.ok(ROOM_WORLD_DESCRIPTIONS[map.id]?.[roomId]?.length > 40, `${map.id}/${roomId}`);
+    }
+    if (map.id !== 'tavern') {
+      assert.ok(world.contents.some((item) => item.roomId === ''), map.id);
+      assert.ok(world.contents.some((item) => item.roomId === map.doorRooms[0].id), map.id);
+    }
+    const cozies = LOCATION_COZIES[map.id];
+    assert.ok(cozies.length >= 4, map.id);
+    for (const cozy of cozies) {
+      assert.ok(cozy.name && cozy.location && cozy.note, map.id);
+      assert.ok(Number.isInteger(cozy.x) && Number.isInteger(cozy.y), map.id);
+      assert.ok(cozy.x >= 0 && cozy.x < map.grid.columns && cozy.y >= 0 && cozy.y < map.grid.rows, map.id);
+      assert.ok(['Chapter 2 baseline', 'App-defined exact placement'].includes(cozy.source), map.id);
+    }
     const traps = world.contents.filter((item) => item.trapType);
     assert.equal(traps.length, 2, map.id);
     assert.deepEqual(traps.map((item) => item.zone), ['T1', 'T2'], map.id);
@@ -837,27 +879,7 @@ test('every location starts with deterministic packed content, NPC notes, and ex
   assert.ok(initial.maps.town.tokens.filter((token) => token.kind !== 'player').every((token) => token.notes.includes('Appearance:')));
   const added = addToken(initial, { name: 'New villager', kind: 'npc', maxHp: 11 });
   assert.match(added.token.notes, /Appearance:/);
-  assert.match(added.token.notes, /Hook:/);
-});
-
-test('chaos hooks trigger, log, and rearm without changing pursuit automatically', () => {
-  const generated = createInitialState();
-  const hook = generated.campaign.locations.stable.world.hooks[0];
-  const pursuit = generated.campaign.pursuitLevel;
-  const triggered = triggerLocationHook(generated, 'stable', hook.id);
-  const triggeredHook = triggered.campaign.locations.stable.world.hooks[0];
-  assert.equal(triggeredHook.triggered, true);
-  assert.equal(triggeredHook.armed, false);
-  assert.equal(triggered.campaign.pursuitLevel, pursuit);
-  assert.equal(triggered.campaign.heat.interactionLog[0].conditionId, `world:stable:${hook.id}`);
-  assert.ok(triggered.campaign.heat.interactionLog[0].text.includes(hook.effect));
-  assert.throws(() => triggerLocationHook(triggered, 'stable', hook.id), /already been triggered/);
-  const rearmed = updateLocationWorld(triggered, 'stable', {
-    hooks: triggered.campaign.locations.stable.world.hooks.map((item) => item.id === hook.id ? { ...item, armed: true, triggered: false } : item),
-  });
-  assert.equal(rearmed.campaign.locations.stable.world.hooks[0].armed, true);
-  assert.equal(rearmed.campaign.locations.stable.world.hooks[0].triggered, false);
-  assert.throws(() => triggerLocationHook(rearmed, 'stable', 'missing'), /not in this location/);
+  assert.match(added.token.notes, /Secret:/);
 });
 
 test('version 6 saves gain prepopulated world content and NPC notes without losing progress', () => {
@@ -884,11 +906,11 @@ test('version 6 saves gain prepopulated world content and NPC notes without losi
   assert.deepEqual(migrated.campaign.inventory, ['Keep me']);
   assert.ok(migrated.campaign.locations['holly-house'].world.description.includes(LOCATION_WORLD_DESCRIPTIONS['holly-house']));
   assert.ok(migrated.campaign.locations['holly-house'].world.contents.length >= 8);
-  assert.ok(migrated.campaign.locations['holly-house'].world.hooks.length >= 2);
+  assert.deepEqual(Object.keys(migrated.campaign.locations['holly-house'].world).sort(), ['contents', 'description']);
   assert.match(migrated.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').notes, /Appearance:/);
 });
 
-test('version 7 saves gain missing prompts while preserving custom writing, progress, and found magic', () => {
+test('version 7 saves preserve custom writing and progress while dropping executable hooks', () => {
   const current = createInitialState();
   const location = current.campaign.locations['holly-house'];
   const customContent = { id: 'custom-content', name: 'My cursed ladle', detail: 'Keep this detail', roomId: 'bedroom', chaos: 'Keep this trap' };
@@ -928,11 +950,43 @@ test('version 7 saves gain missing prompts while preserving custom writing, prog
   assert.equal(world.description, 'Keep description');
   assert.ok(world.contents.some((item) => item.id === 'custom-content' && item.detail === 'Keep this detail'));
   assert.equal(world.contents.filter((item) => item.area).length, 2);
-  assert.ok(world.hooks.some((item) => item.id === 'custom-hook' && item.effect === 'Keep effect'));
-  assert.ok(world.hooks.length >= 3);
+  assert.equal('hooks' in world, false);
   assert.equal(migrated.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').notes, 'Keep NPC writing');
   assert.match(migrated.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-cat-holly').notes, /Appearance:/);
   assert.deepEqual(migrated.campaign.magicItems['holly-house'], { status: 'found', foundBy: 'holly-house-stubtoe' });
+  assert.deepEqual(normalizeState(migrated), migrated);
+});
+
+test('version 8 saves drop hooks and gain exact locations for previously discovered cozies', () => {
+  const discovered = rollCozyDiscovery(createInitialState(), 'holly-house', { kind: 'ordinary' }, low);
+  const location = discovered.campaign.locations['holly-house'];
+  const item = { ...location.cozyDiscovery.items[0] };
+  delete item.location;
+  const version8 = {
+    ...discovered,
+    version: 8,
+    campaign: {
+      ...discovered.campaign,
+      locations: {
+        ...discovered.campaign.locations,
+        'holly-house': {
+          ...location,
+          world: { ...location.world, hooks: [{ id: 'old-hook', name: 'Old hook' }], nextId: 4 },
+          cozyDiscovery: { ...location.cozyDiscovery, items: [item] },
+        },
+      },
+    },
+  };
+  const migrated = normalizeState(version8);
+  const migratedLocation = migrated.campaign.locations['holly-house'];
+  const point = migratedLocation.cozyDiscovery.items[0].location;
+  assert.equal(migrated.version, STATE_VERSION);
+  assert.deepEqual(Object.keys(migratedLocation.world).sort(), ['contents', 'description']);
+  assert.ok(point.label);
+  assert.ok(Number.isInteger(point.x) && Number.isInteger(point.y));
+  assert.ok(point.x >= 0 && point.x < getMapDefinition('holly-house').grid.columns);
+  assert.ok(point.y >= 0 && point.y < getMapDefinition('holly-house').grid.rows);
+  assert.ok(point.roomId === '' || getMapDefinition('holly-house').doorRooms.some((room) => room.id === point.roomId));
   assert.deepEqual(normalizeState(migrated), migrated);
 });
 

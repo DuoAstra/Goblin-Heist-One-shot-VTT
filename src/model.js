@@ -3,6 +3,7 @@ import {
   GOBLIN_URGES,
   GUBBINS,
   HEAT_CONDITIONS,
+  LOCATION_COZIES,
   LOCATION_WORLD_DESCRIPTIONS,
   MAPS,
   ORDINARY_COZIES,
@@ -11,7 +12,6 @@ import {
   SPECIAL_EVENTS,
   WEATHER,
   WORLD_ATMOSPHERE_PROMPTS,
-  WORLD_CHAOS_PROMPTS,
   WORLD_CONTENT_PROMPTS,
   WORLD_TRAP_AREAS,
   WORLD_TRAP_PROMPTS,
@@ -21,7 +21,7 @@ import {
   npcWorldNotes,
 } from './data.js';
 
-export const STATE_VERSION = 8;
+export const STATE_VERSION = 9;
 export const TOKEN_KINDS = new Set(['player', 'enemy', 'npc']);
 
 const defaultColors = { player: '#55c7b4', enemy: '#e46f61', npc: '#d7aa5b' };
@@ -126,29 +126,20 @@ function initialWorld(map) {
       zone: `T${index + 1}`,
     };
   });
+  const contentAreas = [{ id: '' }, ...map.doorRooms];
   const clutter = promptsForMap(WORLD_CONTENT_PROMPTS, map, 8).map((prompt, index) => ({
     id: `clutter-${map.id}-${index + 1}`,
     name: prompt.name,
     detail: prompt.detail,
-    roomId: map.doorRooms.length ? map.doorRooms[(mapIndex + index) % map.doorRooms.length].id : '',
+    roomId: contentAreas[(mapIndex + index) % contentAreas.length].id,
     chaos: '',
     trapType: '',
     area: null,
     zone: '',
   }));
-  const hooks = promptsForMap(WORLD_CHAOS_PROMPTS, map, 3).map((prompt, index) => ({
-    id: `hook-${map.id}-${index + 1}`,
-    name: prompt.name,
-    trigger: prompt.trigger,
-    effect: prompt.effect,
-    armed: true,
-    triggered: false,
-  }));
   return {
     description: `${LOCATION_WORLD_DESCRIPTIONS[map.id] ?? map.description ?? ''} ${WORLD_ATMOSPHERE_PROMPTS[mapIndex % WORLD_ATMOSPHERE_PROMPTS.length]}`,
     contents: [...traps, ...clutter],
-    hooks,
-    nextId: 100,
   };
 }
 
@@ -626,8 +617,7 @@ export function recordEntryRoll(state, roll, mapId = state.currentMapId, roomId 
   return resolveEntry(state, mapId, roomId, actorId, roll, true);
 }
 
-export function setTokenSleep(state, tokenId, sleeping) {
-  const mapId = state.currentMapId;
+export function setTokenSleep(state, tokenId, sleeping, mapId = state.currentMapId) {
   const map = state.maps[mapId];
   const token = map.tokens.find((item) => item.id === tokenId);
   if (!token) throw new Error('That creature is not on this map.');
@@ -638,18 +628,18 @@ export function setTokenSleep(state, tokenId, sleeping) {
   });
 }
 
-export function rollStealthCheck(state, residentId, actorId = null, random = Math.random) {
-  const mapId = state.currentMapId;
+export function rollStealthCheck(state, residentId, actorId = null, random = Math.random, mapId = state.currentMapId) {
   const definition = getMapDefinition(mapId);
   const map = state.maps[mapId];
   if (!definition.parent) throw new Error('Resident stealth checks are available inside buildings.');
   const resident = map.tokens.find((token) => token.id === residentId && token.kind !== 'player');
   if (!resident) throw new Error('That resident is not on this map.');
   if (!resident.sleeping) throw new Error(`${resident.name} is already awake.`);
+  const actors = mapId === state.currentMapId ? map.tokens : [...(state.maps[state.currentMapId]?.tokens ?? []), ...map.tokens];
   const actor = actorId
-    ? map.tokens.find((token) => token.id === actorId && token.kind === 'player')
-    : map.tokens.find((token) => token.kind === 'player');
-  if (!actor) throw new Error('Select a goblin on this map for the stealth check.');
+    ? actors.find((token) => token.id === actorId && token.kind === 'player')
+    : actors.find((token) => token.kind === 'player');
+  if (!actor) throw new Error('Select a goblin for the stealth check.');
   const location = state.campaign.locations[mapId];
   const residents = location?.residents ?? map.tokens.filter((token) => token.kind !== 'player' && token.sleeping).length;
   const dc = 10 + Math.max(0, Math.min(99, residents));
@@ -972,26 +962,6 @@ function promptMatches(prompt, definition) {
     || (definition.id === 'general-store' && prompt.tags.includes('store'));
 }
 
-export function triggerLocationHook(state, mapId = state.currentMapId, hookId) {
-  const location = state.campaign.locations[mapId];
-  const hook = location?.world?.hooks.find((item) => item.id === hookId);
-  if (!hook) throw new Error('That chaos hook is not in this location.');
-  if (hook.triggered) throw new Error('That chaos hook has already been triggered. Rearm it first.');
-  if (!hook.armed) throw new Error('That chaos hook is not armed.');
-  const next = updateLocationWorld(state, mapId, {
-    hooks: location.world.hooks.map((item) => item.id === hookId ? { ...item, armed: false, triggered: true } : item),
-  });
-  return updateCampaign(next, {
-    heat: {
-      ...next.campaign.heat,
-      interactionLog: [
-        { conditionId: `world:${mapId}:${hook.id}`, quarter: next.campaign.quarter.number, text: `${hook.name} · ${hook.effect}` },
-        ...next.campaign.heat.interactionLog,
-      ].slice(0, 20),
-    },
-  });
-}
-
 function rollFormulaDetails(formula, random) {
   if (Number.isInteger(formula.fixed)) return { total: formula.fixed, rolls: [] };
   const rolls = Array.from({ length: formula.count }, () => Math.floor(random() * formula.sides) + 1);
@@ -1168,6 +1138,24 @@ function cozyPool(kind, category) {
   return filtered.length ? filtered : pool;
 }
 
+function cozyLocationForItem(mapId, itemName, saved = null) {
+  const definition = getMapDefinition(mapId);
+  const spots = LOCATION_COZIES[mapId] ?? [];
+  const hash = Array.from(itemName).reduce((total, character) => ((total * 33) + character.codePointAt(0)) >>> 0, 11);
+  const spot = spots.length ? spots[hash % spots.length] : null;
+  const x = Number.isInteger(saved?.x) && isValidCell(saved.x, saved.y, mapId) ? saved.x : spot?.x ?? 0;
+  const y = Number.isInteger(saved?.y) && isValidCell(saved.x, saved.y, mapId) ? saved.y : spot?.y ?? 0;
+  const roomId = definition.doorRooms.some((room) => room.id === saved?.roomId)
+    ? saved.roomId
+    : definition.doorRooms.find((room) => x >= room.x && x < room.x + room.width && y >= room.y && y < room.y + room.height)?.id ?? '';
+  return {
+    roomId,
+    x,
+    y,
+    label: String(saved?.label || spot?.location || 'Main area').slice(0, 120),
+  };
+}
+
 export function rollCozyDiscovery(state, mapId = state.currentMapId, options = {}, random = Math.random) {
   const definition = getMapDefinition(mapId);
   const location = state.campaign.locations[mapId];
@@ -1193,6 +1181,7 @@ export function rollCozyDiscovery(state, mapId = state.currentMapId, options = {
       special: kind === 'special',
       shopping: kind === 'shopping',
       collected: false,
+      location: cozyLocationForItem(mapId, item.name),
     }];
   }
   return updateCampaign(state, {
@@ -1564,7 +1553,7 @@ function normalizeEntryCheck(check) {
   };
 }
 
-function normalizeCozyDiscovery(discovery) {
+function normalizeCozyDiscovery(discovery, map) {
   if (!discovery || !Number.isInteger(discovery.roll) || discovery.roll < 1 || discovery.roll > 100 || !Number.isInteger(discovery.chance) || discovery.chance < 0 || discovery.chance > 100 || !['general', 'food', 'animal'].includes(discovery.category) || !['random', 'special', 'ordinary', 'shopping'].includes(discovery.kind)) return null;
   const success = discovery.success === true;
   return {
@@ -1579,6 +1568,7 @@ function normalizeCozyDiscovery(discovery) {
       special: item.special === true,
       shopping: item.shopping === true,
       collected: item.collected === true,
+      location: cozyLocationForItem(map.id, item.name, item.location),
     })).slice(0, 20) : [],
   };
 }
@@ -1601,19 +1591,9 @@ function normalizeWorld(world, map, fallback) {
     area: normalizeTrapArea(item?.area, map),
     zone: String(item?.zone ?? '').slice(0, 8),
   })).filter((item, index, items) => items.findIndex((candidate) => candidate.id === item.id) === index);
-  const hooks = (Array.isArray(world?.hooks) ? world.hooks : fallback.hooks).slice(0, 60).map((item, index) => ({
-    id: typeof item?.id === 'string' && item.id ? item.id.slice(0, 80) : `hook-${index + 1}`,
-    name: String(item?.name ?? '').slice(0, 120),
-    trigger: String(item?.trigger ?? '').slice(0, 600),
-    effect: String(item?.effect ?? '').slice(0, 1200),
-    armed: item?.triggered === true ? false : item?.armed !== false,
-    triggered: item?.triggered === true,
-  })).filter((item, index, items) => items.findIndex((candidate) => candidate.id === item.id) === index);
   return {
     description: String(world?.description ?? fallback.description).slice(0, 4000),
     contents,
-    hooks,
-    nextId: Number.isInteger(world?.nextId) && world.nextId > 0 && world.nextId <= 100000 ? world.nextId : fallback.nextId,
   };
 }
 
@@ -1638,7 +1618,7 @@ function normalizeCampaign(campaign, fallback) {
       unlocked: typeof saved.unlocked === 'boolean' ? saved.unlocked : saved.unlocked === null ? null : fallbackLocation.unlocked,
       roomLocks,
       generatedInventory: String(saved.generatedInventory ?? fallbackLocation.generatedInventory).slice(0, 2000),
-      cozyDiscovery: normalizeCozyDiscovery(saved.cozyDiscovery),
+      cozyDiscovery: normalizeCozyDiscovery(saved.cozyDiscovery, map),
       lastEntryCheck: normalizeEntryCheck(saved.lastEntryCheck),
       stableHand: saved.stableHand === true,
       lighting: saved.lighting === null ? null : ['bright', 'dark'].includes(saved.lighting) ? saved.lighting : fallbackLocation.lighting,
@@ -1855,7 +1835,6 @@ function migrateVersion7(value) {
       return [...missing, ...savedItems];
     };
     const contents = mergePrompts(baseline.contents, Array.isArray(current.contents) ? current.contents : []);
-    const hooks = mergePrompts(baseline.hooks, Array.isArray(current.hooks) ? current.hooks : []);
     locations[map.id] = {
       ...saved,
       world: {
@@ -1863,7 +1842,6 @@ function migrateVersion7(value) {
         ...current,
         description: String(current.description ?? '').trim() ? current.description : baseline.description,
         contents,
-        hooks,
       },
     };
   }
@@ -1878,7 +1856,11 @@ function migrateVersion7(value) {
         : token),
     };
   }
-  return { ...value, version: STATE_VERSION, maps, campaign: { ...value.campaign, locations } };
+  return { ...value, version: 8, maps, campaign: { ...value.campaign, locations } };
+}
+
+function migrateVersion8(value) {
+  return { ...value, version: STATE_VERSION };
 }
 
 function migrateLegacyState(value) {
@@ -1915,6 +1897,7 @@ export function normalizeState(value) {
     if (value?.version === 5) value = migrateVersion5(value);
     if (value?.version === 6) value = migrateVersion6(value);
     if (value?.version === 7) value = migrateVersion7(value);
+    if (value?.version === 8) value = migrateVersion8(value);
   }
   const initial = createInitialState();
   if (!value || value.version !== STATE_VERSION || !value.maps || typeof value.maps !== 'object') {

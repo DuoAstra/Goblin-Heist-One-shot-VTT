@@ -4,11 +4,13 @@ import {
   GOBLIN_URGES,
   GUBBINS,
   HEAT_CONDITIONS,
+  LOCATION_COZIES,
   LOCATION_WORLD_DESCRIPTIONS,
   MAPS,
   MAP_DIMENSIONS,
   PDF_CREATURES,
   REQUIRED_COZIES,
+  ROOM_WORLD_DESCRIPTIONS,
   SANTA,
   SPECIAL_COZIES,
   WEATHER,
@@ -48,7 +50,6 @@ import {
   removeToken,
   resolvePursuit,
   resetCountdown,
-  resetLocationGeneration,
   resetQuarters,
   resetTimer,
   restartQuarter,
@@ -75,15 +76,13 @@ import {
   startTimer,
   triggerFinalPursuit,
   triggerHeat,
-  triggerLocationHook,
   urgeNextRemaining,
-  updateLocation,
   updateLocationWorld,
   updateTokenDetails,
 } from './model.js';
 
-const STORAGE_KEY = 'goblin-heist-vtt:v8';
-const LEGACY_STORAGE_KEYS = ['goblin-heist-vtt:v7', 'goblin-heist-vtt:v6', 'goblin-heist-vtt:v5', 'goblin-heist-vtt:v4', 'goblin-heist-vtt:v3', 'goblin-heist-vtt:v2', 'goblin-heist-vtt:v1'];
+const STORAGE_KEY = 'goblin-heist-vtt:v9';
+const LEGACY_STORAGE_KEYS = ['goblin-heist-vtt:v8', 'goblin-heist-vtt:v7', 'goblin-heist-vtt:v6', 'goblin-heist-vtt:v5', 'goblin-heist-vtt:v4', 'goblin-heist-vtt:v3', 'goblin-heist-vtt:v2', 'goblin-heist-vtt:v1'];
 const watchOnly = new URLSearchParams(window.location.search).get('display') === 'player';
 const sender = globalThis.crypto?.randomUUID?.() ?? `tab-${Math.random().toString(36).slice(2)}`;
 const elements = {
@@ -96,7 +95,6 @@ const elements = {
   quarterPanel: document.querySelector('#quarter-panel'),
   campaignPanel: document.querySelector('#campaign-panel'),
   urgePanel: document.querySelector('#urge-panel'),
-  locationPanel: document.querySelector('#location-panel'),
   entryPanel: document.querySelector('#entry-panel'),
   worldPanel: document.querySelector('#location-world-panel'),
   breadcrumb: document.querySelector('#breadcrumb'),
@@ -155,8 +153,8 @@ let storageFailed = false;
 let selectedTokenId = null;
 let activeTool = 'move';
 let activeFilter = 'all';
-let cozyCategory = 'general';
-let cozyKind = 'random';
+let worldEditing = false;
+let magicDialogMapId = null;
 let entryMapId = 'town';
 let entryActorId = null;
 let entryRollTarget = 'external';
@@ -309,8 +307,6 @@ function navigateTo(mapId) {
       if (next.campaign.locations[mapId].unlocked === true) {
         selectedTokenId = null;
         activeTool = 'move';
-        cozyCategory = 'general';
-        cozyKind = 'random';
         commit(navigate(next, mapId), `${check.actorName} · entry ${check.total} vs DC ${check.dc} · Success · The building is unlocked.`);
       } else {
         commit(next, `${check.actorName} · entry ${check.total} vs DC ${check.dc} · Failure · The building remains locked.`);
@@ -319,8 +315,6 @@ function navigateTo(mapId) {
     }
     selectedTokenId = null;
     activeTool = 'move';
-    cozyCategory = 'general';
-    cozyKind = 'random';
     commit(navigate(state, mapId));
   } catch (error) {
     showToast(error.message);
@@ -1016,26 +1010,105 @@ function roomNameAt(definition, x, y) {
   return definition.doorRooms.find((room) => x >= room.x && x < room.x + room.width && y >= room.y && y < room.y + room.height)?.name ?? 'Main area';
 }
 
-function npcWorldCard(token, definition) {
-  const room = roomNameAt(definition, token.x, token.y);
-  return `<article class="world-npc-card"><div class="world-card-heading"><div><strong>${escapeHtml(token.name)}</strong><small>${escapeHtml(formatKind(token))} · ${token.sleeping ? 'Sleeping' : 'Awake'} · ${escapeHtml(room)}</small></div><span class="world-status ${token.sleeping ? 'sleeping' : 'awake'}">${token.sleeping ? 'Z' : 'AWAKE'}</span></div><div class="world-stat-line"><span>HP ${token.hp}/${token.maxHp}</span><span>AC ${token.ac ?? '—'}</span><span>Speed ${token.speed ?? '—'}</span><span>Stealth ${token.stealth >= 0 ? '+' : ''}${token.stealth ?? 0}</span><span>Square ${token.x + 1}, ${token.y + 1}</span></div><p>${escapeHtml(token.ability || 'No special abilities recorded.')}</p><label><span>Appearance, personality, quote & secrets</span><textarea rows="3" data-npc-notes="${escapeHtml(token.id)}" placeholder="What should the DM remember or riff from?">${escapeHtml(token.notes ?? '')}</textarea></label></article>`;
+function roomAreas(definition) {
+  return [
+    { id: '', name: 'Main area', x: 0, y: 0, width: definition.grid.columns, height: definition.grid.rows },
+    ...definition.doorRooms,
+  ];
 }
 
-function worldContentCard(item, definition) {
-  const area = item.area
-    ? `<p class="trap-zone-meta"><strong>${escapeHtml(item.zone || 'Trap')} · 4×4 grid squares</strong><span>Columns ${item.area.x + 1}–${item.area.x + item.area.width}, rows ${item.area.y + 1}–${item.area.y + item.area.height} · Outlined on the DM map</span></p>`
-    : '';
-  return `<article class="world-content-card${item.trapType ? ' trap' : ''}">
-    <div class="world-card-heading"><label><span>Contents / object</span><input data-world-content-field="name" data-content-id="${escapeHtml(item.id)}" value="${escapeHtml(item.name)}"></label><span class="world-status ${item.trapType ? 'trap' : ''}">${escapeHtml(item.trapType || 'CLUTTER')}</span></div>
-    ${area}
-    <label><span>Room or area</span><select data-world-content-field="roomId" data-content-id="${escapeHtml(item.id)}"${item.area ? ' disabled' : ''}><option value="">Main area</option>${definition.doorRooms.map((room) => `<option value="${escapeHtml(room.id)}"${item.roomId === room.id ? ' selected' : ''}>${escapeHtml(room.name)}</option>`).join('')}</select></label>
-    <label><span>Visible detail</span><textarea rows="3" data-world-content-field="detail" data-content-id="${escapeHtml(item.id)}">${escapeHtml(item.detail)}</textarea></label>
-    <label><span>${item.trapType ? 'Trap trigger, effect & improvisation' : 'Optional chaos note'}</span><textarea rows="3" data-world-content-field="chaos" data-content-id="${escapeHtml(item.id)}" placeholder="Trigger, effect, and how players can exploit it">${escapeHtml(item.chaos)}</textarea></label>
+function pointInArea(definition, area, x, y) {
+  if (area.id) return x >= area.x && x < area.x + area.width && y >= area.y && y < area.y + area.height;
+  return !definition.doorRooms.some((room) => x >= room.x && x < room.x + room.width && y >= room.y && y < room.y + room.height);
+}
+
+function formatProseList(items) {
+  const unique = [...new Set(items.filter(Boolean))];
+  if (unique.length < 2) return unique[0] ?? '';
+  if (unique.length === 2) return `${unique[0]} and ${unique[1]}`;
+  return `${unique.slice(0, -1).join(', ')}, and ${unique.at(-1)}`;
+}
+
+function roomFeatureLabels(definition, area) {
+  return [...definition.features, ...definition.furniture]
+    .filter((item) => item.label && pointInArea(definition, area, item.x, item.y))
+    .map((item) => item.label);
+}
+
+function cozyPointText(definition, x, y, label) {
+  return `${label} · ${roomNameAt(definition, x, y)} · square ${x + 1}, ${y + 1}`;
+}
+
+function npcWorldCard(token, definition, location) {
+  const room = roomNameAt(definition, token.x, token.y);
+  const notes = String(token.notes ?? '').split('\n').map((line) => line.trim()).filter(Boolean).join(' ');
+  const check = location?.lastStealthCheck?.residentId === token.id ? location.lastStealthCheck : null;
+  return `<article class="world-npc-card npc-prose-card">
+    <div class="world-card-heading"><div><strong>${escapeHtml(token.name)}</strong><small>${escapeHtml(formatKind(token))} · ${token.sleeping ? 'Sleeping' : 'Awake'} · ${escapeHtml(room)} · square ${token.x + 1}, ${token.y + 1}</small></div><span class="world-status ${token.sleeping ? 'sleeping' : 'awake'}">${token.sleeping ? 'Z' : 'AWAKE'}</span></div>
+    <div class="world-stat-line"><span>HP ${token.hp}/${token.maxHp}</span><span>AC ${token.ac ?? '—'}</span><span>Speed ${token.speed ?? '—'}</span><span>Stealth ${token.stealth >= 0 ? '+' : ''}${token.stealth ?? 0}</span></div>
+    <p class="npc-ability-prose">${escapeHtml(token.ability || 'No special abilities recorded.')}</p>
+    ${worldEditing ? `<label class="npc-notes-editor"><span>Appearance, mannerism, quote & secret</span><textarea rows="3" data-npc-notes="${escapeHtml(token.id)}">${escapeHtml(token.notes ?? '')}</textarea></label>` : `<p class="npc-prose-notes">${escapeHtml(notes || 'No additional personality notes recorded.')}</p>`}
+    ${check ? `<p class="npc-stealth-result ${check.success ? 'success' : 'failure'}">${escapeHtml(check.actorName)} rolled ${check.total} vs DC ${check.dc} · ${check.success ? 'Success' : 'Failure'} · ${escapeHtml(check.residentName)} remains asleep unless you wake them.</p>` : ''}
+    ${definition.parent ? `<div class="npc-actions"><button class="text-button" type="button" data-sleep-toggle="${escapeHtml(token.id)}">${token.sleeping ? 'Wake at DM discretion' : 'Put to sleep'}</button>${token.sleeping ? `<button class="text-button" type="button" data-stealth-resident="${escapeHtml(token.id)}">Stealth d20</button>` : ''}</div>` : ''}
   </article>`;
 }
 
-function worldHookCard(hook) {
-  return `<article class="world-hook-card${hook.triggered ? ' triggered' : ''}"><div class="world-card-heading"><label><span>Chaos hook</span><input data-world-hook-field="name" data-hook-id="${escapeHtml(hook.id)}" value="${escapeHtml(hook.name)}"></label><span class="world-status ${hook.triggered ? 'triggered' : hook.armed ? 'armed' : ''}">${hook.triggered ? 'TRIGGERED' : hook.armed ? 'ARMED' : 'SAFE'}</span></div><label><span>Trigger</span><textarea rows="2" data-world-hook-field="trigger" data-hook-id="${escapeHtml(hook.id)}">${escapeHtml(hook.trigger)}</textarea></label><label><span>Effect & improvisation opportunity</span><textarea rows="3" data-world-hook-field="effect" data-hook-id="${escapeHtml(hook.id)}">${escapeHtml(hook.effect)}</textarea></label><div class="entry-actions"><button class="button primary" type="button" data-world-trigger-hook="${escapeHtml(hook.id)}"${hook.triggered || !hook.armed ? ' disabled' : ''}>Trigger chaos</button>${hook.triggered ? `<button class="button secondary" type="button" data-world-rearm-hook="${escapeHtml(hook.id)}">Rearm</button>` : ''}</div></article>`;
+function worldContentCard(item, definition) {
+  const room = definition.doorRooms.find((candidate) => candidate.id === item.roomId)?.name ?? 'Main area';
+  const areaRoom = item.area ? roomNameAt(definition, item.area.x + Math.floor(item.area.width / 2), item.area.y + Math.floor(item.area.height / 2)) : room;
+  const area = item.area
+    ? `<p class="trap-zone-meta"><strong>${escapeHtml(item.zone || 'Trap')} · 4×4 grid squares · ${escapeHtml(areaRoom)}</strong><span>Columns ${item.area.x + 1}–${item.area.x + item.area.width}, rows ${item.area.y + 1}–${item.area.y + item.area.height} · Outlined on the DM map</span></p>`
+    : '';
+  if (worldEditing) {
+    return `<article class="world-content-card${item.trapType ? ' trap' : ''}">
+      ${area}
+      <label><span>Name</span><input data-world-content-field="name" data-content-id="${escapeHtml(item.id)}" value="${escapeHtml(item.name)}"></label>
+      <label><span>Room or area</span><select data-world-content-field="roomId" data-content-id="${escapeHtml(item.id)}"${item.area ? ' disabled' : ''}><option value="">Main area</option>${definition.doorRooms.map((candidate) => `<option value="${escapeHtml(candidate.id)}"${item.roomId === candidate.id ? ' selected' : ''}>${escapeHtml(candidate.name)}</option>`).join('')}</select></label>
+      <label><span>Visible detail</span><textarea rows="2" data-world-content-field="detail" data-content-id="${escapeHtml(item.id)}">${escapeHtml(item.detail)}</textarea></label>
+      <label><span>${item.trapType ? 'Trap trigger, effect & improvisation' : 'Optional chaos note'}</span><textarea rows="2" data-world-content-field="chaos" data-content-id="${escapeHtml(item.id)}">${escapeHtml(item.chaos)}</textarea></label>
+    </article>`;
+  }
+  return `<article class="world-content-card prose-object${item.trapType ? ' trap' : ''}">
+    <div class="object-prose-heading"><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(item.trapType || room)}</span></div>
+    ${area}
+    <p>${escapeHtml(item.detail)}</p>
+    ${item.chaos ? `<p class="object-chaos"><strong>${item.trapType ? 'Trigger & improvisation' : 'Optional chaos'}:</strong> ${escapeHtml(item.chaos)}</p>` : ''}
+  </article>`;
+}
+
+function baselineCozyCard(cozy, definition) {
+  const required = REQUIRED_COZIES.find((item) => item.id === cozy.requiredId);
+  const source = cozy.source === 'Chapter 2 baseline' ? 'Chapter 2 baseline content · App-defined exact placement' : cozy.source;
+  return `<li class="cozy-prose-item"><div><strong>${escapeHtml(cozy.name)}</strong>${required ? '<span class="cozy-required">Shopping list</span>' : ''}<p>${escapeHtml(cozy.note)}</p><small>${escapeHtml(source)}</small></div><span class="cozy-location">${escapeHtml(cozyPointText(definition, cozy.x, cozy.y, cozy.location))}</span></li>`;
+}
+
+function discoveredCozyCard(cozy, index, definition) {
+  const point = cozy.location ?? { x: 0, y: 0, label: 'Main area' };
+  const source = cozy.special ? `Special cozy · Appendix A #${cozy.id ?? '—'}` : cozy.shopping ? 'Shopping list · app-defined placement' : 'Ordinary cozy · app-defined table';
+  return `<li class="cozy-prose-item discovered"><div><strong>${escapeHtml(cozy.name)}</strong><p>${escapeHtml(source)}</p></div><span class="cozy-location">${escapeHtml(cozyPointText(definition, point.x, point.y, point.label))}</span><button class="text-button" type="button" data-collect-cozy="${index}"${cozy.collected ? ' disabled' : ''}>${cozy.collected ? 'Collected' : 'Collect'}</button></li>`;
+}
+
+function renderCozySection(definition, location) {
+  const cozies = LOCATION_COZIES[definition.id] ?? [];
+  const discovery = location.cozyDiscovery;
+  const chance = definition.cozyRules?.chance ?? 25;
+  return `<div class="world-section-heading cozy-section-heading"><div><h3>Known cozies</h3><p>Exact furniture, room, and grid square. Appendix A generation can also find nothing.</p></div><button class="button secondary" type="button" data-generate-special-cozy${discovery ? ' disabled' : ''}>${discovery ? 'Cozy roll recorded' : `Generate special cozy · ${chance}%`}</button></div>
+    <ul class="cozy-prose-list">${cozies.map((cozy) => baselineCozyCard(cozy, definition)).join('')}</ul>
+    ${discovery ? `<div class="cozy-discovery-result ${discovery.success ? 'success' : 'failure'}"><strong>d100 ${discovery.roll} vs ${discovery.chance}%</strong><span>${discovery.success ? 'Cozy found' : discovery.kind === 'special' ? 'No special cozy this time' : 'No cozy found this time'} · ${escapeHtml(discovery.kind)}</span></div>${discovery.items.length ? `<ul class="cozy-prose-list generated">${discovery.items.map((cozy, index) => discoveredCozyCard(cozy, index, definition)).join('')}</ul>` : ''}` : '<p class="rules-note">Generation uses this location’s Chapter 2 chance and the Appendix A special-cozy table. It happens once per location.</p>'}`;
+}
+
+function renderRoomCard(definition, area, world, runtime, location) {
+  const objects = world.contents.filter((item) => !item.trapType && item.roomId === area.id);
+  const npcs = runtime.tokens.filter((token) => token.kind !== 'player' && pointInArea(definition, area, token.x, token.y));
+  const labels = roomFeatureLabels(definition, area);
+  const prose = ROOM_WORLD_DESCRIPTIONS[definition.id]?.[area.id || 'main'] ?? definition.description;
+  const features = labels.length ? ` Visible here: ${formatProseList(labels)}.` : '';
+  return `<article class="room-prose-card">
+    <header><div><p class="eyebrow">${area.id ? 'Side room' : 'Main space'}</p><h3>${escapeHtml(area.name)}</h3></div><span>${area.id ? `${area.width} × ${area.height} squares` : 'Open area'}</span></header>
+    <p class="room-prose">${escapeHtml(prose)}${escapeHtml(features)}</p>
+    <section class="room-subsection"><h4>Items in this room</h4>${objects.length ? `<div class="room-object-list">${objects.map((item) => worldContentCard(item, definition)).join('')}</div>` : '<p class="room-empty">No additional objects recorded here.</p>'}</section>
+    <section class="room-subsection"><h4>NPCs in this room</h4>${npcs.length ? `<div class="room-npc-list">${npcs.map((token) => npcWorldCard(token, definition, location)).join('')}</div>` : '<p class="room-empty">No NPCs currently recorded here.</p>'}</section>
+  </article>`;
 }
 
 function renderWorld() {
@@ -1046,113 +1119,36 @@ function renderWorld() {
   const openGroups = [...elements.worldPanel.querySelectorAll('details')].map((group) => group.open);
   const openAttribute = (index, fallback = true) => (openGroups[index] ?? fallback) ? ' open' : '';
   const openMapButton = state.currentMapId !== definition.id ? `<button class="button primary" type="button" data-world-open-map="${escapeHtml(definition.id)}">Open ${escapeHtml(definition.shortName)} map</button>` : '';
+  const editButton = `<button class="button quiet" type="button" data-world-edit-toggle>${worldEditing ? 'Done editing' : 'Edit text'}</button>`;
   let body = '';
   if (!location) {
     body = `
+      <div class="world-actions">${openMapButton}${editButton}</div>
       <p class="world-description">${escapeHtml(LOCATION_WORLD_DESCRIPTIONS.town)}</p>
-      <div class="world-section-heading"><div><h3>Village locations</h3><p>Every building already includes a vivid description, packed contents, traps, chaos hooks, and NPC notes.</p></div></div>
+      <div class="world-section-heading"><div><h3>Village locations</h3><p>Open a building for room prose, exact-location cozies, objects, traps, and NPC notes.</p></div></div>
       <div class="world-location-grid">${MAPS.filter((map) => map.parent).map((map) => {
         const entry = state.campaign.locations[map.id];
         return `<button type="button" class="world-location-card ${entry.unlocked === true ? 'unlocked' : entry.unlocked === false ? 'locked' : 'unresolved'}" data-world-select-map="${escapeHtml(map.id)}"><span><strong>${escapeHtml(map.name)}</strong><small>${lockText(entry.unlocked)} · ${entry.residents === null ? 'Residents not rolled' : `${entry.residents} residents`} · ${entry.world.contents.length} objects & traps</small></span><span>Inspect →</span></button>`;
       }).join('')}</div>
-      <details class="world-details"${openAttribute(0, false)}><summary>NPCs & creatures in town · ${npcs.length}</summary><div class="world-card-grid">${npcs.map((token) => npcWorldCard(token, definition)).join('')}</div></details>
+      <details class="world-details"${openAttribute(0, false)}><summary>NPCs & creatures in town · ${npcs.length}</summary><div class="room-npc-list">${npcs.map((token) => npcWorldCard(token, definition, null)).join('')}</div></details>
     `;
   } else {
     const world = location.world;
-    const known = [...definition.features, ...definition.furniture].filter((item) => item.label).map((item) => ({ label: item.label, room: roomNameAt(definition, item.x, item.y) })).filter((item, index, items) => items.findIndex((candidate) => candidate.label === item.label && candidate.room === item.room) === index);
-    const discovery = location.cozyDiscovery;
-    const trapCount = world.contents.filter((item) => item.trapType && item.area).length;
+    const traps = world.contents.filter((item) => item.trapType);
+    const magic = state.campaign.magicItems[definition.id];
     body = `
-      ${openMapButton ? `<div class="world-actions">${openMapButton}</div>` : ''}
-      <p class="rules-note">Prepopulated app-defined DM aids, not PDF rules. Edit any existing text; no generation or custom-add step is needed. Trap outlines are DM-only and movement never triggers them automatically.</p>
-      <label class="world-description-field"><span>Read-aloud description & atmosphere · edit freely</span><textarea rows="4" data-world-field="description">${escapeHtml(world.description)}</textarea></label>
-      <details class="world-details"${openAttribute(0, true)}><summary>Contents, furniture & booby traps · ${world.contents.length} objects · ${trapCount} marked traps</summary>
-        <div class="world-baseline"><strong>Chapter 2 baseline</strong><p>${escapeHtml(location.generatedInventory)}</p><div class="world-chip-list">${known.map((item) => `<span>${escapeHtml(item.label)}<small>${escapeHtml(item.room)}</small></span>`).join('')}</div><p><strong>Household magic:</strong> ${escapeHtml(definition.magicItem.name)} · ${escapeHtml(state.campaign.magicItems[definition.id].status)} · ${escapeHtml(definition.magicItem.result)}</p>${discovery?.success ? `<p><strong>Discovered cozy:</strong> ${escapeHtml(discovery.items.map((item) => `${item.name}${item.collected ? ' (collected)' : ''}`).join(', '))}</p>` : ''}</div>
-        <p class="trap-marker-note"><strong>DM map key:</strong> T1 and T2 each outline exactly 4 × 4 grid squares. Read the matching card for the trigger, effect, and creative workaround. Players and watch-only displays never see these outlines.</p>
-        <div class="world-card-grid">${world.contents.map((item) => worldContentCard(item, definition)).join('')}</div>
-        ${world.contents.length ? '' : '<p class="world-empty">No objects are recorded for this location.</p>'}
-      </details>
-      <details class="world-details"${openAttribute(1, false)}><summary>NPCs & residents · ${npcs.length} · notes prepopulated</summary><div class="world-card-grid">${npcs.map((token) => npcWorldCard(token, definition)).join('')}</div>${npcs.length ? '' : '<p class="world-empty">No NPCs on this map. Use the placement picker to add residents or creatures; their notes are generated automatically.</p>'}</details>
-      <details class="world-details"${openAttribute(2, true)}><summary>Executable chaos hooks · ${world.hooks.filter((hook) => hook.armed && !hook.triggered).length} armed</summary><div class="world-card-grid">${world.hooks.map(worldHookCard).join('')}</div>${world.hooks.length ? '' : '<p class="world-empty">No chaos hooks are recorded for this location.</p>'}</details>
+      <div class="world-actions">${openMapButton}${editButton}</div>
+      ${worldEditing ? `<label class="world-description-field"><span>Read-aloud overview & atmosphere</span><textarea rows="4" data-world-field="description">${escapeHtml(world.description)}</textarea></label>` : `<p class="world-description">${escapeHtml(world.description)}</p>`}
+      <div class="world-magic-line"><span><strong>Household magic:</strong> ${escapeHtml(definition.magicItem.name)} · ${escapeHtml(magic.status)}</span><button class="text-button" type="button" data-world-open-magic="${escapeHtml(definition.id)}">${magic.status === 'found' ? 'Reread' : 'DM preview'}</button></div>
+      <details class="world-details"${openAttribute(0, true)}><summary>Cozies & exact locations · ${LOCATION_COZIES[definition.id]?.length ?? 0} known</summary>${renderCozySection(definition, location)}</details>
+      <details class="world-details"${openAttribute(1, true)}><summary>Rooms, items & NPCs · ${roomAreas(definition).length} spaces</summary><div class="room-prose-grid">${roomAreas(definition).map((area) => renderRoomCard(definition, area, world, runtime, location)).join('')}</div></details>
+      <details class="world-details"${openAttribute(2, true)}><summary>Booby traps · ${traps.length}</summary><p class="trap-marker-note">Numbered DM-map outlines cover exactly 4 × 4 grid squares. Players and watch-only displays never see them, and movement never triggers them automatically.</p><div class="trap-prose-grid">${traps.map((item) => worldContentCard(item, definition)).join('')}</div></details>
     `;
   }
   elements.worldPanel.innerHTML = `
-    <div class="section-heading"><div><p class="eyebrow">DM worldbuilding · directly below the map</p><h2>${escapeHtml(definition.name)} · world & NPCs</h2></div><span class="count-badge">DM only · prepopulated</span></div>
+    <div class="section-heading"><div><p class="eyebrow">DM worldbuilding · prose first</p><h2>${escapeHtml(definition.name)} · rooms, cozies & NPCs</h2></div><span class="count-badge">${worldEditing ? 'Editing text' : 'Clean prose view'}</span></div>
     ${locationSelector(definition)}
     ${body}
-  `;
-}
-
-function renderLocation() {
-  const definition = currentDefinition();
-  if (focusedDefinition().id !== definition.id) {
-    elements.locationPanel.innerHTML = `<p class="rules-note">Advanced controls follow the open map. ${escapeHtml(focusedDefinition().name)} is ready in the entry and world panels above; use its Open map button to edit these advanced rules.</p>`;
-    return;
-  }
-  if (!definition.parent) {
-    const weather = getWeather(state.campaign.weather);
-    elements.locationPanel.innerHTML = `
-      <p class="eyebrow">Outdoor rules</p><h2>Village conditions</h2>
-      <p class="rules-note">Night · Darkness blinds · Dim light gives −5 passive Perception.</p>
-      <p class="rules-note">Snow is difficult terrain · Extreme Cold DC ${weather.coldDc} · ${escapeHtml(weather.visibility)}.</p>
-      <p class="rules-note">Roll a special event when entering or leaving a location. Indoor warmth removes 1 exhaustion per 10 real-time minutes.</p>
-      <p class="rules-note">Select a building to generate its Chapter 2 defenses, residents, and locks. Its world contents and NPC notes are already prepopulated below. Players attempt entry when they click a locked or unresolved building.</p>
-    `;
-    return;
-  }
-  const location = state.campaign.locations[definition.id];
-  const stealthDc = location.residents === null ? '—' : 10 + location.residents;
-  const item = definition.magicItem;
-  const magic = state.campaign.magicItems[definition.id];
-  const sleepers = currentRuntimeMap().tokens.filter((token) => token.kind !== 'player' && token.sleeping);
-  const check = location.lastStealthCheck;
-  const discovery = location.cozyDiscovery;
-  const cozyRules = definition.cozyRules;
-  const cozyChance = cozyRules.boostCategory === cozyCategory ? cozyRules.boostChance : cozyRules.chance;
-  elements.locationPanel.innerHTML = `
-    <p class="eyebrow">Advanced location rules</p><h2>Cozy, magic & residents</h2>
-    <p class="rules-note">${escapeHtml(definition.rules.defense.label)} · ${escapeHtml(definition.rules.residents.label)}</p>
-    <div class="location-numbers">
-      <label class="compact-field">Defense DC<input type="number" min="0" max="999" data-location-field="defenseDc" value="${location.defenseDc ?? ''}" placeholder="Roll"></label>
-      <label class="compact-field">Residents<input type="number" min="0" max="99" data-location-field="residents" value="${location.residents ?? ''}" placeholder="Roll"></label>
-    </div>
-    <p class="stealth-dc">Stealth DC <strong>${stealthDc}</strong> · 10 + residents</p>
-    ${location.defenseRolls.length ? `<p class="rules-note">Defense dice: <strong>${defenseRollText(location.defenseRolls, definition.rules.defense)}</strong> = DC ${location.defenseDc}.</p>` : ''}
-    <p class="rules-note"><button class="button quiet" type="button" data-reset-location-generation>Reset generated rolls &amp; cozy discovery</button></p>
-    ${location.stableHand ? '<p class="rules-note">Stable hand working late · The stable is brightly lit.</p>' : ''}
-    ${location.lighting ? `<p class="rules-note">Stable lighting: <strong>${escapeHtml(location.lighting)}</strong>.</p>` : ''}
-    ${location.guestRoomsOccupied !== null ? `<p class="rules-note">Occupied guest rooms: <strong>${location.guestRoomsOccupied}</strong> · Separate defense rolled for every tavern room.</p>` : ''}
-    ${state.campaign.pursuitLevel === 0 && definition.id === 'tavern' ? `<p class="rules-note">Pursuit is 0 · ${escapeHtml(getAdventurer(state.campaign.adventurerId).name)} is in the taproom.</p>` : ''}
-    <div class="cozy-discovery">
-      <h3>Contents & cozy discovery</h3>
-      <p class="rules-note"><strong>PDF baseline:</strong> ${escapeHtml(location.generatedInventory)}</p>
-      <p class="rules-note">Discovery chances and category boosts come from Chapter 2. Special cozies use Appendix A; ordinary and shopping-list placement tables are app-defined DM aids.</p>
-      <div class="location-numbers">
-        <label class="compact-field">Category<select data-cozy-category>
-          ${[['general', 'General'], ['food', 'Food related'], ['animal', 'Animal related']].map(([value, label]) => `<option value="${value}"${cozyCategory === value ? ' selected' : ''}>${label}</option>`).join('')}
-        </select></label>
-        <label class="compact-field">Result<select data-cozy-kind>
-          ${[['random', 'Random'], ['special', 'Special · Appendix A'], ['ordinary', 'Ordinary'], ['shopping', 'Shopping list']].map(([value, label]) => `<option value="${value}"${cozyKind === value ? ' selected' : ''}>${label}</option>`).join('')}
-        </select></label>
-      </div>
-      <button class="button secondary full-width" type="button" data-roll-cozy${discovery ? ' disabled' : ''}>Roll d100 contents · ${cozyChance}%</button>
-      ${discovery ? `<div class="stealth-result ${discovery.success ? 'success' : 'failure'}"><strong>d100 ${discovery.roll} vs ${discovery.chance}% · ${discovery.success ? 'Contents found' : 'No extra cozy found'}</strong><span>${escapeHtml(discovery.category)} · ${escapeHtml(discovery.kind)}</span></div>` : ''}
-      ${discovery?.items.map((cozy, index) => `<div class="cozy-item"><span>${escapeHtml(cozy.name)}<small>${cozy.special ? `Special cozy · Appendix A #${escapeHtml(cozy.id ?? '—')}` : cozy.shopping ? 'Shopping list · app-defined placement' : 'Ordinary cozy · app-defined table'}</small></span><button type="button" data-collect-cozy="${index}"${cozy.collected ? ' disabled' : ''}>${cozy.collected ? 'Collected' : 'Collect'}</button></div>`).join('') ?? ''}
-    </div>
-    <div class="magic-controls">
-      <h3>Household magic</h3>
-      <p class="rules-note">${escapeHtml(item.name)} · <strong>${escapeHtml(magic.status)}</strong></p>
-      <p class="rules-note">Hidden from players until a goblin enters its furniture square. Discovery opens a “You found …” popup; you narrate the interaction and consequences at the table.</p>
-      <button class="button secondary full-width" type="button" data-open-magic>${magic.status === 'found' ? 'Reread found item' : 'Preview hidden item (DM)'}</button>
-    </div>
-    <div class="resident-controls">
-      <h3>Sleep & stealth</h3>
-      <p class="rules-note">Movement never wakes residents. Roll d20 + the selected goblin’s stealth, then decide whether to wake them.</p>
-      ${check ? `<div class="stealth-result ${check.success ? 'success' : 'failure'}"><strong>${escapeHtml(check.actorName)} · d20 ${check.roll} ${check.modifier >= 0 ? '+' : ''}${check.modifier} = ${check.total} vs DC ${check.dc}</strong><span>${check.success ? 'Success' : 'Failure'} · ${escapeHtml(check.residentName)} remains asleep unless you wake them.</span></div>` : ''}
-      ${sleepers.length ? sleepers.map((resident) => `<div class="resident-row"><span>${escapeHtml(resident.name)}</span><button type="button" data-stealth-resident="${escapeHtml(resident.id)}">Stealth d20</button><button type="button" data-sleep-toggle="${escapeHtml(resident.id)}">Wake</button></div>`).join('') : '<p class="rules-note">No residents are currently asleep.</p>'}
-    </div>
-    <label class="compact-field">Inventory<textarea data-location-field="inventory" rows="3">${escapeHtml(location.inventory)}</textarea></label>
-    <label class="compact-field">DM notes<textarea data-location-field="notes" rows="3">${escapeHtml(location.notes)}</textarea></label>
   `;
 }
 
@@ -1196,7 +1192,7 @@ function renderTimer() {
 
 function renderMagicDialog() {
   if (!elements.magicDialog.open) return;
-  const definition = currentDefinition();
+  const definition = getMapDefinition(magicDialogMapId ?? state.currentMapId) ?? currentDefinition();
   const item = definition.magicItem;
   if (!item) {
     elements.magicDialog.close();
@@ -1244,8 +1240,10 @@ function renderTokenInspector() {
   `;
 }
 
-function openMagicDialog() {
-  if (watchOnly || !currentDefinition().magicItem) return;
+function openMagicDialog(mapId = state.currentMapId) {
+  const definition = getMapDefinition(mapId);
+  if (watchOnly || !definition?.magicItem) return;
+  magicDialogMapId = mapId;
   if (!elements.magicDialog.open) elements.magicDialog.showModal();
   renderMagicDialog();
 }
@@ -1275,7 +1273,6 @@ function render() {
   renderUrge();
   renderEntry();
   renderWorld();
-  renderLocation();
   renderCountdown();
   renderTimer();
   renderMagicDialog();
@@ -1789,6 +1786,7 @@ elements.campaignPanel.addEventListener('click', (event) => {
 });
 
 function changeFocusedMap(mapId) {
+  worldEditing = false;
   entryMapId = mapId;
   entryActorId = null;
   entryRollTarget = 'external';
@@ -1881,12 +1879,6 @@ elements.worldPanel.addEventListener('change', (event) => {
       commit(updateLocationWorld(state, mapId, { contents }));
       return;
     }
-    const hookField = event.target.closest('[data-world-hook-field]');
-    if (hookField && location) {
-      const hooks = location.world.hooks.map((item) => item.id === hookField.dataset.hookId ? { ...item, [hookField.dataset.worldHookField]: hookField.value } : item);
-      commit(updateLocationWorld(state, mapId, { hooks }));
-      return;
-    }
     const npcNotes = event.target.closest('[data-npc-notes]');
     if (npcNotes) commit(updateTokenDetails(state, npcNotes.dataset.npcNotes, { notes: npcNotes.value }, mapId));
   } catch (error) {
@@ -1903,6 +1895,7 @@ elements.worldPanel.addEventListener('click', (event) => {
       entryActorId = null;
       entryRollTarget = 'external';
       entryRollValue = '';
+      worldEditing = false;
       render();
       return;
     }
@@ -1911,108 +1904,50 @@ elements.worldPanel.addEventListener('click', (event) => {
       navigateTo(openMap.dataset.worldOpenMap);
       return;
     }
-    const mapId = focusedDefinition().id;
-    const location = state.campaign.locations[mapId];
-    const trigger = event.target.closest('[data-world-trigger-hook]');
-    if (trigger) {
-      const next = triggerLocationHook(state, mapId, trigger.dataset.worldTriggerHook);
-      commit(next, next.campaign.heat.interactionLog[0]?.text ?? 'Chaos triggered.');
+    if (event.target.closest('[data-world-edit-toggle]')) {
+      worldEditing = !worldEditing;
+      renderWorld();
       return;
     }
-    const rearm = event.target.closest('[data-world-rearm-hook]');
-    if (rearm && location) {
-      const hooks = location.world.hooks.map((item) => item.id === rearm.dataset.worldRearmHook ? { ...item, armed: true, triggered: false } : item);
-      commit(updateLocationWorld(state, mapId, { hooks }), 'Chaos hook rearmed.');
+    const mapId = focusedDefinition().id;
+    const location = state.campaign.locations[mapId];
+    if (event.target.closest('[data-generate-special-cozy]') && location) {
+      const next = rollCozyDiscovery(state, mapId, { category: 'general', kind: 'special' });
+      const discovery = next.campaign.locations[mapId].cozyDiscovery;
+      const item = discovery.items[0];
+      commit(next, discovery.success ? `${item.name} found · ${item.location.label} · square ${item.location.x + 1}, ${item.location.y + 1}.` : `No special cozy · d100 ${discovery.roll} vs ${discovery.chance}%.`);
+      return;
     }
-  } catch (error) {
-    showToast(error.message);
-  }
-});
-
-elements.locationPanel.addEventListener('change', (event) => {
-  if (watchOnly) return;
-  const category = event.target.closest('[data-cozy-category]');
-  if (category) {
-    cozyCategory = category.value;
-    renderLocation();
-    return;
-  }
-  const kind = event.target.closest('[data-cozy-kind]');
-  if (kind) {
-    cozyKind = kind.value;
-    renderLocation();
-    return;
-  }
-  const field = event.target.closest('[data-location-field]');
-  if (!field || !currentDefinition().parent) return;
-  const name = field.dataset.locationField;
-  let value = field.value;
-  if (name === 'defenseDc' || name === 'residents') value = value === '' ? null : Number(value);
-  try {
-    commit(updateLocation(state, state.currentMapId, { [name]: value }));
-  } catch (error) {
-    showToast(error.message);
-  }
-});
-
-elements.locationPanel.addEventListener('click', (event) => {
-  if (watchOnly) return;
-  if (event.target.closest('[data-reset-location-generation]')) {
-    try {
-      commit(resetLocationGeneration(state, state.currentMapId), `${currentDefinition().name} generated rolls reset · World prompts, NPC notes, and collected loot preserved.`);
-    } catch (error) {
-      showToast(error.message);
-    }
-    return;
-  }
-  if (event.target.closest('[data-roll-cozy]')) {
-    try {
-      const next = rollCozyDiscovery(state, state.currentMapId, { category: cozyCategory, kind: cozyKind });
-      const discovery = next.campaign.locations[state.currentMapId].cozyDiscovery;
-      commit(next, `Cozy discovery · d100 ${discovery.roll} vs ${discovery.chance}% · ${discovery.success ? discovery.items.map((item) => item.name).join(', ') : 'No extra cozy found'}.`);
-    } catch (error) {
-      showToast(error.message);
-    }
-    return;
-  }
-  const collectButton = event.target.closest('[data-collect-cozy]');
-  if (collectButton) {
-    try {
-      const next = collectCozy(state, state.currentMapId, Number(collectButton.dataset.collectCozy));
-      const discovery = next.campaign.locations[state.currentMapId].cozyDiscovery;
-      const item = discovery.items[Number(collectButton.dataset.collectCozy)];
+    const collectButton = event.target.closest('[data-collect-cozy]');
+    if (collectButton && location) {
+      const itemIndex = Number(collectButton.dataset.collectCozy);
+      const next = collectCozy(state, mapId, itemIndex);
+      const item = next.campaign.locations[mapId].cozyDiscovery.items[itemIndex];
       commit(next, `${item.name} collected · Added to the shared campaign inventory.`);
-    } catch (error) {
-      showToast(error.message);
+      return;
     }
-    return;
-  }
-  if (event.target.closest('[data-open-magic]')) {
-    openMagicDialog();
-    return;
-  }
-  const stealthButton = event.target.closest('[data-stealth-resident]');
-  if (stealthButton) {
-    try {
-      const selected = currentToken();
-      const next = rollStealthCheck(state, stealthButton.dataset.stealthResident, selected?.kind === 'player' ? selected.id : null);
-      const check = next.campaign.locations[state.currentMapId].lastStealthCheck;
+    const magicButton = event.target.closest('[data-world-open-magic]');
+    if (magicButton) {
+      openMagicDialog(magicButton.dataset.worldOpenMagic);
+      return;
+    }
+    const stealthButton = event.target.closest('[data-stealth-resident]');
+    if (stealthButton) {
+      const actor = focusedActor();
+      const next = rollStealthCheck(state, stealthButton.dataset.stealthResident, actor?.id ?? null, Math.random, mapId);
+      const check = next.campaign.locations[mapId].lastStealthCheck;
       commit(next, `${check.actorName} · stealth ${check.total} vs DC ${check.dc} · ${check.success ? 'Success' : 'Failure'} · ${check.residentName} remains asleep unless you wake them.`);
-    } catch (error) {
-      showToast(error.message);
+      return;
     }
-    return;
-  }
-  const sleepButton = event.target.closest('[data-sleep-toggle]');
-  if (sleepButton) {
-    const resident = currentRuntimeMap().tokens.find((token) => token.id === sleepButton.dataset.sleepToggle);
-    if (!resident) return;
-    try {
-      commit(setTokenSleep(state, resident.id, false), `${resident.name} woken at DM discretion · Movement and stealth rolls never wake residents automatically.`);
-    } catch (error) {
-      showToast(error.message);
+    const sleepButton = event.target.closest('[data-sleep-toggle]');
+    if (sleepButton) {
+      const resident = state.maps[mapId].tokens.find((token) => token.id === sleepButton.dataset.sleepToggle);
+      if (!resident) return;
+      const sleeping = !resident.sleeping;
+      commit(setTokenSleep(state, resident.id, sleeping, mapId), `${resident.name} ${sleeping ? 'is now sleeping' : 'woken at DM discretion'} · Movement and stealth rolls never change sleep automatically.`);
     }
-    return;
+  } catch (error) {
+    showToast(error.message);
   }
 });
 
@@ -2128,6 +2063,8 @@ elements.resetConfirm.addEventListener('click', () => {
   selectedTokenId = null;
   activeTool = 'move';
   activeFilter = 'all';
+  worldEditing = false;
+  magicDialogMapId = null;
   entryMapId = 'town';
   entryActorId = null;
   entryRollTarget = 'external';
