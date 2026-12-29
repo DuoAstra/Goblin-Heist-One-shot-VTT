@@ -1,15 +1,18 @@
 import {
   ADVENTURERS,
+  GOBLIN_URGES,
   GUBBINS,
+  HEAT_CONDITIONS,
   MAPS,
   REQUIRED_COZIES,
   SPECIAL_EVENTS,
   WEATHER,
+  getAdventurer,
   getCharacterTemplate,
   getMapDefinition,
 } from './data.js';
 
-export const STATE_VERSION = 2;
+export const STATE_VERSION = 3;
 export const TOKEN_KINDS = new Set(['player', 'enemy', 'npc']);
 
 const defaultColors = { player: '#55c7b4', enemy: '#e46f61', npc: '#d7aa5b' };
@@ -94,6 +97,18 @@ function initialCampaign() {
     adventurerId: 'bill',
     pursuitLevel: 2,
     forcedOutcome: null,
+    quarter: { number: 1, startedAt: null, durationSeconds: 1800, weatherRoll: null, completed: false },
+    heat: {
+      unlocked: 1,
+      triggered: 0,
+      finalThresholdUnlocked: false,
+      adventurerAlerted: false,
+      chaseActive: false,
+      usedInteractions: [],
+      interactionLog: [],
+    },
+    urge: { nextRollAt: null, current: null, penalty: 0 },
+    inventory: [],
     cozy: {
       required: Object.fromEntries(REQUIRED_COZIES.map((item) => [item.id, false])),
       specialCozies: [null, null, null],
@@ -123,12 +138,12 @@ export function createInitialState() {
     campaign: initialCampaign(),
     timer: { elapsedSeconds: 0, running: false, startedAt: null },
     countdown: {
-      durationSeconds: 1800,
-      remainingSeconds: 1800,
+      durationSeconds: 300,
+      remainingSeconds: 300,
       running: false,
       startedAt: null,
-      label: '30 minutes',
-      effect: 'pursuit',
+      label: '5 minutes',
+      effect: 'none',
     },
   };
 }
@@ -151,11 +166,219 @@ export function navigate(state, mapId) {
   if (!getMapDefinition(mapId)) {
     throw new Error('That location does not exist.');
   }
+  if (state.campaign.heat?.chaseActive && mapId !== 'town') {
+    throw new Error('The final Adventurer Pursuit must take place through town.');
+  }
   return { ...state, currentMapId: mapId };
 }
 
 export function setDmMode(state, dmMode) {
   return { ...state, dmMode: Boolean(dmMode) };
+}
+
+export function pursuitThreshold(state) {
+  const base = getAdventurer(state.campaign.adventurerId).threshold;
+  return state.campaign.quarter?.number === 4 && state.campaign.heat?.finalThresholdUnlocked
+    ? Math.max(1, base - 3)
+    : base;
+}
+
+function alertAdventurer(state) {
+  return {
+    ...updateCampaign(state, {
+      heat: { ...state.campaign.heat, adventurerAlerted: true, chaseActive: true },
+    }),
+    currentMapId: 'town',
+  };
+}
+
+export function triggerFinalPursuit(state) {
+  const { quarter, heat, pursuitLevel } = state.campaign;
+  if (quarter.completed || quarter.number !== 4 || !heat.finalThresholdUnlocked) {
+    throw new Error('The final pursuit threshold unlocks in Quarter 4.');
+  }
+  if (pursuitLevel < pursuitThreshold(state)) {
+    throw new Error(`The final pursuit threshold is ${pursuitThreshold(state)}.`);
+  }
+  if (heat.chaseActive) return state;
+  return alertAdventurer(state);
+}
+
+export function resolvePursuit(state) {
+  if (!state.campaign.heat.chaseActive) {
+    throw new Error('There is no active pursuit to resolve.');
+  }
+  const reduction = state.campaign.adventurerId === 'elyn' ? 1 : 2;
+  return updateCampaign(state, {
+    pursuitLevel: Math.max(0, state.campaign.pursuitLevel - reduction),
+    heat: { ...state.campaign.heat, adventurerAlerted: false, chaseActive: false },
+  });
+}
+
+export function triggerHeat(state, level) {
+  const { heat, quarter } = state.campaign;
+  if (quarter.completed) throw new Error('The adventure is complete.');
+  if (!Number.isInteger(level) || level < 1 || level > 3 || level !== heat.triggered + 1 || level > heat.unlocked) {
+    throw new Error('That Heat threshold is not unlocked or cannot be triggered yet.');
+  }
+  return updateCampaign(state, { heat: { ...heat, triggered: level } });
+}
+
+export function heatInteractionKey(state, conditionId) {
+  return `${state.campaign.quarter.number}:${conditionId}`;
+}
+
+export function interactHeat(state, conditionId) {
+  const condition = HEAT_CONDITIONS.find((item) => item.id === conditionId);
+  if (!condition) throw new Error('That Heat condition does not exist.');
+  if (condition.level > state.campaign.heat.triggered) {
+    throw new Error('That environmental condition has not been triggered.');
+  }
+  if (state.campaign.quarter.completed) {
+    throw new Error('The adventure is complete.');
+  }
+  if (state.currentMapId !== 'town') {
+    throw new Error('Heat interactions are available on the town map.');
+  }
+  const key = heatInteractionKey(state, conditionId);
+  if (state.campaign.heat.usedInteractions.includes(key)) {
+    throw new Error('This interaction has already been used this quarter.');
+  }
+  const inventory = ['loot', 'ride'].includes(condition.effect) && condition.lootName && !state.campaign.inventory.includes(condition.lootName)
+    ? [...state.campaign.inventory, condition.lootName]
+    : state.campaign.inventory;
+  let next = updateCampaign(state, {
+    inventory,
+    heat: {
+      ...state.campaign.heat,
+      usedInteractions: [...state.campaign.heat.usedInteractions, key],
+      interactionLog: [
+        { conditionId, quarter: state.campaign.quarter.number, text: condition.result },
+        ...state.campaign.heat.interactionLog,
+      ].slice(0, 20),
+    },
+  });
+  if (condition.effect === 'distraction') {
+    next = adjustPursuit(next, -1);
+  }
+  return next;
+}
+
+export function beginQuarter(state, number = state.campaign.quarter.number, random = Math.random, startedAt = Date.now()) {
+  if (!Number.isInteger(number) || number < 1 || number > 4) {
+    throw new Error('Quarter must be between 1 and 4.');
+  }
+  const weatherRoll = Math.floor(random() * 4) + 1;
+  const weather = weatherRoll === 1 ? 'clear' : weatherRoll === 4 ? 'blizzard' : 'snowing';
+  const heat = {
+    ...state.campaign.heat,
+    unlocked: Math.max(state.campaign.heat.unlocked, Math.min(3, number)),
+    finalThresholdUnlocked: state.campaign.heat.finalThresholdUnlocked || number === 4,
+  };
+  const urge = {
+    ...state.campaign.urge,
+    nextRollAt: state.campaign.urge.nextRollAt ?? startedAt + 300000,
+  };
+  return updateCampaign(state, {
+    weather,
+    quarter: { number, startedAt, durationSeconds: 1800, weatherRoll, completed: false },
+    heat,
+    urge,
+  });
+}
+
+export function quarterRemaining(quarter, now = Date.now()) {
+  if (quarter.completed) return 0;
+  if (!Number.isFinite(quarter.startedAt)) return quarter.durationSeconds;
+  return Math.max(0, quarter.durationSeconds - Math.floor(Math.max(0, now - quarter.startedAt) / 1000));
+}
+
+export function advanceQuarters(state, now = Date.now(), random = Math.random) {
+  let next = state;
+  let transitions = 0;
+  while (transitions < 5) {
+    const quarter = next.campaign.quarter;
+    if (quarter.completed || !Number.isFinite(quarter.startedAt)) break;
+    if (now - quarter.startedAt < quarter.durationSeconds * 1000) break;
+    if (quarter.number === 4) {
+      next = updateCampaign(next, {
+        quarter: { ...quarter, completed: true, startedAt: null },
+        heat: { ...next.campaign.heat, adventurerAlerted: false, chaseActive: false },
+      });
+      break;
+    }
+    next = beginQuarter(next, quarter.number + 1, random, quarter.startedAt + quarter.durationSeconds * 1000);
+    transitions += 1;
+  }
+  return next;
+}
+
+export function advanceQuarterManually(state, random = Math.random, now = Date.now()) {
+  const quarter = state.campaign.quarter;
+  if (quarter.completed) return state;
+  if (!Number.isFinite(quarter.startedAt)) {
+    return beginQuarter(state, quarter.number, random, now);
+  }
+  if (quarter.number < 4) {
+    return beginQuarter(state, quarter.number + 1, random, now);
+  }
+  return updateCampaign(state, {
+    quarter: { ...quarter, completed: true, startedAt: null },
+    heat: { ...state.campaign.heat, adventurerAlerted: false, chaseActive: false },
+  });
+}
+
+export function urgeNextRemaining(urge, now = Date.now()) {
+  if (!Number.isFinite(urge.nextRollAt)) return null;
+  return Math.max(0, Math.ceil((urge.nextRollAt - now) / 1000));
+}
+
+export function advanceUrge(state, now = Date.now(), random = Math.random) {
+  let next = state;
+  let rolls = 0;
+  while (!next.campaign.quarter.completed && Number.isFinite(next.campaign.urge.nextRollAt) && next.campaign.urge.nextRollAt <= now && rolls < 50) {
+    const previous = next.campaign.urge.current;
+    const penalty = previous && !previous.fulfilled && !previous.consequencesApplied
+      ? next.campaign.urge.penalty + 1
+      : next.campaign.urge.penalty;
+    const roll = Math.floor(random() * 6) + 1;
+    const startedAt = next.campaign.urge.nextRollAt;
+    next = updateCampaign(next, {
+      urge: {
+        nextRollAt: startedAt + 300000,
+        current: { roll, startedAt, fulfilled: false, missed: false, consequencesApplied: false },
+        penalty,
+      },
+    });
+    rolls += 1;
+  }
+  return next;
+}
+
+export function satisfyUrge(state, now = Date.now()) {
+  const current = state.campaign.urge.current;
+  if (!current) throw new Error('There is no Goblin Urge to satisfy.');
+  return updateCampaign(state, {
+    urge: {
+      ...state.campaign.urge,
+      current: { ...current, fulfilled: true, missed: false, fulfilledAt: now },
+      penalty: 0,
+    },
+  });
+}
+
+export function missUrge(state) {
+  const current = state.campaign.urge.current;
+  if (state.campaign.quarter.completed) throw new Error('The adventure is complete.');
+  if (!current || current.fulfilled) throw new Error('There is no unfulfilled Goblin Urge.');
+  if (current.consequencesApplied) return state;
+  return updateCampaign(state, {
+    urge: {
+      ...state.campaign.urge,
+      current: { ...current, missed: true, consequencesApplied: true },
+      penalty: state.campaign.urge.penalty + 1,
+    },
+  });
 }
 
 export function setDoor(state, roomId, open) {
@@ -382,7 +605,12 @@ export function adjustPursuit(state, delta) {
   if (!Number.isInteger(delta)) {
     throw new Error('Pursuit changes must be whole numbers.');
   }
-  return updateCampaign(state, { pursuitLevel: Math.max(0, Math.min(99, state.campaign.pursuitLevel + delta)) });
+  const pursuitLevel = Math.max(0, Math.min(99, state.campaign.pursuitLevel + delta));
+  let next = updateCampaign(state, { pursuitLevel });
+  if (delta > 0 && state.campaign.quarter?.number === 4 && state.campaign.heat.finalThresholdUnlocked && !state.campaign.quarter.completed && !state.campaign.heat.chaseActive && pursuitLevel >= pursuitThreshold(state)) {
+    next = alertAdventurer(next);
+  }
+  return next;
 }
 
 export function updateLocation(state, mapId, patch) {
@@ -472,12 +700,15 @@ export function setCozyPoints(state, points) {
 
 export function cozyOutcome(state) {
   if (state.campaign.forcedOutcome === 'failure') {
-    return 'Failure · The three hour limit has passed.';
+    return 'Failure · The adventure time limit has passed.';
   }
   const points = state.campaign.cozy.points;
-  if (points < 21) return 'Failure · Fewer than 21 cozy points.';
-  if (points <= 26) return 'Success · 21–26 cozy points.';
-  return 'Great success · 27 or more cozy points!';
+  const outcome = points < 21
+    ? 'Failure · Fewer than 21 cozy points.'
+    : points <= 26
+      ? 'Success · 21–26 cozy points.'
+      : 'Great success · 27 or more cozy points!';
+  return state.campaign.quarter?.completed ? `Adventure complete · ${outcome}` : outcome;
 }
 
 export function rollGubbin(state, random = Math.random) {
@@ -532,8 +763,8 @@ function countdownLabel(seconds) {
 }
 
 export function setCountdownPreset(state, seconds) {
-  if (!Number.isInteger(seconds) || seconds < 60 || seconds > 10800) {
-    throw new Error('Countdowns must be between 1 minute and 3 hours.');
+  if (!Number.isInteger(seconds) || seconds < 60 || seconds > 7200) {
+    throw new Error('Countdowns must be between 1 minute and 2 hours.');
   }
   return {
     ...state,
@@ -543,7 +774,7 @@ export function setCountdownPreset(state, seconds) {
       running: false,
       startedAt: null,
       label: countdownLabel(seconds),
-      effect: seconds === 1800 ? 'pursuit' : seconds === 10800 ? 'failure' : 'none',
+      effect: seconds === 1800 ? 'pursuit' : 'none',
     },
   };
 }
@@ -597,8 +828,6 @@ export function advanceCountdown(state, now = Date.now()) {
   };
   if (state.countdown.effect === 'pursuit') {
     next = adjustPursuit(next, 1);
-  } else if (state.countdown.effect === 'failure') {
-    next = updateCampaign(next, { forcedOutcome: 'failure' });
   }
   return next;
 }
@@ -656,7 +885,7 @@ function normalizeTimer(timer) {
 }
 
 function normalizeCountdown(countdown, fallback) {
-  const durationSeconds = Number.isInteger(countdown?.durationSeconds) && countdown.durationSeconds >= 60 && countdown.durationSeconds <= 10800
+  const durationSeconds = Number.isInteger(countdown?.durationSeconds) && countdown.durationSeconds >= 60 && countdown.durationSeconds <= 7200
     ? countdown.durationSeconds
     : fallback.durationSeconds;
   const remainingSeconds = Number.isFinite(countdown?.remainingSeconds)
@@ -669,7 +898,60 @@ function normalizeCountdown(countdown, fallback) {
     running,
     startedAt: running ? countdown.startedAt : null,
     label: typeof countdown?.label === 'string' ? countdown.label.slice(0, 40) : fallback.label,
-    effect: ['none', 'pursuit', 'failure'].includes(countdown?.effect) ? countdown.effect : fallback.effect,
+    effect: ['none', 'pursuit'].includes(countdown?.effect) ? countdown.effect : fallback.effect,
+  };
+}
+
+function normalizeQuarter(quarter, fallback) {
+  const number = Number.isInteger(quarter?.number) && quarter.number >= 1 && quarter.number <= 4 ? quarter.number : fallback.number;
+  const completed = quarter?.completed === true;
+  return {
+    number,
+    startedAt: !completed && Number.isFinite(quarter?.startedAt) ? quarter.startedAt : null,
+    durationSeconds: 1800,
+    weatherRoll: Number.isInteger(quarter?.weatherRoll) && quarter.weatherRoll >= 1 && quarter.weatherRoll <= 4 ? quarter.weatherRoll : null,
+    completed,
+  };
+}
+
+function normalizeHeat(heat, fallback) {
+  const unlocked = Number.isInteger(heat?.unlocked) ? Math.max(1, Math.min(3, heat.unlocked)) : fallback.unlocked;
+  const triggered = Number.isInteger(heat?.triggered) ? Math.max(0, Math.min(unlocked, heat.triggered)) : 0;
+  return {
+    unlocked,
+    triggered,
+    finalThresholdUnlocked: heat?.finalThresholdUnlocked === true,
+    adventurerAlerted: heat?.adventurerAlerted === true,
+    chaseActive: heat?.chaseActive === true,
+    usedInteractions: Array.isArray(heat?.usedInteractions)
+      ? [...new Set(heat.usedInteractions.filter((key) => typeof key === 'string').map((key) => key.slice(0, 100)))].slice(0, 100)
+      : [],
+    interactionLog: Array.isArray(heat?.interactionLog)
+      ? heat.interactionLog.filter((entry) => typeof entry?.conditionId === 'string' && typeof entry?.text === 'string').map((entry) => ({
+        conditionId: entry.conditionId.slice(0, 80),
+        quarter: Number.isInteger(entry.quarter) && entry.quarter >= 1 && entry.quarter <= 4 ? entry.quarter : 1,
+        text: entry.text.slice(0, 500),
+      })).slice(0, 20)
+      : [],
+  };
+}
+
+function normalizeUrge(urge, fallback) {
+  const saved = urge?.current;
+  const current = Number.isInteger(saved?.roll) && saved.roll >= 1 && saved.roll <= GOBLIN_URGES.length
+    ? {
+      roll: saved.roll,
+      startedAt: Number.isFinite(saved.startedAt) ? saved.startedAt : 0,
+      fulfilled: saved.fulfilled === true,
+      missed: saved.missed === true,
+      consequencesApplied: saved.consequencesApplied === true,
+      ...(Number.isFinite(saved.fulfilledAt) ? { fulfilledAt: saved.fulfilledAt } : {}),
+    }
+    : null;
+  return {
+    nextRollAt: Number.isFinite(urge?.nextRollAt) ? urge.nextRollAt : fallback.nextRollAt,
+    current,
+    penalty: Number.isInteger(urge?.penalty) ? Math.max(0, Math.min(99, urge.penalty)) : 0,
   };
 }
 
@@ -691,6 +973,12 @@ function normalizeCampaign(campaign, fallback) {
     adventurerId: ADVENTURERS.some((adventurer) => adventurer.id === campaign?.adventurerId) ? campaign.adventurerId : fallback.adventurerId,
     pursuitLevel: Number.isInteger(campaign?.pursuitLevel) ? Math.max(0, Math.min(99, campaign.pursuitLevel)) : fallback.pursuitLevel,
     forcedOutcome: campaign?.forcedOutcome === 'failure' ? 'failure' : null,
+    quarter: normalizeQuarter(campaign?.quarter, fallback.quarter),
+    heat: normalizeHeat(campaign?.heat, fallback.heat),
+    urge: normalizeUrge(campaign?.urge, fallback.urge),
+    inventory: Array.isArray(campaign?.inventory)
+      ? [...new Set(campaign.inventory.filter((item) => typeof item === 'string').map((item) => item.slice(0, 80)))].slice(0, 50)
+      : [],
     cozy: {
       required: Object.fromEntries(REQUIRED_COZIES.map((item) => [item.id, campaign?.cozy?.required?.[item.id] === true])),
       specialCozies: Array.from({ length: 3 }, (_, index) => {
@@ -704,6 +992,23 @@ function normalizeCampaign(campaign, fallback) {
     lastEvent: Number.isInteger(campaign?.lastEvent?.roll) && campaign.lastEvent.roll >= 1 && campaign.lastEvent.roll <= SPECIAL_EVENTS.length
       ? { roll: campaign.lastEvent.roll, indoor: campaign.lastEvent.indoor === true, text: String(campaign.lastEvent.text ?? '').slice(0, 500) }
       : null,
+  };
+}
+
+function migrateVersion2(value) {
+  const initial = createInitialState();
+  return {
+    ...value,
+    version: STATE_VERSION,
+    campaign: {
+      ...value.campaign,
+      forcedOutcome: null,
+      quarter: initial.campaign.quarter,
+      heat: initial.campaign.heat,
+      urge: initial.campaign.urge,
+      inventory: initial.campaign.inventory,
+    },
+    countdown: value.countdown?.durationSeconds === 10800 ? initial.countdown : value.countdown,
   };
 }
 
@@ -737,6 +1042,8 @@ function migrateLegacyState(value) {
 export function normalizeState(value) {
   if (value?.version === 1) {
     value = migrateLegacyState(value);
+  } else if (value?.version === 2) {
+    value = migrateVersion2(value);
   }
   const initial = createInitialState();
   if (!value || value.version !== STATE_VERSION || !value.maps || typeof value.maps !== 'object') {
@@ -768,13 +1075,14 @@ export function normalizeState(value) {
   }
   let nextTokenId = Number.isInteger(value.nextTokenId) ? Math.max(100, value.nextTokenId) : 100;
   while (usedIds.has(`token-${nextTokenId}`)) nextTokenId += 1;
+  const campaign = normalizeCampaign(value.campaign, initial.campaign);
   return {
     version: STATE_VERSION,
-    currentMapId: getMapDefinition(value.currentMapId) ? value.currentMapId : 'town',
+    currentMapId: campaign.heat.chaseActive ? 'town' : getMapDefinition(value.currentMapId) ? value.currentMapId : 'town',
     dmMode: typeof value.dmMode === 'boolean' ? value.dmMode : true,
     nextTokenId,
     maps,
-    campaign: normalizeCampaign(value.campaign, initial.campaign),
+    campaign,
     timer: normalizeTimer(value.timer),
     countdown: normalizeCountdown(value.countdown, initial.countdown),
   };

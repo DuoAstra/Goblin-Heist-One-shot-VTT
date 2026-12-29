@@ -95,6 +95,34 @@ export const SPECIAL_EVENTS = Object.freeze([
   { outdoor: 'Nothing.', indoor: 'Nothing.' },
 ]);
 
+export const HEAT_CONDITIONS = Object.freeze([
+  { id: 'christmas-lights', level: 1, name: 'Christmas lights', symbol: '✦', description: 'Christmas lights illuminate houses and streets.', positions: [[6, 6], [11, 6], [17, 6], [8, 11], [15, 11]], interactionLabel: 'Borrow the lights', effect: 'improvise', result: 'Christmas lights borrowed · A colorful distraction is ready.' },
+  { id: 'residents-watch', level: 1, name: 'Watching residents', symbol: '!', description: 'Residents watch from windows and doorways.', positions: [[7, 4], [10, 4], [18, 5], [13, 9]], interactionLabel: 'Wave and blend in', effect: 'improvise', result: 'The goblins wave · Residents are unsure whether to applaud.' },
+  { id: 'dogs', level: 1, name: 'Barking dogs', symbol: 'D', description: 'Dogs roam the streets and bark at suspicious activity.', positions: [[4, 8], [18, 8], [21, 12]], interactionLabel: 'Distract the dogs', effect: 'improvise', result: 'A dog is distracted by a suspiciously interesting snack.' },
+  { id: 'snowball-children', level: 1, name: 'Snowball fight', symbol: 'S', description: 'Children play snowball fights in the streets.', positions: [[11, 9], [12, 9], [16, 8]], interactionLabel: 'Join the snowball fight', effect: 'cover', result: 'Snowball fight joined · Excellent cover, questionable aim.' },
+  { id: 'spud-guns', level: 2, name: 'Homemade spud guns', symbol: 'SP', description: 'Children carry homemade potato guns.', positions: [[8, 9], [14, 9]], interactionLabel: 'Steal a spud gun', effect: 'loot', lootName: 'Homemade spud gun', result: 'Spud gun stolen · Ammunition is plentiful and regrettable.' },
+  { id: 'floodlights', level: 2, name: 'Outdoor floodlights', symbol: 'FL', description: 'Residents install powerful outdoor floodlights.', positions: [[6, 5], [17, 5], [20, 10]], interactionLabel: 'Redirect a floodlight', effect: 'improvise', result: 'Floodlight redirected · One alley becomes dramatically darker.' },
+  { id: 'barricades', level: 2, name: 'Garden barricades', symbol: 'B', description: 'Garden furniture, bins, and fencing block the streets.', positions: [[9, 10], [14, 10], [18, 11]], interactionLabel: 'Hide behind the barricade', effect: 'cover', result: 'Barricade used as cover · A garden gnome witnesses nothing.' },
+  { id: 'tripwires', level: 2, name: 'Tripwires and bells', symbol: 'T', description: 'Tripwires, bells, and decorations are strung across alleys.', positions: [[11, 7], [15, 7]], interactionLabel: 'Re-route a tripwire', effect: 'improvise', result: 'Tripwire re-routed · The patrol now guards a different alley.' },
+  { id: 'patrols', level: 2, name: 'Neighbourhood patrols', symbol: 'P', description: 'Amateur neighbourhood patrols roam the streets.', positions: [[5, 8], [19, 8]], interactionLabel: 'Misdirect the patrol', effect: 'distraction', result: 'Patrol misdirected · Pursuit decreases by 1.' },
+  { id: 'snow-forts', level: 2, name: 'Snow forts', symbol: 'F', description: 'Snow forts defend strategic intersections.', positions: [[12, 11], [17, 12]], interactionLabel: 'Use the snow fort', effect: 'cover', result: 'Snow fort used as cover · The defenders demand a password.' },
+  { id: 'potato-artillery', level: 3, name: 'Potato artillery', symbol: 'A', description: 'Potato artillery appears on rooftops and behind barricades.', positions: [[10, 4], [15, 5], [9, 11]], interactionLabel: 'Steal potato artillery', effect: 'loot', lootName: 'Rooftop potato artillery', result: 'Potato artillery stolen · The rooftop is now defenseless and vegetarian.' },
+  { id: 'searchlights', level: 3, name: 'Searchlights', symbol: 'SL', description: 'Searchlights illuminate major streets and open areas.', positions: [[12, 5], [16, 10]], interactionLabel: 'Cross the searchlights', effect: 'improvise', result: 'Searchlights crossed · The town illuminates an empty street.' },
+  { id: 'heavy-barricades', level: 3, name: 'Fortified intersections', symbol: 'HB', description: 'Heavier barricades obstruct routes through town.', positions: [[9, 11], [14, 11], [19, 12]], interactionLabel: 'Use heavy cover', effect: 'cover', result: 'Fortified intersection used as cover · Structural integrity is optional.' },
+  { id: 'reindeer', level: 3, name: 'Loose reindeer', symbol: 'R', description: 'Loose reindeer roam and cross the streets.', positions: [[3, 9], [20, 8], [22, 13]], interactionLabel: 'Ride a reindeer', effect: 'ride', lootName: 'Borrowed reindeer', result: 'Reindeer borrowed · Transportation is festive and only slightly bitten.' },
+  { id: 'fireworks', level: 3, name: 'Unpredictable fireworks', symbol: 'FW', description: 'Fireworks create smoke, noise, and visibility disruption.', positions: [[13, 6], [18, 9]], interactionLabel: 'Launch a distraction', effect: 'distraction', result: 'Fireworks distract the town · Pursuit decreases by 1.' },
+  { id: 'crowds', level: 3, name: 'Townsfolk crowds', symbol: 'C', description: 'Crowds gather at junctions and block escape routes.', positions: [[11, 12], [15, 12], [20, 11]], interactionLabel: 'Blend into the crowd', effect: 'cover', result: 'Crowd blended · Nobody suspects the short, green locals.' },
+]);
+
+export const GOBLIN_URGES = Object.freeze([
+  { id: 'hunger', name: 'Hunger', text: 'They desperately need to eat something.' },
+  { id: 'thirst', name: 'Thirst', text: 'They urgently need something to drink.' },
+  { id: 'greed', name: 'Greed', text: 'They desperately need to steal something shiny.' },
+  { id: 'curiosity', name: 'Curiosity', text: 'They must investigate the nearest interesting thing.' },
+  { id: 'toilet', name: 'Toilet', text: 'They urgently need to relieve themselves.' },
+  { id: 'attention', name: 'Attention', text: 'They desperately need someone to acknowledge them.' },
+]);
+
 const houseRules = {
   defense: { count: 2, sides: 10, modifier: 2, label: '2d10 + 2' },
   residents: { count: 1, sides: 6, modifier: 0, label: '1d6' },
