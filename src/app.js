@@ -353,26 +353,35 @@ function renderGridLines(grid) {
   return `<path class="grid-lines" d="${paths.join(' ')}"/>`;
 }
 
+function portalMetrics(portal, grid) {
+  const compact = grid.cellSize < 80;
+  const cellCenterX = (portal.x + portal.width / 2) * grid.cellSize;
+  const cellCenterY = (portal.y + portal.height / 2) * grid.cellSize;
+  const anchorX = portal.anchor?.[0] ?? cellCenterX;
+  const anchorY = portal.anchor?.[1] ?? cellCenterY;
+  const labelWidth = compact ? Math.max(50, portal.label.length * 8 + 14) : 144;
+  const labelHeight = compact ? 26 : 46;
+  const zoneWidth = portal.zone?.[0] ?? portal.width * grid.cellSize - (compact ? 2 : 6);
+  const zoneHeight = portal.zone?.[1] ?? portal.height * grid.cellSize - (compact ? 2 : 6);
+  const offset = portal.labelOffset ?? [0, 0];
+  const labelX = Math.max(labelWidth / 2 + 4, Math.min(MAP_DIMENSIONS.width - labelWidth / 2 - 4, anchorX + offset[0]));
+  const labelY = Math.max(labelHeight / 2 + 4, Math.min(MAP_DIMENSIONS.height - labelHeight / 2 - 4, anchorY + offset[1]));
+  return { compact, anchorX, anchorY, zoneWidth, zoneHeight, labelWidth, labelHeight, labelX, labelY };
+}
+
 function renderPortals(definition, grid, exits = false) {
   const portals = exits ? definition.exits : definition.houses;
-  const compact = grid.cellSize < 80;
-  const labelWidth = compact ? 30 : 144;
-  const labelHeight = compact ? 18 : 46;
-  const inset = compact ? 1 : 3;
   return portals.map((portal) => {
-    const x = portal.x * grid.cellSize;
-    const y = portal.y * grid.cellSize;
-    const width = portal.width * grid.cellSize;
-    const height = portal.height * grid.cellSize;
-    const centerX = x + width / 2;
-    const centerY = y + height / 2;
+    const metrics = portalMetrics(portal, grid);
+    const { compact, anchorX, anchorY, zoneWidth, zoneHeight, labelWidth, labelHeight, labelX, labelY } = metrics;
     return `
       <g class="house-marker${exits ? ' exit-marker' : ''}">
-        <rect class="house-zone" x="${x + inset}" y="${y + inset}" width="${Math.max(0, width - inset * 2)}" height="${Math.max(0, height - inset * 2)}" rx="${compact ? 3 : 6}"/>
-        <g transform="translate(${centerX} ${centerY})">
-          <rect class="house-label-bg" x="${-labelWidth / 2}" y="${-labelHeight / 2}" width="${labelWidth}" height="${labelHeight}" rx="${compact ? 4 : 7}"/>
-          <text class="house-label-title${compact ? ' compact' : ''}" text-anchor="middle" y="${compact ? -1 : -3}">${escapeHtml(portal.label.toUpperCase())}</text>
-          <text class="house-label-subtitle${compact ? ' compact' : ''}" text-anchor="middle" y="${compact ? 6 : 13}">${exits ? 'TOWN' : 'ENTER'}</text>
+        ${compact ? `<path class="house-leader" d="M${anchorX} ${anchorY}L${labelX} ${labelY}"/>` : ''}
+        <rect class="house-zone" x="${anchorX - zoneWidth / 2}" y="${anchorY - zoneHeight / 2}" width="${zoneWidth}" height="${zoneHeight}" rx="${compact ? 5 : 6}"/>
+        <g transform="translate(${labelX} ${labelY})">
+          <rect class="house-label-bg" x="${-labelWidth / 2}" y="${-labelHeight / 2}" width="${labelWidth}" height="${labelHeight}" rx="${compact ? 5 : 7}"/>
+          <text class="house-label-title${compact ? ' compact' : ''}" text-anchor="middle" y="${compact ? -2 : -3}">${escapeHtml(portal.label.toUpperCase())}</text>
+          <text class="house-label-subtitle${compact ? ' compact' : ''}" text-anchor="middle" y="${compact ? 9 : 13}">${exits ? 'TOWN' : 'ENTER'}</text>
         </g>
       </g>
     `;
@@ -407,6 +416,25 @@ function renderDoors(definition, grid) {
   }).join('');
 }
 
+function renderPortalHits(definition, grid) {
+  return [...definition.houses, ...definition.exits].map((portal) => {
+    const { compact, anchorX, anchorY, zoneWidth, zoneHeight, labelWidth, labelHeight, labelX, labelY } = portalMetrics(portal, grid);
+    const key = cellKey(portal.x, portal.y);
+    const title = `${portal.target === 'town' ? 'Exit to' : 'Enter'} ${portal.name}`;
+    const buildingHit = portal.anchor ? `
+      <rect class="grid-cell portal-building-hit" x="${anchorX - zoneWidth / 2}" y="${anchorY - zoneHeight / 2}" width="${zoneWidth}" height="${zoneHeight}" rx="5" data-cell="${key}">
+        <title>${escapeHtml(title)}</title>
+      </rect>
+    ` : '';
+    const labelHit = compact ? `
+      <rect class="grid-cell portal-label-hit" x="${labelX - labelWidth / 2}" y="${labelY - labelHeight / 2}" width="${labelWidth}" height="${labelHeight}" rx="5" data-cell="${key}">
+        <title>${escapeHtml(title)}</title>
+      </rect>
+    ` : '';
+    return `${buildingHit}${labelHit}`;
+  }).join('');
+}
+
 function renderCells(definition, grid) {
   const cells = [];
   for (let y = 0; y < grid.rows; y += 1) {
@@ -425,7 +453,7 @@ function renderCells(definition, grid) {
       `);
     }
   }
-  return cells.join('');
+  return `${cells.join('')}${activeTool === 'move' ? renderPortalHits(definition, grid) : ''}`;
 }
 
 function renderFog(grid) {

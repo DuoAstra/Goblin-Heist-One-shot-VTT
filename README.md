@@ -15,7 +15,8 @@ A dependency-free browser virtual tabletop for running the Goblin Heist campaign
 
 ## Map and campaign tools
 
-- A 30 × 20 town grid with smaller tokens and compact markers, allowing goblins to stand side by side along narrow streets
+- A 30 × 20 town grid with smaller tokens, allowing goblins to stand side by side along narrow streets
+- Roof-aligned building anchors and click targets with large high-contrast labels, leader lines, and clickable label backgrounds
 - Ten visitable locations: seven residential houses plus Hooting Owlbear Inn, General Store, and Stable
 - Distinct data-driven interior artwork with textured floors, detailed furniture, wall gaps at doors, framed windows, and a separate movable grid overlay
 - A sleeping resident in every house, with DM wake/sleep controls and automatic awakening when a goblin moves nearby in the same room or open area

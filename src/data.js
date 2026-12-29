@@ -106,6 +106,30 @@ function townPositions(positions) {
   return positions.map(([x, y]) => [Math.round(x * 1.25), Math.round(y * 1.25)]);
 }
 
+const TOWN_ARTWORK = Object.freeze({ width: 800, height: 555 });
+
+function townPortal(target, name, label, artworkX, artworkY, options = {}) {
+  const scale = Math.max(MAP_DIMENSIONS.width / TOWN_ARTWORK.width, MAP_DIMENSIONS.height / TOWN_ARTWORK.height);
+  const offsetX = (MAP_DIMENSIONS.width - TOWN_ARTWORK.width * scale) / 2;
+  const offsetY = (MAP_DIMENSIONS.height - TOWN_ARTWORK.height * scale) / 2;
+  const anchor = [
+    Math.round((artworkX * scale + offsetX) * 100) / 100,
+    Math.round((artworkY * scale + offsetY) * 100) / 100,
+  ];
+  return {
+    target,
+    name,
+    label,
+    x: Math.floor(anchor[0] / TOWN_GRID.cellSize),
+    y: Math.floor(anchor[1] / TOWN_GRID.cellSize),
+    width: 1,
+    height: 1,
+    anchor,
+    zone: options.zone ?? [32, 26],
+    labelOffset: options.labelOffset ?? [0, -38],
+  };
+}
+
 export const HEAT_CONDITIONS = Object.freeze([
   { id: 'christmas-lights', level: 1, name: 'Christmas lights', symbol: '✦', description: 'Christmas lights illuminate houses and streets.', positions: townPositions([[6, 6], [11, 6], [17, 6], [8, 11], [15, 11]]), interactionLabel: 'Borrow the lights', effect: 'improvise', result: 'Christmas lights borrowed · A colorful distraction is ready.' },
   { id: 'residents-watch', level: 1, name: 'Watching residents', symbol: '!', description: 'Residents watch from windows and doorways.', positions: townPositions([[7, 4], [10, 4], [18, 5], [13, 9]]), interactionLabel: 'Wave and blend in', effect: 'improvise', result: 'The goblins wave · Residents are unsure whether to applaud.' },
@@ -229,16 +253,16 @@ export const MAPS = Object.freeze([
     exits: [],
     rules: null,
     houses: [
-      { target: 'holly-house', name: 'Holly House', label: 'Holly', x: 9, y: 5, width: 1, height: 1 },
-      { target: 'tavern', name: 'Hooting Owlbear Inn', label: 'Inn', x: 13, y: 5, width: 1, height: 1 },
-      { target: 'general-store', name: 'The General Store', label: 'Store', x: 15, y: 6, width: 1, height: 1 },
-      { target: 'stable', name: 'The Stable', label: 'Stable', x: 19, y: 6, width: 1, height: 1 },
-      { target: 'frost-house', name: 'Frost House', label: 'Frost', x: 23, y: 6, width: 1, height: 1 },
-      { target: 'burrow-house', name: 'Burrow House', label: 'Burrow', x: 9, y: 11, width: 1, height: 1 },
-      { target: 'smithy', name: 'Smithy House', label: 'Smithy', x: 13, y: 13, width: 1, height: 1 },
-      { target: 'lantern-house', name: 'Lantern House', label: 'Lantern', x: 16, y: 11, width: 1, height: 1 },
-      { target: 'shrine', name: 'Shrine House', label: 'Shrine', x: 20, y: 13, width: 1, height: 1 },
-      { target: 'chimney-house', name: 'Chimney House', label: 'Chimney', x: 24, y: 13, width: 1, height: 1 },
+      townPortal('holly-house', 'Holly House', 'Holly', 270, 95, { zone: [40, 28] }),
+      townPortal('tavern', 'Hooting Owlbear Inn', 'Inn', 345, 95, { zone: [46, 26] }),
+      townPortal('general-store', 'The General Store', 'Store', 410, 90, { zone: [26, 40] }),
+      townPortal('stable', 'The Stable', 'Stable', 465, 100, { zone: [46, 28] }),
+      townPortal('frost-house', 'Frost House', 'Frost', 630, 135, { zone: [26, 26] }),
+      townPortal('burrow-house', 'Burrow House', 'Burrow', 165, 355, { zone: [42, 30], labelOffset: [-20, 34] }),
+      townPortal('smithy', 'Smithy House', 'Smithy', 295, 350, { zone: [32, 26], labelOffset: [-10, 36] }),
+      townPortal('lantern-house', 'Lantern House', 'Lantern', 350, 310, { zone: [52, 40], labelOffset: [0, 36] }),
+      townPortal('shrine', 'Shrine House', 'Shrine', 465, 295, { zone: [32, 40], labelOffset: [0, 36] }),
+      townPortal('chimney-house', 'Chimney House', 'Chimney', 570, 335, { zone: [52, 30], labelOffset: [0, 36] }),
     ],
     tokens: party('town', [[11, 10], [12, 10], [13, 10], [14, 10], [15, 10], [16, 10]]),
   },

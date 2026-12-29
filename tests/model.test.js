@@ -113,12 +113,32 @@ test('town uses a 30 by 20 grid and interiors retain larger squares', () => {
   }
 });
 
-test('town portals are valid, unique, and do not overlap starting goblins', () => {
+test('town portals use roof anchors and valid unique cells without overlapping starting goblins', () => {
   const town = getMapDefinition('town');
   const portalCells = new Set();
+  const expected = {
+    'holly-house': { anchor: [324, 101], cell: [10, 3] },
+    tavern: { anchor: [414, 101], cell: [12, 3] },
+    'general-store': { anchor: [492, 95], cell: [15, 2] },
+    stable: { anchor: [558, 107], cell: [17, 3] },
+    'frost-house': { anchor: [756, 149], cell: [23, 4] },
+    'burrow-house': { anchor: [198, 413], cell: [6, 12] },
+    smithy: { anchor: [354, 407], cell: [11, 12] },
+    'lantern-house': { anchor: [420, 359], cell: [13, 11] },
+    shrine: { anchor: [558, 341], cell: [17, 10] },
+    'chimney-house': { anchor: [684, 389], cell: [21, 12] },
+  };
   assert.equal(town.houses.length, 10);
   for (const portal of town.houses) {
     assert.ok(getMapDefinition(portal.target), portal.target);
+    assert.deepEqual(portal.anchor, expected[portal.target].anchor, portal.target);
+    assert.deepEqual([portal.x, portal.y], expected[portal.target].cell, portal.target);
+    assert.equal(Math.floor(portal.anchor[0] / town.grid.cellSize), portal.x);
+    assert.equal(Math.floor(portal.anchor[1] / town.grid.cellSize), portal.y);
+    assert.equal(portal.zone.length, 2);
+    assert.ok(portal.zone.every((size) => size > 0));
+    assert.equal(portal.labelOffset.length, 2);
+    assert.ok(portal.labelOffset.every(Number.isFinite));
     for (let y = portal.y; y < portal.y + portal.height; y += 1) {
       for (let x = portal.x; x < portal.x + portal.width; x += 1) {
         const key = cellKey(x, y);

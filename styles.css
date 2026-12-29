@@ -2085,12 +2085,12 @@ h3,
 }
 
 .house-label-title.compact {
-  font-size: 8px;
-  letter-spacing: 0.04em;
+  font-size: 12px;
+  letter-spacing: 0.03em;
 }
 
 .house-label-subtitle.compact {
-  font-size: 5px;
+  font-size: 7px;
   letter-spacing: 0.08em;
 }
 
@@ -2648,18 +2648,50 @@ body.player-view {
 }
 
 .town-map .house-zone {
-  stroke-width: 1;
-  stroke-dasharray: 3 3;
+  fill: rgba(244, 213, 138, 0.08);
+  stroke: rgba(255, 240, 179, 0.9);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+
+.town-map .house-label-bg {
+  fill: rgba(10, 18, 17, 0.94);
+  stroke: rgba(244, 213, 138, 0.9);
+  stroke-width: 1.5;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.55));
+}
+
+.house-leader {
+  fill: none;
+  stroke: #f4d58a;
+  stroke-width: 1.5;
+  stroke-opacity: 0.85;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.8));
 }
 
 .house-label-title.compact {
-  font-size: 5px;
-  letter-spacing: 0.02em;
+  fill: #fff3c4;
+  stroke: rgba(0, 0, 0, 0.85);
+  stroke-width: 2px;
+  paint-order: stroke;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
 }
 
 .house-label-subtitle.compact {
-  font-size: 3.5px;
-  letter-spacing: 0.04em;
+  fill: #f2efe5;
+  stroke: rgba(0, 0, 0, 0.85);
+  stroke-width: 1.5px;
+  paint-order: stroke;
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.portal-building-hit,
+.portal-label-hit {
+  stroke-width: 1.5;
 }
 
 .room-map .grid-lines {
