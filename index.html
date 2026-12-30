@@ -40,6 +40,7 @@
               </div>
               <span class="count-badge" id="location-count">7 houses + 3 sites</span>
             </div>
+            <p class="module-guide">Choose where the goblins go next. Lock labels show who still needs to get inside; resolve any building from Entry &amp; unlocking without leaving town.</p>
             <nav class="location-list" id="location-list" aria-label="Map locations"></nav>
           </section>
         </aside>
@@ -50,6 +51,7 @@
               <p class="breadcrumb" id="breadcrumb">Little Humbleton / Village overview</p>
               <h1 id="map-title">Little Humbleton</h1>
               <p class="map-description" id="map-description"></p>
+              <p class="module-guide map-module-guide" id="map-module-guide"></p>
             </div>
             <button class="button secondary back-button" id="back-to-town" type="button" hidden>Back to town</button>
           </div>
@@ -99,6 +101,7 @@
               </div>
               <span class="count-badge" id="token-count">0</span>
             </div>
+            <p class="module-guide">Select a creature to move it. Right-click here or on the map for its combat stat block, HP scale, and damage controls.</p>
             <div class="filter-tabs" id="roster-filters" role="group" aria-label="Filter creatures">
               <button class="active" type="button" data-filter="all" aria-pressed="true">All</button>
               <button type="button" data-filter="player" aria-pressed="false">Goblins</button>
@@ -110,6 +113,7 @@
           <section class="panel-section dm-actions">
             <details class="template-picker">
               <summary>Place goblins, villagers &amp; creatures</summary>
+              <p class="module-guide">Introduce a campaign character, animal, or adventurer on the current map when the story calls for it.</p>
               <div class="character-templates" id="character-templates"></div>
             </details>
             <button class="button primary full-width" id="add-token-open" type="button">Add custom creature</button>
@@ -139,16 +143,17 @@
               <span class="eyebrow">Optional DM reference</span>
               <strong>Campaign tools</strong>
             </span>
-            <span class="tools-deck-summary-hint">Setup · cozy heist · random tables · Goblin Urge</span>
+            <span class="tools-deck-summary-hint">Weather, cozy checklist, random events &amp; goblin impulses</span>
           </summary>
           <div class="tools-deck-content">
             <section class="panel-section campaign-section">
               <div class="section-heading">
                 <div>
-                  <p class="eyebrow">Setup · objectives · random tables</p>
+                  <p class="eyebrow">Optional table references</p>
                   <h2>Campaign tools</h2>
                 </div>
               </div>
+              <p class="module-guide">Set the weather, track the cozy shopping list, and roll gubbins or random events only when you need them.</p>
               <div id="campaign-panel" class="campaign-panel"></div>
             </section>
 
@@ -216,8 +221,8 @@
     <dialog class="modal token-inspector" id="token-inspector" aria-labelledby="token-inspector-title">
       <div class="modal-header">
         <div>
-          <p class="eyebrow">Right-click stat block</p>
-          <h2 id="token-inspector-title">Creature details</h2>
+          <p class="eyebrow">Combat stat block · right-click</p>
+          <h2 id="token-inspector-title">Creature details &amp; HP scale</h2>
         </div>
         <button class="icon-button" id="token-inspector-close" type="button" aria-label="Close stat block">×</button>
       </div>

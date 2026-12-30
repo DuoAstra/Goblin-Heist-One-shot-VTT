@@ -358,14 +358,25 @@ function renderLocations() {
   }).join('');
 }
 
+const HEAT_MAP_DESCRIPTIONS = {
+  1: 'Heat 1 changes the map: warm windows, watching residents, dogs, and snowball fights now fill the streets.',
+  2: 'Heat 2 changes the map: floodlights, barricades, tripwires, patrols, and snow forts now cover town; Heat 1 remains.',
+  3: 'Heat 3 changes the map: artillery, searchlights, heavy barricades, reindeer, fireworks, and crowds now overrun town; earlier Heat remains.',
+};
+
 function renderMapHeader() {
   const definition = currentDefinition();
   const parent = definition.parent ? getMapDefinition(definition.parent) : null;
   elements.breadcrumb.textContent = parent ? `${parent.name} / ${definition.subtitle}` : `${definition.name} / ${definition.subtitle}`;
   elements.mapTitle.textContent = definition.name;
-  elements.mapDescription.textContent = state.campaign.heat.chaseActive
-    ? `FINAL PURSUIT · Heat ${state.campaign.heat.triggered} terrain remains active · ${definition.description}`
-    : definition.description;
+  const heatDescription = definition.fogMode === 'town' ? HEAT_MAP_DESCRIPTIONS[state.campaign.heat.triggered] ?? '' : '';
+  const pursuitDescription = state.campaign.heat.chaseActive ? `FINAL PURSUIT · Heat ${state.campaign.heat.triggered} terrain remains active · ` : '';
+  elements.mapDescription.textContent = `${pursuitDescription}${definition.description}${heatDescription ? ` ${heatDescription}` : ''}`;
+  document.querySelector('#map-module-guide').textContent = state.campaign.heat.chaseActive
+    ? 'Run the chase through town. Use the visible Heat terrain and click its markers when the goblins improvise.'
+    : parent
+      ? 'Click doors and exits, move goblins onto furniture to find magic, and right-click any creature to track combat HP.'
+      : 'Select a goblin and click a square to move. Right-click any creature for combat; click a building to enter or a Heat marker to improvise.';
   elements.backToTown.hidden = !parent;
 }
 
@@ -397,6 +408,8 @@ function renderToolbar() {
     elements.mapHint.textContent = 'Click doors and found magic · Right-click creatures for stat blocks and HP controls.';
   } else if (token) {
     elements.mapHint.textContent = `${token.name} selected · Choose an open square or select a building to enter.`;
+  } else if (definition.fogMode === 'town' && state.campaign.heat.triggered > 0) {
+    elements.mapHint.textContent = `Heat ${state.campaign.heat.triggered} terrain is visible · Click a condition marker to improvise · Right-click creatures for combat.`;
   } else {
     elements.mapHint.textContent = 'Select a creature, then choose a square · Goblin movement reveals surrounding fog.';
   }
@@ -543,6 +556,60 @@ function renderWeather(definition) {
   return `<g class="weather-layer ${blizzard ? 'blizzard' : 'snowing'}">${flakes}</g>`;
 }
 
+function heatPerson(x, y, scale = 1) {
+  return `<g transform="translate(${x} ${y}) scale(${scale})"><circle class="heat-art-fill" cx="0" cy="-5" r="2.4"/><path class="heat-art-stroke" d="M0-2V5M-4 1L0-1L4 1M0 5L-3 10M0 5L3 10"/></g>`;
+}
+
+function heatConditionArt(conditionId) {
+  switch (conditionId) {
+    case 'christmas-lights':
+      return '<circle class="heat-art-glow" r="19"/><path class="heat-art-stroke" d="M-18-10Q0 1 18-10M-18-10V12M18-10V12"/><circle class="heat-art-light" cx="-12" cy="-5" r="2.5"/><circle class="heat-art-accent" cx="-4" cy="-2" r="2.5"/><circle class="heat-art-light" cx="4" cy="-2" r="2.5"/><circle class="heat-art-accent" cx="12" cy="-5" r="2.5"/>';
+    case 'residents-watch':
+      return '<rect class="heat-art-dark" x="-15" y="-13" width="30" height="26" rx="2"/><rect class="heat-art-light" x="-11" y="-9" width="22" height="16" rx="1"/><path class="heat-art-stroke" d="M0-9V7M-11-1H11"/><circle class="heat-art-dark" cx="-5" cy="-2" r="1.5"/><circle class="heat-art-dark" cx="5" cy="-2" r="1.5"/>';
+    case 'dogs':
+      return '<path class="heat-art-fill" d="M-14 2L-9-5H2L8-1L14-4L12 3L6 5L5 11H2L1 5H-6L-8 11H-11L-10 4Z"/><path class="heat-art-stroke" d="M-12-3Q-20-8-16-12"/><circle class="heat-art-light" cx="9" cy="0" r="1.2"/>';
+    case 'snowball-children':
+      return `${heatPerson(-8, 2, 0.75)}${heatPerson(8, 2, 0.75)}<path class="heat-art-stroke" stroke-dasharray="2 2" d="M-5-8Q0-16 7-8"/><circle class="heat-art-light" cx="-4" cy="-9" r="2.4"/><circle class="heat-art-light" cx="7" cy="-9" r="2.4"/><circle class="heat-art-light" cx="1" cy="-14" r="2"/>`;
+    case 'spud-guns':
+      return '<path class="heat-art-stroke" d="M-16 10L13-9M-10 13L17-5"/><path class="heat-art-fill" d="M10-11L18-13L16-5Z M13-7L20-8L18-1Z"/><circle class="heat-art-accent" cx="-13" cy="7" r="3"/><circle class="heat-art-accent" cx="-7" cy="10" r="3"/>';
+    case 'floodlights':
+      return '<path class="heat-art-beam" d="M-7-7L22-17V17L-7 7Z"/><rect class="heat-art-dark" x="-13" y="-10" width="8" height="20" rx="2"/><circle class="heat-art-light" cx="-5" cy="0" r="4"/><path class="heat-art-stroke" d="M-12 11L-16 18M-5 11L-1 18"/>';
+    case 'barricades':
+      return '<rect class="heat-art-dark" x="-19" y="-6" width="38" height="12" rx="2"/><path class="heat-art-stroke" d="M-16-10L16 10M-16 10L16-10M-18-13V13M18-13V13"/>';
+    case 'tripwires':
+      return '<path class="heat-art-stroke" stroke-dasharray="3 2" d="M-20-9Q0 3 20-9M-20 9Q0-3 20 9"/><path class="heat-art-fill" d="M-3-1H3L5 5H-5Z"/><circle class="heat-art-light" cx="0" cy="8" r="2.3"/>';
+    case 'patrols':
+      return `<path class="heat-art-stroke" stroke-dasharray="3 2" d="M-18 12Q0-20 18 12"/>${heatPerson(-10, 2, 0.7)}${heatPerson(0, -4, 0.7)}${heatPerson(10, 2, 0.7)}`;
+    case 'snow-forts':
+      return '<path class="heat-art-light" d="M-18 12V-2H-12V-8H-4V-2H4V-8H12V-2H18V12Z"/><path class="heat-art-stroke" d="M-18 3H18M-12-2V3M-4-2V3M4-2V3M12-2V3M-8 12V6H8V12"/>';
+    case 'potato-artillery':
+      return '<circle class="heat-art-dark" cx="-8" cy="8" r="5"/><circle class="heat-art-dark" cx="8" cy="8" r="5"/><path class="heat-art-stroke" d="M-12 4L14-10M-8 8H8"/><path class="heat-art-fill" d="M10-12L19-14L16-5Z"/><circle class="heat-art-accent" cx="-14" cy="-8" r="3"/>';
+    case 'searchlights':
+      return '<path class="heat-art-beam" d="M-7 8L-20-26H20L7 8Z"/><rect class="heat-art-dark" x="-11" y="6" width="22" height="8" rx="2"/><circle class="heat-art-light" cx="0" cy="6" r="4"/><path class="heat-art-stroke" d="M-14 17H14"/>';
+    case 'heavy-barricades':
+      return '<rect class="heat-art-dark" x="-22" y="-10" width="44" height="20" rx="2"/><path class="heat-art-stroke" d="M-20-14L20 14M-20 14L20-14M-22-16V16M0-16V16M22-16V16"/><circle class="heat-art-accent" cx="-15" cy="0" r="2"/><circle class="heat-art-accent" cx="15" cy="0" r="2"/>';
+    case 'reindeer':
+      return '<path class="heat-art-fill" d="M-14 4L-8-4H6L12 0L16-6L14 4L8 6L6 14H2L1 6H-7L-9 14H-13L-11 4Z"/><path class="heat-art-stroke" d="M12-5L10-12M10-12L6-16M10-12L14-16M14-6L16-13M16-13L20-16M16-13L13-18"/><circle class="heat-art-light" cx="13" cy="-1" r="1.2"/>';
+    case 'fireworks':
+      return '<circle class="heat-art-glow" r="19"/><path class="heat-art-stroke" d="M0-18V18M-18 0H18M-13-13L13 13M-13 13L13-13"/><circle class="heat-art-light" r="3"/><circle class="heat-art-smoke" cx="-14" cy="12" r="5"/><circle class="heat-art-smoke" cx="13" cy="-12" r="4"/>';
+    case 'crowds':
+      return `${heatPerson(-12, 3, 0.65)}${heatPerson(-5, -5, 0.65)}${heatPerson(3, 3, 0.65)}${heatPerson(11, -4, 0.65)}${heatPerson(13, 8, 0.65)}`;
+    default:
+      return '<circle class="heat-art-glow" r="17"/><path class="heat-art-stroke" d="M-12 0H12M0-12V12"/>';
+  }
+}
+
+function renderHeatTerrain(definition, grid) {
+  if (definition.fogMode !== 'town' || state.campaign.heat.triggered === 0) return '';
+  const triggered = state.campaign.heat.triggered;
+  const conditions = HEAT_CONDITIONS.filter((condition) => condition.level <= triggered);
+  return `<rect class="heat-ambience heat-ambience-${triggered}" x="0" y="0" width="${MAP_DIMENSIONS.width}" height="${MAP_DIMENSIONS.height}"/>${conditions.flatMap((condition) => condition.positions.map(([x, y]) => {
+    const centerX = (x + 0.5) * grid.cellSize;
+    const centerY = (y + 0.5) * grid.cellSize;
+    return `<g class="heat-terrain heat-terrain-${condition.level} heat-art-${escapeHtml(condition.id)}" data-heat-terrain="${escapeHtml(condition.id)}" data-heat-level="${condition.level}" transform="translate(${centerX} ${centerY}) scale(${grid.cellSize / 40})"><title>${escapeHtml(condition.name)} · ${escapeHtml(condition.description)}</title>${heatConditionArt(condition.id)}</g>`;
+  })).join('')}`;
+}
+
 function renderHeatMarkers(definition, grid) {
   if (definition.fogMode !== 'town' || state.campaign.heat.triggered === 0) return '';
   return HEAT_CONDITIONS.filter((condition) => condition.level <= state.campaign.heat.triggered).flatMap((condition) => (
@@ -648,8 +715,11 @@ function renderMap() {
   const artwork = definition.image
     ? `<image href="${escapeHtml(definition.image)}" x="0" y="0" width="${MAP_DIMENSIONS.width}" height="${MAP_DIMENSIONS.height}" preserveAspectRatio="xMidYMid slice"/>`
     : renderRoomArt(definition);
+  const heatTerrain = renderHeatTerrain(definition, grid);
+  const heatTerrainLayer = heatTerrain ? `<g class="heat-terrain-layer heat-active-${state.campaign.heat.triggered}">${heatTerrain}</g>` : '';
+  const heatClass = definition.fogMode === 'town' ? ` heat-level-${state.campaign.heat.triggered}` : '';
   elements.mapContainer.innerHTML = `
-    <svg class="game-map ${definition.fogMode === 'town' ? 'town-map' : 'room-map'} weather-${escapeHtml(state.campaign.weather)}" data-tool="${activeTool}" viewBox="0 0 ${MAP_DIMENSIONS.width} ${MAP_DIMENSIONS.height}" role="group" aria-label="${escapeHtml(definition.name)} interactive map">
+    <svg class="game-map ${definition.fogMode === 'town' ? 'town-map' : 'room-map'} weather-${escapeHtml(state.campaign.weather)}${heatClass}" data-tool="${activeTool}" viewBox="0 0 ${MAP_DIMENSIONS.width} ${MAP_DIMENSIONS.height}" role="group" aria-label="${escapeHtml(definition.name)} interactive map">
       <defs>
         <pattern id="fog-pattern" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <rect width="12" height="12" fill="#03060a" fill-opacity=".94"/>
@@ -659,7 +729,9 @@ function renderMap() {
       ${artwork}
       ${renderGridLines(grid)}
       ${definition.fogMode === 'town' ? renderPortals(definition, grid) : ''}
+      ${state.dmMode ? '' : heatTerrainLayer}
       <g class="fog-layer">${renderFog(grid)}</g>
+      ${state.dmMode ? heatTerrainLayer : ''}
       ${renderWeather(definition)}
       ${renderPortals(definition, grid, true)}
       <g class="door-layer">${renderDoors(definition, grid)}</g>
@@ -685,7 +757,7 @@ function renderSelected() {
       <div class="empty-selection">
         <div class="empty-selection-icon" aria-hidden="true">⌖</div>
         <h2>No creature selected</h2>
-        <p>Choose a token to move it, or right-click any visible creature for its stat block and linked HP controls.</p>
+        <p class="module-guide">Choose a token to move it, or right-click any visible creature for its combat stat block, HP scale, and linked damage controls.</p>
       </div>
     `;
     return;
@@ -698,6 +770,7 @@ function renderSelected() {
       <div class="selected-heading-copy"><h2>${escapeHtml(token.name)}</h2><p>${escapeHtml(formatKind(token))}${token.sleeping ? ' · Sleeping' : ''}</p></div>
       <span class="selected-position">SQ ${token.x + 1}·${token.y + 1}</span>
     </div>
+    <p class="module-guide">Click an open square to move this creature. Right-click its map token whenever you need the full combat stat block and HP scale.</p>
     <div class="hp-label-row"><span>Hit points</span><strong>${token.hp} / ${token.maxHp}</strong></div>
     <div class="hp-track" aria-label="${token.hp} of ${token.maxHp} hit points"><span class="${hpRatio <= 0.25 ? 'low' : ''}" style="width: ${hpRatio * 100}%"></span></div>
     <div class="token-traits"><span>AC ${token.ac ?? '—'}</span><span>Speed ${token.speed ?? '—'} ft</span><span>Stealth ${token.stealth >= 0 ? '+' : ''}${token.stealth ?? 0}</span><span>Exhaustion ${token.exhaustion}</span></div>
@@ -790,6 +863,7 @@ function renderQuarter() {
       <div><p class="eyebrow">Two-hour structure · four consecutive quarters</p><h2>Adventure quarters</h2></div>
       <span class="count-badge">Q${quarter.number} / 4 · 30 min each</span>
     </div>
+    <p class="module-guide">Run the next 30 minutes, read the weather to the table, and transition when time is up. A new quarter resets the Heat scale, not the conditions already affecting town.</p>
     <div class="quarter-track">${quarters.map((item) => `<span class="${item.number < quarter.number || quarter.completed ? 'complete' : item.number === quarter.number ? 'active' : ''}"><strong>Q${item.number}</strong><small>${item.time}</small><em>${item.unlock}</em></span>`).join('')}</div>
     <div class="quarter-live-row">
       <div class="quarter-clock"><small>Quarter ${quarter.number} remaining</small><strong class="quarter-time" id="quarter-time">${formatTime(remaining)}</strong><span>${quarter.completed ? 'Adventure complete' : live ? 'Timer running' : 'Timer not started'}</span></div>
@@ -831,6 +905,7 @@ function renderPursuit() {
       <div><p class="eyebrow">Adventurer pursuit · PDF mechanics</p><h2>${escapeHtml(adventurer.name)}</h2></div>
       <span class="pursuit-status${level >= threshold ? ' danger' : ''}">${escapeHtml(status)}</span>
     </div>
+    <p class="module-guide">Track how close the adventurer is to catching the goblins. Change Pursuit when the listed PDF events happen; at the threshold, prepare the confrontation or begin the Quarter 4 town chase.</p>
     <div class="pursuit-main">
       <div class="pursuit-level"><small>Pursuit level / threshold</small><strong class="${level >= threshold ? 'threshold-reached' : ''}">${level}<span> / ${threshold}</span></strong><div class="pursuit-meter" aria-label="Pursuit ${level} of ${threshold}">${Array.from({ length: threshold }, (_, index) => `<span class="${index < level ? 'active' : ''}"></span>`).join('')}</div></div>
       <div class="pursuit-editor"><span>Adjust the shared level</span><div><button type="button" data-pursuit-delta="-1"${level === 0 ? ' disabled' : ''} aria-label="Decrease pursuit by 1">−1</button><button type="button" data-pursuit-delta="1" aria-label="Increase pursuit by 1">+1</button></div></div>
@@ -857,16 +932,16 @@ function renderHeat() {
   const { heat, quarter, inventory } = state.campaign;
   const live = Number.isFinite(quarter.startedAt) && !quarter.completed;
   const levels = [
-    { level: 1, title: 'Suspicion', purpose: 'Lights, watchers, dogs, and snowballs' },
-    { level: 2, title: 'Mobilisation', purpose: 'Spud guns, barricades, patrols, and forts' },
-    { level: 3, title: 'Christmas warfare', purpose: 'Artillery, searchlights, reindeer, and crowds' },
+    { level: 1, title: 'Suspicion', purpose: 'Lights, watchers, dogs, and snowballs', map: 'Warm windows, watching residents, dogs, and snowball fights appear in the streets.' },
+    { level: 2, title: 'Mobilisation', purpose: 'Spud guns, barricades, patrols, and forts', map: 'Floodlights, barricades, tripwires, patrols, and snow forts appear across town.' },
+    { level: 3, title: 'Christmas warfare', purpose: 'Artillery, searchlights, reindeer, and crowds', map: 'Artillery, searchlight beams, heavy barricades, reindeer, fireworks, and crowds overrun town.' },
   ].map((item) => ({ ...item, threshold: heatTriggerThreshold(state, item.level) }));
   elements.heatPanel.innerHTML = `
     <div class="section-heading heat-heading">
       <div><p class="eyebrow">Persistent environmental escalation</p><h2>Town Heat</h2></div>
       <span class="count-badge">Scale ${heat.scale} · Heat ${heat.triggered} / 3</span>
     </div>
-    <p class="heat-intro"><strong>Unlocked is not triggered.</strong> Award scale for goblin misbehaviour. The scale resets to 0 at each quarter transition; reaching a threshold automatically triggers every eligible level not already active. Conditions accumulate and persist even when the scale falls.</p>
+    <p class="module-guide heat-intro"><strong>Make the town react.</strong> Award scale when the goblins attract attention. Unlocking only makes a level eligible; reaching its threshold transforms the map and adds clickable improvisations. The scale resets each quarter, but triggered conditions remain.</p>
     <div class="heat-scale-panel">
       <div class="heat-scale-value"><small>Quarter ${quarter.number} trigger scale</small><strong>${heat.scale}</strong><span>Starts at 0 each quarter</span></div>
       <div class="heat-scale-controls"><span>DM scale adjustment</span><div><button type="button" data-heat-scale-delta="-1"${!live || heat.scale === 0 ? ' disabled' : ''} aria-label="Decrease Heat scale by 1">−1</button><button type="button" data-heat-scale-delta="1"${!live || heat.scale >= 99 ? ' disabled' : ''} aria-label="Increase Heat scale by 1">+1</button></div><small>Award points for misbehaviour</small></div>
@@ -881,7 +956,7 @@ function renderHeat() {
     ${heat.chaseActive ? '<p class="chase-note">Final pursuit active · The chase must stay in town with every triggered Heat condition active.</p>' : ''}
     <div class="heat-level-grid">${levels.map((item) => {
       const conditions = HEAT_CONDITIONS.filter((condition) => condition.level === item.level);
-      return `<section class="heat-level-column heat-level-${item.level}"><header><span>H${item.level}</span><div><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.purpose)}</small></div></header><div class="heat-condition-list">${conditions.map((condition) => {
+      return `<section class="heat-level-column heat-level-${item.level}"><header><span>H${item.level}</span><div><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.purpose)}</small></div></header><p class="heat-map-effect">On the town map: ${escapeHtml(item.map)}</p><div class="heat-condition-list">${conditions.map((condition) => {
         const unlocked = condition.level <= heat.unlocked;
         const active = condition.level <= heat.triggered;
         const used = heat.usedInteractions.includes(heatInteractionKey(state, condition.id));
@@ -907,6 +982,7 @@ function renderUrge() {
       <div><p class="eyebrow">Every 5 real-world minutes</p><h2>Goblin Urge</h2></div>
       <span class="urge-penalty${urge.penalty ? ' active' : ''}">${urge.penalty ? `−${urge.penalty} checks` : 'No penalty'}</span>
     </div>
+    <p class="module-guide">Every five minutes, describe the urge tempting the goblins. Mark it satisfied to clear the penalty, or unfulfilled to give the whole group a cumulative −1 on ability checks.</p>
     ${current ? `<p class="urge-current"><strong>d6 ${urge.current.roll} · ${escapeHtml(current.name)}</strong><br>${escapeHtml(current.text)}${urge.current.fulfilled ? ' <em>Fulfilled.</em>' : ''}</p>` : '<p class="rules-note">Begin a quarter to schedule the first shared d6 urge.</p>'}
     <p class="rules-note"><span id="urge-next">${completed ? 'Adventure complete · Urge schedule ended.' : next === null ? 'Urge schedule not started.' : `Next d6 roll in ${formatTime(next)}.`}</span> Unfulfilled urges add a cumulative −1 to shared ability checks; satisfying an urge resets the penalty.</p>
     <div class="urge-actions">
@@ -939,12 +1015,14 @@ function renderCampaign() {
   elements.campaignPanel.innerHTML = `
     <details class="campaign-group"${openAttribute(0, true)}>
       <summary>Setup & weather</summary>
+      <p class="module-guide">Choose the weather you want to describe. Adventurer selection and Pursuit stay in their dedicated panel above.</p>
       <label class="compact-field">Weather<select data-campaign-field="weather">${WEATHER.map((item) => `<option value="${item.id}"${item.id === weather.id ? ' selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}</select></label>
       <p class="rules-note">${escapeHtml(weather.effect)}</p>
       <p class="rules-note">Adventurer selection, Pursuit, thresholds, and chase controls are in the dedicated Pursuit panel above.</p>
     </details>
     <details class="campaign-group"${openAttribute(1)}>
       <summary>Cozy heist</summary>
+      <p class="module-guide">Tick off items as the goblins collect them, record special cozies and points, then read the outcome to finish the heist.</p>
       <div class="cozy-checklist">${REQUIRED_COZIES.map((item) => `<label><input type="checkbox" data-cozy-required="${item.id}"${campaign.cozy.required[item.id] ? ' checked' : ''}><span>${escapeHtml(item.quantity)} ${escapeHtml(item.name)}</span></label>`).join('')}</div>
       <button class="text-button" type="button" data-roll-cozies>Roll 3 special cozies</button>
       <div class="special-cozy-list">${campaign.cozy.specialCozies.map((value, index) => `<label class="compact-field">Special ${index + 1}<select data-special-cozy="${index}"><option value="">Choose d20</option>${SPECIAL_COZIES.map((name, cozyIndex) => `<option value="${cozyIndex + 1}"${value === cozyIndex + 1 ? ' selected' : ''}>${cozyIndex + 1} · ${escapeHtml(name)}</option>`).join('')}</select></label>`).join('')}</div>
@@ -953,6 +1031,7 @@ function renderCampaign() {
     </details>
     <details class="campaign-group"${openAttribute(2)}>
       <summary>Random tables</summary>
+      <p class="module-guide">Roll only when the story calls for a gubbin or random event, then read the result and adjudicate it at the table.</p>
       <div class="table-actions"><button class="button secondary" type="button" data-roll-gubbin>Roll gubbin d12</button><button class="button secondary" type="button" data-roll-event="outdoor">Outdoor event d10</button><button class="button secondary" type="button" data-roll-event="indoor">Indoor event d10</button></div>
       ${lastGubbin ? `<p class="rules-note"><strong>${escapeHtml(lastGubbin.name)}</strong> · ${escapeHtml(lastGubbin.description)}</p>` : ''}
       ${campaign.lastEvent ? `<p class="rules-note"><strong>d10 roll ${campaign.lastEvent.roll} · ${campaign.lastEvent.indoor ? 'Indoor' : 'Outdoor'}:</strong> ${escapeHtml(campaign.lastEvent.text)}</p>` : ''}
@@ -1044,7 +1123,8 @@ function renderEntry() {
     `;
   }
   elements.entryPanel.innerHTML = `
-    <div class="section-heading"><div><p class="eyebrow">DM workflow · physical dice at the table</p><h2>Entry & unlocking</h2></div><span class="count-badge">Generate → select → enter roll</span></div>
+    <div class="section-heading"><div><p class="eyebrow">Locks, doors & physical dice</p><h2>Entry & unlocking</h2></div><span class="count-badge">Generate → select → enter roll</span></div>
+    <p class="module-guide">Choose a building, generate its PDF DCs, then enter the goblin’s real d20 result. Meeting the DC gets the goblins inside; a successful room roll also opens that door.</p>
     ${locationSelector(definition)}
     ${body}
   `;
@@ -1122,13 +1202,13 @@ function worldContentCard(item, definition) {
 
 function baselineCozyCard(cozy, definition) {
   const required = REQUIRED_COZIES.find((item) => item.id === cozy.requiredId);
-  const source = cozy.source === 'Chapter 2 baseline' ? 'Chapter 2 baseline content · App-defined exact placement' : cozy.source;
+  const source = cozy.source === 'Chapter 2 baseline' ? 'PDF cozy · DM-chosen exact square' : cozy.source === 'App-defined exact placement' ? 'DM-chosen exact square' : cozy.source;
   return `<li class="cozy-prose-item"><div><strong>${escapeHtml(cozy.name)}</strong>${required ? '<span class="cozy-required">Shopping list</span>' : ''}<p>${escapeHtml(cozy.note)}</p><small>${escapeHtml(source)}</small></div><span class="cozy-location">${escapeHtml(cozyPointText(definition, cozy.x, cozy.y, cozy.location))}</span></li>`;
 }
 
 function discoveredCozyCard(cozy, index, definition) {
   const point = cozy.location ?? { x: 0, y: 0, label: 'Main area' };
-  const source = cozy.special ? `Special cozy · Appendix A #${cozy.id ?? '—'}` : cozy.shopping ? 'Shopping list · app-defined placement' : 'Ordinary cozy · app-defined table';
+  const source = cozy.special ? `Special cozy · Appendix A #${cozy.id ?? '—'}` : cozy.shopping ? 'Shopping list · DM-chosen square' : 'Ordinary cozy · DM table';
   return `<li class="cozy-prose-item discovered"><div><strong>${escapeHtml(cozy.name)}</strong><p>${escapeHtml(source)}</p></div><span class="cozy-location">${escapeHtml(cozyPointText(definition, point.x, point.y, point.label))}</span><button class="text-button" type="button" data-collect-cozy="${index}"${cozy.collected ? ' disabled' : ''}>${cozy.collected ? 'Collected' : 'Collect'}</button></li>`;
 }
 
@@ -1136,9 +1216,9 @@ function renderCozySection(definition, location) {
   const cozies = LOCATION_COZIES[definition.id] ?? [];
   const discovery = location.cozyDiscovery;
   const chance = definition.cozyRules?.chance ?? 25;
-  return `<div class="world-section-heading cozy-section-heading"><div><h3>Known cozies</h3><p>Exact furniture, room, and grid square. Appendix A generation can also find nothing.</p></div><button class="button secondary" type="button" data-generate-special-cozy${discovery ? ' disabled' : ''}>${discovery ? 'Cozy roll recorded' : `Generate special cozy · ${chance}%`}</button></div>
+  return `<div class="world-section-heading cozy-section-heading"><div><h3>Known cozies</h3><p>Tell the players exactly what they find and where it sits. Roll once for an extra cozy; a failed roll means nothing extra is hidden here.</p></div><button class="button secondary" type="button" data-generate-special-cozy${discovery ? ' disabled' : ''}>${discovery ? 'Cozy roll recorded' : `Generate special cozy · ${chance}%`}</button></div>
     <ul class="cozy-prose-list">${cozies.map((cozy) => baselineCozyCard(cozy, definition)).join('')}</ul>
-    ${discovery ? `<div class="cozy-discovery-result ${discovery.success ? 'success' : 'failure'}"><strong>d100 ${discovery.roll} vs ${discovery.chance}%</strong><span>${discovery.success ? 'Cozy found' : discovery.kind === 'special' ? 'No special cozy this time' : 'No cozy found this time'} · ${escapeHtml(discovery.kind)}</span></div>${discovery.items.length ? `<ul class="cozy-prose-list generated">${discovery.items.map((cozy, index) => discoveredCozyCard(cozy, index, definition)).join('')}</ul>` : ''}` : '<p class="rules-note">Generation uses this location’s Chapter 2 chance and the Appendix A special-cozy table. It happens once per location.</p>'}`;
+    ${discovery ? `<div class="cozy-discovery-result ${discovery.success ? 'success' : 'failure'}"><strong>d100 ${discovery.roll} vs ${discovery.chance}%</strong><span>${discovery.success ? 'Cozy found' : discovery.kind === 'special' ? 'No special cozy this time' : 'No cozy found this time'} · ${escapeHtml(discovery.kind)}</span></div>${discovery.items.length ? `<ul class="cozy-prose-list generated">${discovery.items.map((cozy, index) => discoveredCozyCard(cozy, index, definition)).join('')}</ul>` : ''}` : '<p class="rules-note">Roll once here using the location’s PDF chance and Appendix A cozy table. A failed roll means no extra cozy; a success gives you an exact room and square to describe.</p>'}`;
 }
 
 function renderRoomCard(definition, area, world, runtime, location) {
@@ -1169,7 +1249,7 @@ function renderWorld() {
     body = `
       <div class="world-actions">${openMapButton}${editButton}</div>
       <p class="world-description">${escapeHtml(LOCATION_WORLD_DESCRIPTIONS.town)}</p>
-      <div class="world-section-heading"><div><h3>Village locations</h3><p>Open a building for room prose, exact-location cozies, objects, traps, and NPC notes.</p></div></div>
+      <div class="world-section-heading"><div><h3>Village locations</h3><p>Open a building when you need its rooms, cozy hiding places, objects, traps, or NPC notes.</p></div></div>
       <div class="world-location-grid">${MAPS.filter((map) => map.parent).map((map) => {
         const entry = state.campaign.locations[map.id];
         return `<button type="button" class="world-location-card ${entry.unlocked === true ? 'unlocked' : entry.unlocked === false ? 'locked' : 'unresolved'}" data-world-select-map="${escapeHtml(map.id)}"><span><strong>${escapeHtml(map.name)}</strong><small>${lockText(entry.unlocked)} · ${entry.residents === null ? 'Residents not rolled' : `${entry.residents} residents`} · ${entry.world.contents.length} objects & traps</small></span><span>Inspect →</span></button>`;
@@ -1184,14 +1264,15 @@ function renderWorld() {
       <div class="world-actions">${openMapButton}${editButton}</div>
       ${worldEditing ? `<label class="world-description-field"><span>Read-aloud overview & atmosphere</span><textarea rows="4" data-world-field="description">${escapeHtml(world.description)}</textarea></label>` : `<p class="world-description">${escapeHtml(world.description)}</p>`}
       <div class="world-magic-line"><span><strong>Household magic:</strong> ${escapeHtml(definition.magicItem.name)} · ${escapeHtml(magic.status)}</span><button class="text-button" type="button" data-world-open-magic="${escapeHtml(definition.id)}">${magic.status === 'found' ? 'Reread' : 'DM preview'}</button></div>
-      <p class="rules-note wake-rules"><strong>Wake checks:</strong> one button rolls a generic group d20 + ${WAKE_CHECK_MODIFIER} against the PDF location DC of 10 + residents (currently DC ${locationStealthDc(state, definition.id)}). No goblin is selected. Across typical 1–6-resident rooms, about one in three checks fails. Success or failure never wakes anyone automatically; waking remains your decision.</p>
+      <p class="rules-note wake-rules"><strong>When noise might wake someone:</strong> roll one wake check for the whole location. Add ${WAKE_CHECK_MODIFIER} to the d20 and compare it with DC 10 + residents (currently DC ${locationStealthDc(state, definition.id)}). No goblin is chosen, typical rooms fail about one check in three, and nobody wakes unless you decide they do.</p>
       <details class="world-details"${openAttribute(0, true)}><summary>Cozies & exact locations · ${LOCATION_COZIES[definition.id]?.length ?? 0} known</summary>${renderCozySection(definition, location)}</details>
       <details class="world-details"${openAttribute(1, true)}><summary>Rooms, items & NPCs · ${roomAreas(definition).length} spaces</summary><div class="room-prose-grid">${roomAreas(definition).map((area) => renderRoomCard(definition, area, world, runtime, location)).join('')}</div></details>
-      <details class="world-details"${openAttribute(2, true)}><summary>Booby traps · ${traps.length}</summary><p class="trap-marker-note">Numbered DM-map outlines cover exactly 4 × 4 grid squares. Players and watch-only displays never see them, and movement never triggers them automatically.</p><div class="trap-prose-grid">${traps.map((item) => worldContentCard(item, definition)).join('')}</div></details>
+      <details class="world-details"${openAttribute(2, true)}><summary>Booby traps · ${traps.length}</summary><p class="trap-marker-note">Use the numbered outlines to see each trap’s 4 × 4 grid squares on your DM map. Decide when someone triggers it and narrate the effect; moving on the map does not set it off.</p><div class="trap-prose-grid">${traps.map((item) => worldContentCard(item, definition)).join('')}</div></details>
     `;
   }
   elements.worldPanel.innerHTML = `
-    <div class="section-heading"><div><p class="eyebrow">DM worldbuilding · prose first</p><h2>${escapeHtml(definition.name)} · rooms, cozies & NPCs</h2></div><span class="count-badge">${worldEditing ? 'Editing text' : 'Clean prose view'}</span></div>
+    <div class="section-heading"><div><p class="eyebrow">Read, describe & adjudicate</p><h2>${escapeHtml(definition.name)} · rooms, cozies & NPCs</h2></div><span class="count-badge">${worldEditing ? 'Editing text' : 'Clean prose view'}</span></div>
+    <p class="module-guide">Use this as your room reference: read the atmosphere aloud, find exact cozy locations, check what each NPC knows, and roll a wake check only when you choose.</p>
     ${locationSelector(definition)}
     ${body}
   `;
@@ -1231,6 +1312,8 @@ function renderTokenInspector() {
     return;
   }
   const hpRatio = Math.max(0, Math.min(1, token.hp / token.maxHp));
+  const hpSegments = Array.from({ length: 20 }, (_, index) => `<span class="inspector-hp-segment${index < Math.ceil(hpRatio * 20) ? ' active' : ''}"></span>`).join('');
+  const hpStatus = token.hp === 0 ? '0 HP · no hit points remaining' : hpRatio <= 0.25 ? 'Low HP · 25% or less' : hpRatio < 0.5 ? 'Below half HP' : hpRatio < 1 ? 'Above half HP' : 'Full HP';
   const gubbin = token.gubbinId === null ? null : GUBBINS[Number(token.gubbinId)];
   elements.tokenInspectorContent.innerHTML = `
     <div class="selected-heading">
@@ -1238,8 +1321,15 @@ function renderTokenInspector() {
       <div class="selected-heading-copy"><h2>${escapeHtml(token.name)}</h2><p>${escapeHtml(formatKind(token))}${token.sleeping ? ' · Sleeping' : ''}</p></div>
       <span class="selected-position">SQ ${token.x + 1}·${token.y + 1}</span>
     </div>
-    <div class="hp-label-row"><span>Hit points</span><strong>${token.hp} / ${token.maxHp}</strong></div>
-    <div class="hp-track inspector-hp-track" aria-label="${token.hp} of ${token.maxHp} HP"><span class="${hpRatio <= 0.25 ? 'low' : ''}" style="width: ${hpRatio * 100}%"></span></div>
+    <p class="module-guide">Use this as the creature’s combat reference. DM damage and healing update this HP scale, the map token, the roster, and the main dashboard together.</p>
+    <div class="inspector-hp-block">
+      <div class="hp-label-row"><span>HP scale</span><strong class="inspector-hp-number">${token.hp}<small> / ${token.maxHp} HP</small></strong></div>
+      <div class="inspector-hp-scale${hpRatio <= 0.25 ? ' low' : ''}" data-inspector-hp-scale role="meter" aria-valuemin="0" aria-valuemax="${token.maxHp}" aria-valuenow="${token.hp}" aria-valuetext="${token.hp} of ${token.maxHp} HP" aria-label="${escapeHtml(token.name)} hit points">
+        <div class="inspector-hp-segments" aria-hidden="true">${hpSegments}</div>
+        <div class="inspector-hp-ticks" aria-hidden="true"><span>0</span><span>25%</span><span>50%</span><span>75%</span><span>Full</span></div>
+      </div>
+      <p class="inspector-hp-status${hpRatio <= 0.25 ? ' low' : ''}">${hpStatus}</p>
+    </div>
     <div class="inspector-stat-grid">
       <span>AC<strong>${token.ac ?? '—'}</strong></span><span>Speed<strong>${token.speed ?? '—'} ft</strong></span>
       <span>Stealth<strong>${token.stealth >= 0 ? '+' : ''}${token.stealth ?? 0}</strong></span><span>Exhaustion<strong>${token.exhaustion}</strong></span>
@@ -1251,7 +1341,7 @@ function renderTokenInspector() {
         ${[-5, -1, 1, 5].map((delta) => `<button type="button" data-inspector-hp-delta="${delta}" data-token-id="${escapeHtml(token.id)}"${(delta < 0 && token.hp === 0) || (delta > 0 && token.hp === token.maxHp) ? ' disabled' : ''}>${delta > 0 ? '+' : ''}${delta} HP</button>`).join('')}
       </div>
       ${token.kind !== 'player' ? `<button class="button secondary full-width" type="button" data-inspector-sleep="${escapeHtml(token.id)}">${token.sleeping ? 'Wake at DM discretion' : 'Put to sleep'}</button>` : ''}
-      <p class="rules-note">These controls update the same token and health bar in the main DM dashboard.</p>
+      <p class="rules-note">Use −5 or −1 for damage and +1 or +5 for healing. Only HP changes here; the creature’s other stats stay as written.</p>
     ` : '<p class="rules-note">Stat block shared by the DM · HP controls remain DM-only.</p>'}
   `;
 }
