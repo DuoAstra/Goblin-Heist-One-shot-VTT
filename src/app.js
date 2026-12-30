@@ -61,6 +61,7 @@ import {
   setAllFog,
   setCozyPoints,
   setCozyRequired,
+  setScoringMode,
   setDmMode,
   setDoor,
   setFogCell,
@@ -68,6 +69,7 @@ import {
   setTokenSleep,
   setWeather,
   satisfyUrge,
+  streamlinedCozyProgress,
   triggerFinalPursuit,
   urgeNextRemaining,
   updateLocationWorld,
@@ -75,11 +77,16 @@ import {
 } from './model.js';
 
 const STORAGE_KEY = 'goblin-heist-vtt:v9';
+const VIEW_MODE_KEY = 'goblin-heist-vtt:view-mode';
 const LEGACY_STORAGE_KEYS = ['goblin-heist-vtt:v8', 'goblin-heist-vtt:v7', 'goblin-heist-vtt:v6', 'goblin-heist-vtt:v5', 'goblin-heist-vtt:v4', 'goblin-heist-vtt:v3', 'goblin-heist-vtt:v2', 'goblin-heist-vtt:v1'];
 const watchOnly = new URLSearchParams(window.location.search).get('display') === 'player';
 const sender = globalThis.crypto?.randomUUID?.() ?? `tab-${Math.random().toString(36).slice(2)}`;
 const elements = {
   saveStatus: document.querySelector('#save-status'),
+  viewModeToggle: document.querySelector('#view-mode-toggle'),
+  quickStartOpen: document.querySelector('#quick-start-open'),
+  quickStartDialog: document.querySelector('#quick-start-dialog'),
+  quickStartClose: document.querySelector('#quick-start-close'),
   openDisplay: document.querySelector('#open-display'),
   viewToggle: document.querySelector('#view-toggle'),
   viewToggleLabel: document.querySelector('#view-toggle-label'),
@@ -147,6 +154,35 @@ let fogPainting = false;
 let focusTokenAfterRender = null;
 let toastTimeout = null;
 
+function hasSavedCampaign() {
+  return Boolean(localStorage.getItem(STORAGE_KEY) ?? LEGACY_STORAGE_KEYS.map((key) => localStorage.getItem(key)).find(Boolean));
+}
+
+function loadViewMode() {
+  if (watchOnly) return 'full';
+  try {
+    const preference = localStorage.getItem(VIEW_MODE_KEY);
+    if (preference === 'streamlined' || preference === 'full') return preference;
+    const mode = hasSavedCampaign() ? 'full' : 'streamlined';
+    localStorage.setItem(VIEW_MODE_KEY, mode);
+    return mode;
+  } catch {
+    return 'full';
+  }
+}
+
+let viewMode = loadViewMode();
+let manualUrgeRoll = null;
+
+function streamlinedView() {
+  return viewMode === 'streamlined';
+}
+
+function newGameState() {
+  const initial = createInitialState();
+  return streamlinedView() ? setScoringMode(initial, 'streamlined') : initial;
+}
+
 function loadState() {
   let saved = null;
   try {
@@ -156,13 +192,13 @@ function loadState() {
       : localStorage.getItem(STORAGE_KEY) ?? LEGACY_STORAGE_KEYS.map((key) => localStorage.getItem(key)).find(Boolean);
   } catch {
     storageFailed = true;
-    return createInitialState();
+    return newGameState();
   }
-  if (!saved) return createInitialState();
+  if (!saved) return newGameState();
   try {
     return normalizeState(JSON.parse(saved));
   } catch {
-    return createInitialState();
+    return newGameState();
   }
 }
 
@@ -332,6 +368,10 @@ function renderView() {
   if (!state.dmMode || definition.fogMode !== 'town') activeTool = 'move';
   document.body.classList.toggle('player-view', !state.dmMode);
   document.body.classList.toggle('watch-display', watchOnly);
+  document.body.classList.toggle('streamlined-mode', streamlinedView());
+  document.body.classList.toggle('full-mode', !streamlinedView());
+  elements.viewModeToggle.textContent = streamlinedView() ? 'Mode: Streamlined' : 'Mode: Full';
+  elements.viewModeToggle.title = streamlinedView() ? 'Switch to Full Mode for every DM tool' : 'Switch to Streamlined Mode for less bookkeeping';
   document.body.dataset.weather = state.campaign.weather;
   elements.viewToggle.setAttribute('aria-pressed', String(state.dmMode));
   elements.viewToggle.title = state.dmMode ? 'Switch to player view (V)' : 'Switch to DM view (V)';
@@ -666,7 +706,7 @@ function renderTrapZones(definition, grid) {
     if (!item.trapType || !item.area) return [];
     const { x, y, width, height } = item.area;
     const zone = item.zone || `T${index + 1}`;
-    const label = `${zone} · ${item.trapType} · ${item.name} · 4×4 squares`;
+    const label = `${zone} · ${item.trapType} · ${item.name} · ${item.area.width}×${item.area.height} squares`;
     return [`
       <g class="trap-zone" data-trap-zone="${escapeHtml(item.id)}">
         <title>${escapeHtml(label)}</title>
@@ -782,7 +822,7 @@ function renderSelected() {
         <button type="button" data-hp-delta="1" data-token-id="${escapeHtml(token.id)}" aria-label="Increase ${escapeHtml(token.name)} HP"${token.hp === token.maxHp ? ' disabled' : ''}>+</button>
       </div>
       ${token.kind === 'player' ? `
-        <div class="exhaustion-editor"><span>Exhaustion</span><div><button type="button" data-exhaustion-delta="-1" data-token-id="${escapeHtml(token.id)}"${token.exhaustion === 0 ? ' disabled' : ''}>−</button><strong>${token.exhaustion} / 6</strong><button type="button" data-exhaustion-delta="1" data-token-id="${escapeHtml(token.id)}"${token.exhaustion === 6 ? ' disabled' : ''}>+</button></div></div>
+        <div class="exhaustion-editor full-mode-only"><span>Exhaustion</span><div><button type="button" data-exhaustion-delta="-1" data-token-id="${escapeHtml(token.id)}"${token.exhaustion === 0 ? ' disabled' : ''}>−</button><strong>${token.exhaustion} / 6</strong><button type="button" data-exhaustion-delta="1" data-token-id="${escapeHtml(token.id)}"${token.exhaustion === 6 ? ' disabled' : ''}>+</button></div></div>
         <label class="compact-field">Gubbin<select data-token-gubbin="${escapeHtml(token.id)}"><option value="">None</option>${GUBBINS.map((item, index) => `<option value="${index}"${token.gubbinId === String(index) ? ' selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}</select></label>
         ${gubbin ? `<p class="gubbin-note">${escapeHtml(gubbin.description)}</p>` : ''}
       ` : ''}
@@ -973,6 +1013,19 @@ function renderHeat() {
 }
 
 function renderUrge() {
+  if (streamlinedView()) {
+    const current = manualUrgeRoll ? GOBLIN_URGES[manualUrgeRoll - 1] : null;
+    elements.urgePanel.innerHTML = `
+      <div class="section-heading compact">
+        <div><p class="eyebrow">Optional roleplay prompt</p><h2>Goblin Urge</h2></div>
+        <span class="urge-penalty">No penalty</span>
+      </div>
+      <p class="module-guide">Draw an Urge only when a scene needs a joke or decision. There is no automatic timer and no ability-check penalty in Streamlined Mode.</p>
+      ${current ? `<p class="urge-current"><strong>d6 ${manualUrgeRoll} · ${escapeHtml(current.name)}</strong><br>${escapeHtml(current.text)}</p>` : '<p class="rules-note">No Urge drawn. Keep playing, or draw one when the table needs a goblin complication.</p>'}
+      <div class="urge-actions"><button class="button secondary full-width" type="button" data-draw-urge>Draw urge d6</button></div>
+    `;
+    return;
+  }
   const urge = state.campaign.urge;
   const current = urge.current ? GOBLIN_URGES[urge.current.roll - 1] : null;
   const next = urgeNextRemaining(urge);
@@ -1009,6 +1062,8 @@ function renderClocks() {
 function renderCampaign() {
   const weather = getWeather(state.campaign.weather);
   const campaign = state.campaign;
+  const scoringMode = campaign.cozy.scoringMode ?? 'pdf';
+  const cozyProgress = streamlinedCozyProgress(state);
   const lastGubbin = campaign.lastGubbin ? GUBBINS[campaign.lastGubbin - 1] : null;
   const openGroups = [...elements.campaignPanel.querySelectorAll('details')].map((group) => group.open);
   const openAttribute = (index, fallback = false) => (openGroups[index] ?? fallback) ? ' open' : '';
@@ -1022,14 +1077,15 @@ function renderCampaign() {
     </details>
     <details class="campaign-group"${openAttribute(1)}>
       <summary>Cozy heist</summary>
-      <p class="module-guide">Tick off items as the goblins collect them, record special cozies and points, then read the outcome to finish the heist.</p>
+      <p class="module-guide">${scoringMode === 'streamlined' ? 'Tick the four staple cozies. Special requests and other finds are bonuses; finish the staples, then collect at least three bonuses for great success.' : 'Tick off items as the goblins collect them, record special cozies and points, then read the outcome to finish the heist.'}</p>
+      <label class="compact-field">Scoring rule<select data-cozy-scoring-mode><option value="streamlined"${scoringMode === 'streamlined' ? ' selected' : ''}>Streamlined · staples + bonuses</option><option value="pdf"${scoringMode === 'pdf' ? ' selected' : ''}>PDF · Cozy Points</option></select></label>
       <div class="cozy-checklist">${REQUIRED_COZIES.map((item) => `<label><input type="checkbox" data-cozy-required="${item.id}"${campaign.cozy.required[item.id] ? ' checked' : ''}><span>${escapeHtml(item.quantity)} ${escapeHtml(item.name)}</span></label>`).join('')}</div>
-      <button class="text-button" type="button" data-roll-cozies>Roll 3 special cozies</button>
-      <div class="special-cozy-list">${campaign.cozy.specialCozies.map((value, index) => `<label class="compact-field">Special ${index + 1}<select data-special-cozy="${index}"><option value="">Choose d20</option>${SPECIAL_COZIES.map((name, cozyIndex) => `<option value="${cozyIndex + 1}"${value === cozyIndex + 1 ? ' selected' : ''}>${cozyIndex + 1} · ${escapeHtml(name)}</option>`).join('')}</select></label>`).join('')}</div>
-      <label class="compact-field">Cozy points<input type="number" min="0" max="999" step="1" value="${campaign.cozy.points}" data-cozy-points></label>
+      <button class="text-button" type="button" data-roll-cozies>${scoringMode === 'streamlined' ? 'Roll 3 bonus cozies' : 'Roll 3 special cozies'}</button>
+      <div class="special-cozy-list">${campaign.cozy.specialCozies.map((value, index) => `<label class="compact-field">${scoringMode === 'streamlined' ? 'Bonus' : 'Special'} ${index + 1}<select data-special-cozy="${index}"><option value="">Choose d20</option>${SPECIAL_COZIES.map((name, cozyIndex) => `<option value="${cozyIndex + 1}"${value === cozyIndex + 1 ? ' selected' : ''}>${cozyIndex + 1} · ${escapeHtml(name)}</option>`).join('')}</select></label>`).join('')}</div>
+      ${scoringMode === 'pdf' ? `<label class="compact-field">Cozy points<input type="number" min="0" max="999" step="1" value="${campaign.cozy.points}" data-cozy-points></label>` : `<p class="cozy-progress">${cozyProgress.requiredCount}/${cozyProgress.requiredTotal} staple cozies · ${cozyProgress.bonusCount} bonus cozies</p>`}
       <p class="cozy-outcome">${escapeHtml(cozyOutcome(state))}</p>
     </details>
-    <details class="campaign-group"${openAttribute(2)}>
+    <details class="campaign-group full-mode-only"${openAttribute(2)}>
       <summary>Random tables</summary>
       <p class="module-guide">Roll only when the story calls for a gubbin or random event, then read the result and adjudicate it at the table.</p>
       <div class="table-actions"><button class="button secondary" type="button" data-roll-gubbin>Roll gubbin d12</button><button class="button secondary" type="button" data-roll-event="outdoor">Outdoor event d10</button><button class="button secondary" type="button" data-roll-event="indoor">Indoor event d10</button></div>
@@ -1181,7 +1237,7 @@ function worldContentCard(item, definition) {
   const room = definition.doorRooms.find((candidate) => candidate.id === item.roomId)?.name ?? 'Main area';
   const areaRoom = item.area ? roomNameAt(definition, item.area.x + Math.floor(item.area.width / 2), item.area.y + Math.floor(item.area.height / 2)) : room;
   const area = item.area
-    ? `<p class="trap-zone-meta"><strong>${escapeHtml(item.zone || 'Trap')} · 4×4 grid squares · ${escapeHtml(areaRoom)}</strong><span>Columns ${item.area.x + 1}–${item.area.x + item.area.width}, rows ${item.area.y + 1}–${item.area.y + item.area.height} · Outlined on the DM map</span></p>`
+    ? `<p class="trap-zone-meta"><strong>${escapeHtml(item.zone || 'Trap')} · ${item.area.width} × ${item.area.height} grid squares · ${escapeHtml(areaRoom)}</strong><span>Columns ${item.area.x + 1}–${item.area.x + item.area.width}, rows ${item.area.y + 1}–${item.area.y + item.area.height} · Outlined on the DM map</span></p>`
     : '';
   if (worldEditing) {
     return `<article class="world-content-card${item.trapType ? ' trap' : ''}">
@@ -1243,7 +1299,7 @@ function renderWorld() {
   const openGroups = [...elements.worldPanel.querySelectorAll('details')].map((group) => group.open);
   const openAttribute = (index, fallback = true) => (openGroups[index] ?? fallback) ? ' open' : '';
   const openMapButton = state.currentMapId !== definition.id ? `<button class="button primary" type="button" data-world-open-map="${escapeHtml(definition.id)}">Open ${escapeHtml(definition.shortName)} map</button>` : '';
-  const editButton = `<button class="button quiet" type="button" data-world-edit-toggle>${worldEditing ? 'Done editing' : 'Edit text'}</button>`;
+  const editButton = streamlinedView() ? '' : `<button class="button quiet" type="button" data-world-edit-toggle>${worldEditing ? 'Done editing' : 'Edit text'}</button>`;
   let body = '';
   if (!location) {
     body = `
@@ -1267,7 +1323,7 @@ function renderWorld() {
       <p class="rules-note wake-rules"><strong>When noise might wake someone:</strong> roll one wake check for the whole location. Add ${WAKE_CHECK_MODIFIER} to the d20 and compare it with DC 10 + residents (currently DC ${locationStealthDc(state, definition.id)}). No goblin is chosen, typical rooms fail about one check in three, and nobody wakes unless you decide they do.</p>
       <details class="world-details"${openAttribute(0, true)}><summary>Cozies & exact locations · ${LOCATION_COZIES[definition.id]?.length ?? 0} known</summary>${renderCozySection(definition, location)}</details>
       <details class="world-details"${openAttribute(1, true)}><summary>Rooms, items & NPCs · ${roomAreas(definition).length} spaces</summary><div class="room-prose-grid">${roomAreas(definition).map((area) => renderRoomCard(definition, area, world, runtime, location)).join('')}</div></details>
-      <details class="world-details"${openAttribute(2, true)}><summary>Booby traps · ${traps.length}</summary><p class="trap-marker-note">Use the numbered outlines to see each trap’s 4 × 4 grid squares on your DM map. Decide when someone triggers it and narrate the effect; moving on the map does not set it off.</p><div class="trap-prose-grid">${traps.map((item) => worldContentCard(item, definition)).join('')}</div></details>
+      <details class="world-details"${openAttribute(2, true)}><summary>Booby traps · ${traps.length}</summary><p class="trap-marker-note">Use the numbered outlines to see each trap’s overlay of at most 2 × 2 grid squares on your DM map. Decide when someone triggers it and narrate the effect; moving on the map does not set it off.</p><div class="trap-prose-grid">${traps.map((item) => worldContentCard(item, definition)).join('')}</div></details>
     `;
   }
   elements.worldPanel.innerHTML = `
@@ -1702,7 +1758,7 @@ elements.selectedPanel.addEventListener('click', (event) => {
     return;
   }
   const exhaustionButton = event.target.closest('[data-exhaustion-delta]');
-  if (exhaustionButton && state.dmMode) {
+  if (exhaustionButton && state.dmMode && !streamlinedView()) {
     const token = currentRuntimeMap().tokens.find((item) => item.id === exhaustionButton.dataset.tokenId);
     if (!token) return;
     try {
@@ -1805,6 +1861,13 @@ elements.heatPanel.addEventListener('click', (event) => {
 
 elements.urgePanel.addEventListener('click', (event) => {
   if (watchOnly || !state.dmMode) return;
+  if (streamlinedView()) {
+    if (event.target.closest('[data-draw-urge]')) {
+      manualUrgeRoll = Math.floor(Math.random() * 6) + 1;
+      renderUrge();
+    }
+    return;
+  }
   if (event.target.closest('[data-satisfy-urge]')) {
     try {
       commit(satisfyUrge(state), 'Goblin Urge satisfied · The shared ability-check penalty is reset.');
@@ -1839,6 +1902,15 @@ elements.campaignPanel.addEventListener('change', (event) => {
   if (field) {
     try {
       commit(field.dataset.campaignField === 'weather' ? setWeather(state, field.value) : setAdventurer(state, field.value));
+    } catch (error) {
+      showToast(error.message);
+    }
+    return;
+  }
+  const scoringMode = event.target.closest('[data-cozy-scoring-mode]');
+  if (scoringMode) {
+    try {
+      commit(setScoringMode(state, scoringMode.value));
     } catch (error) {
       showToast(error.message);
     }
@@ -1899,6 +1971,7 @@ elements.pursuitPanel.addEventListener('click', (event) => {
 
 elements.campaignPanel.addEventListener('click', (event) => {
   if (watchOnly || !state.dmMode) return;
+  if (streamlinedView() && !event.target.closest('[data-roll-cozies]')) return;
   if (event.target.closest('[data-roll-cozies]')) {
     commit(rollSpecialCozies(state), 'Three special cozies rolled.');
     return;
@@ -2036,7 +2109,7 @@ elements.worldPanel.addEventListener('click', (event) => {
       navigateTo(openMap.dataset.worldOpenMap);
       return;
     }
-    if (event.target.closest('[data-world-edit-toggle]')) {
+    if (!streamlinedView() && event.target.closest('[data-world-edit-toggle]')) {
       worldEditing = !worldEditing;
       renderWorld();
       return;
@@ -2151,14 +2224,38 @@ elements.tokenInspector.addEventListener('click', (event) => {
   if (event.target === elements.tokenInspector) elements.tokenInspector.close();
 });
 
+elements.viewModeToggle.addEventListener('click', () => {
+  if (watchOnly || !state.dmMode) return;
+  viewMode = streamlinedView() ? 'full' : 'streamlined';
+  manualUrgeRoll = null;
+  if (streamlinedView()) worldEditing = false;
+  let preferenceSaved = true;
+  try {
+    localStorage.setItem(VIEW_MODE_KEY, viewMode);
+  } catch {
+    preferenceSaved = false;
+  }
+  render();
+  showToast(preferenceSaved
+    ? `${streamlinedView() ? 'Streamlined' : 'Full'} Mode · Campaign, tokens, scoring, and Heat unchanged.`
+    : `${streamlinedView() ? 'Streamlined' : 'Full'} Mode for this tab · Browser preference storage is unavailable.`);
+});
+
+elements.quickStartOpen.addEventListener('click', () => {
+  if (watchOnly) return;
+  elements.quickStartDialog.showModal();
+});
+elements.quickStartClose.addEventListener('click', () => elements.quickStartDialog.close());
+
 elements.resetEverything.addEventListener('click', () => elements.resetDialog.showModal());
 elements.resetCancel.addEventListener('click', () => elements.resetDialog.close());
 elements.resetConfirm.addEventListener('click', () => {
-  state = createInitialState();
+  state = newGameState();
   selectedTokenId = null;
   activeTool = 'move';
   activeFilter = 'all';
   worldEditing = false;
+  manualUrgeRoll = null;
   magicDialogMapId = null;
   entryMapId = 'town';
   entryActorId = null;
@@ -2172,7 +2269,7 @@ elements.resetConfirm.addEventListener('click', () => {
   showToast('Everything reset · Maps, campaign progress, and prepopulated world prompts restored.');
 });
 
-[elements.addTokenDialog, elements.resetDialog, elements.quarterResetDialog].forEach((dialog) => {
+[elements.addTokenDialog, elements.resetDialog, elements.quarterResetDialog, elements.quickStartDialog].forEach((dialog) => {
   dialog.addEventListener('click', (event) => {
     if (event.target === dialog) dialog.close();
   });
@@ -2190,7 +2287,7 @@ setInterval(() => {
   const previousUrgeRoll = state.campaign.urge.current?.roll ?? null;
   const previousUrgeSchedule = state.campaign.urge.nextRollAt;
   let next = advanceQuarters(state, now, Math.random);
-  next = advanceUrge(next, now, Math.random);
+  if (!streamlinedView()) next = advanceUrge(next, now, Math.random);
   if (next !== state) {
     const quarterChanged = next.campaign.quarter.number !== previousQuarter
       || next.campaign.quarter.weatherRoll !== previousWeatherRoll

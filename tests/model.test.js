@@ -66,6 +66,7 @@ import {
   setAllFog,
   setCozyPoints,
   setCozyRequired,
+  setScoringMode,
   setDmMode,
   setDoor,
   setFogCell,
@@ -74,6 +75,7 @@ import {
   setTokenSleep,
   setWeather,
   satisfyUrge,
+  streamlinedCozyProgress,
   triggerFinalPursuit,
   triggerHeat,
   urgeNextRemaining,
@@ -182,7 +184,7 @@ test('module headings carry concise DM table guidance and combat map styling', (
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
-  assert.equal((html.match(/class="module-guide(?: [^"]*)?"/g) ?? []).length, 5);
+  assert.equal((html.match(/class="module-guide(?: [^"]*)?"/g) ?? []).length, 6);
   for (const guide of [
     'Choose where the goblins go next',
     'Select a creature to move it',
@@ -204,6 +206,22 @@ test('module headings carry concise DM table guidance and combat map styling', (
   assert.match(css, /\.inspector-hp-segments\s*\{[^}]*grid-template-columns: repeat\(20, minmax\(0, 1fr\)\);/s);
   assert.match(css, /\.heat-terrain-layer,/);
   assert.match(css, /\.heat-art-beam\s*\{/);
+});
+
+test('quick start and view-mode controls preserve Heat and 2×2 trap guidance', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  for (const id of ['view-mode-toggle', 'quick-start-open', 'quick-start-dialog', 'quick-start-close']) {
+    assert.ok(html.includes(`id="${id}"`), id);
+  }
+  assert.match(html, /One-page DM reference/);
+  assert.match(html, /Heat thresholds · scale resets each quarter; triggered conditions remain/);
+  assert.match(html, /<tr><td>2<\/td><td>6 if not active<\/td><td>9<\/td><td>—<\/td><\/tr>/);
+  assert.match(html, /<tr><td>3<\/td><td>3<\/td><td>6<\/td><td>9<\/td><\/tr>/);
+  assert.match(html, /<tr><td>4<\/td><td>2<\/td><td>4<\/td><td>6<\/td><\/tr>/);
+  assert.match(html, /DM trap overlays cover at most 2 × 2 squares/);
+  assert.match(css, /body\.streamlined-mode \.full-mode-only\s*\{[^}]*display: none !important;/s);
+  assert.match(css, /\.quick-start-grid\s*\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/s);
 });
 
 test('hidden fog is nearly opaque in both DM and player views', () => {
@@ -878,6 +896,32 @@ test('cozy checklist, special cozies, points, and outcomes follow the PDF', () =
   assert.throws(() => setCozyPoints(state, -1), /0 to 999/);
 });
 
+test('streamlined scoring uses staple cozies and bonuses without changing PDF scoring', () => {
+  let state = setScoringMode(createInitialState(), 'streamlined');
+  assert.equal(state.campaign.cozy.scoringMode, 'streamlined');
+  assert.deepEqual(streamlinedCozyProgress(state), { requiredCount: 0, requiredTotal: 4, bonusCount: 0, requiredComplete: false });
+  assert.match(cozyOutcome(state), /In progress · 0\/4 staple cozies/);
+  for (const item of REQUIRED_COZIES) state = setCozyRequired(state, item.id, true);
+  assert.equal(streamlinedCozyProgress(state).requiredComplete, true);
+  assert.match(cozyOutcome(state), /Success · Required list complete/);
+  state = {
+    ...state,
+    campaign: {
+      ...state.campaign,
+      inventory: ['Blankets', 'Pillows', 'Chocolate', 'New stuffed toy', 'Hot chocolate', 'Red mug', 'Nightlight'],
+    },
+  };
+  assert.deepEqual(streamlinedCozyProgress(state), { requiredCount: 4, requiredTotal: 4, bonusCount: 3, requiredComplete: true });
+  assert.match(cozyOutcome(state), /Great success · Required list complete \+ 3 bonus cozies/);
+  state = setScoringMode(state, 'pdf');
+  state = setCozyPoints(state, 21);
+  assert.match(cozyOutcome(state), /Success · 21–26 cozy points/);
+  assert.throws(() => setScoringMode(state, 'unknown'), /streamlined or PDF/);
+  const legacy = createInitialState();
+  delete legacy.campaign.cozy.scoringMode;
+  assert.equal(normalizeState(legacy).campaign.cozy.scoringMode, 'pdf');
+});
+
 test('cozy discovery uses Chapter 2 location and category chances', () => {
   const cases = [
     ['holly-house', 'general', 25],
@@ -977,7 +1021,7 @@ test('reset location generation clears rolls and doors but preserves custom toke
   assert.throws(() => resetLocationGeneration(createInitialState(), 'town'), /generated rules/);
 });
 
-test('every location starts with deterministic room prose, packed content, NPC notes, exact cozies, and 4×4 trap areas', () => {
+test('every location starts with deterministic room prose, packed content, NPC notes, exact cozies, and 2×2 trap areas', () => {
   const initial = createInitialState();
   const second = createInitialState();
   for (const map of MAPS) assert.ok(LOCATION_WORLD_DESCRIPTIONS[map.id], map.id);
@@ -1008,10 +1052,10 @@ test('every location starts with deterministic room prose, packed content, NPC n
     assert.deepEqual(traps.map((item) => item.zone), ['T1', 'T2'], map.id);
     for (const trap of traps) {
       assert.ok(trap.chaos.length > 40, `${map.id}/${trap.id}`);
-      assert.equal(trap.area.width, 4, `${map.id}/${trap.id}`);
-      assert.equal(trap.area.height, 4, `${map.id}/${trap.id}`);
+      assert.equal(trap.area.width, 2, `${map.id}/${trap.id}`);
+      assert.equal(trap.area.height, 2, `${map.id}/${trap.id}`);
       assert.ok(trap.area.x >= 0 && trap.area.y >= 0, `${map.id}/${trap.id}`);
-      assert.ok(trap.area.x + 4 <= map.grid.columns && trap.area.y + 4 <= map.grid.rows, `${map.id}/${trap.id}`);
+      assert.ok(trap.area.x + 2 <= map.grid.columns && trap.area.y + 2 <= map.grid.rows, `${map.id}/${trap.id}`);
     }
     assert.ok(initial.maps[map.id].tokens.filter((token) => token.kind !== 'player').every((token) => token.notes.includes('Appearance:')), map.id);
     assert.deepEqual(normalizeState(initial).campaign.locations[map.id].world, world, map.id);
@@ -1020,6 +1064,23 @@ test('every location starts with deterministic room prose, packed content, NPC n
   const added = addToken(initial, { name: 'New villager', kind: 'npc', maxHp: 11 });
   assert.match(added.token.notes, /Appearance:/);
   assert.match(added.token.notes, /Secret:/);
+});
+
+test('legacy trap overlays shrink around their center without changing tokens or notes', () => {
+  const legacy = createInitialState();
+  const traps = legacy.campaign.locations['holly-house'].world.contents.filter((item) => item.trapType);
+  traps[0].area = { x: 0, y: 0, width: 4, height: 4 };
+  traps[0].chaos = 'Keep this exact trigger note';
+  traps[1].area = { x: 3, y: 2, width: 1, height: 2 };
+  delete legacy.campaign.cozy.scoringMode;
+  const tokenSnapshot = legacy.maps['holly-house'].tokens.map(({ id, x, y, hp, sleeping }) => ({ id, x, y, hp, sleeping }));
+  const normalized = normalizeState(legacy);
+  const normalizedTraps = normalized.campaign.locations['holly-house'].world.contents.filter((item) => item.trapType);
+  assert.deepEqual(normalizedTraps[0].area, { x: 1, y: 1, width: 2, height: 2 });
+  assert.deepEqual(normalizedTraps[1].area, { x: 3, y: 2, width: 1, height: 2 });
+  assert.equal(normalizedTraps[0].chaos, 'Keep this exact trigger note');
+  assert.deepEqual(normalized.maps['holly-house'].tokens.map(({ id, x, y, hp, sleeping }) => ({ id, x, y, hp, sleeping })), tokenSnapshot);
+  assert.equal(normalized.campaign.cozy.scoringMode, 'pdf');
 });
 
 test('version 6 saves gain prepopulated world content and NPC notes without losing progress', () => {

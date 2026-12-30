@@ -2,6 +2,24 @@
 
 A dependency-free browser virtual tabletop for running the Goblin Heist campaign in Little Humbleton. It combines a fine-grained village map, ten visitable buildings, automatic exploration fog, door-controlled rooms, PDF-driven DM tools, and a two-hour festive-chaos campaign structure.
 
+## DM quick start
+
+Open **Quick start** in the top bar for the same one-page reference inside the VTT.
+
+1. Assign goblins and give each one gubbin. Roll three special cozies.
+2. Choose a building and let players explain their plan.
+3. Call for one entry or Stealth check when the outcome matters.
+4. Describe the result plus one funny complication; fail forward.
+5. Mark collected cozies and let players choose their next move.
+6. Increase Pursuit for noise, combat, witnesses, and passing time.
+7. Award Heat scale for visible misbehavior and use the new terrain as an opportunity.
+8. At the Pursuit threshold or time limit, run the final confrontation or chase.
+9. Score the heist and read Big Boss’s outcome.
+
+New games default to **Streamlined Mode** with optional manual Urges and streamlined scoring. Existing saves default to **Full Mode** and PDF scoring. Use **Mode: Streamlined / Mode: Full** to change the interface without resetting the campaign or changing tokens. Scoring is selected separately in **Campaign tools → Cozy heist**.
+
+DM trap overlays remain visible in both modes and cover **at most 2 × 2 grid squares**. They never trigger from movement alone and are hidden from players and watch-only displays. All Heat thresholds and persistent conditions remain unchanged; see the quarter table below.
+
 ## Campaign structure
 
 - Four consecutive 30-minute quarters, with automatic transitions and a DM override
@@ -11,7 +29,7 @@ A dependency-free browser virtual tabletop for running the Goblin Heist campaign
 - Persistent, cumulative Heat 1–3 environmental conditions that remain active when the scale resets or falls, with condition-specific town artwork and clickable interactions
 - A lower Quarter 4 pursuit threshold that does not auto-alert the adventurer
 - A final Adventurer Pursuit locked to the town map with all triggered Heat terrain intact
-- A shared d6 Goblin Urge every five real-world minutes, with cumulative ability-check penalties until satisfied
+- Full Mode retains the shared d6 Goblin Urge every five real-world minutes with cumulative penalties; Streamlined Mode uses an optional manual d6 prompt with no timer or penalty
 
 ## Map and campaign tools
 
@@ -39,14 +57,14 @@ A dependency-free browser virtual tabletop for running the Goblin Heist campaign
 - A streamlined Entry & unlocking form for generated DCs and physical d20 results
 - External lock status on town-building labels and in the location list, with Unresolved / Locked / Unlocked states
 - A prose-first Location world module with room descriptions, exact-location cozies, packed contents, traps, and NPC notes
-- Two DM-only **4 × 4-grid-square** trap zones per building, with matching trigger and improvisation notes
+- Two DM-only trap zones per building, visible in both view modes and covering **at most 2 × 2 grid squares**, with matching trigger and improvisation notes
 - A compact, explicitly scrollable Creatures roster with non-shrinking rows and smaller icons
 - A confirmed **Reset everything** button in the top bar
 - Laptop-focused responsive regions and collapsible worldbuilding sections
 - One-click Appendix A special-cozy generation using each location’s base PDF chance, including explicit no-find results and collectible shared inventory
-- Cozy shopping list, special cozy rolls, cozy points, gubbin rolls, and indoor/outdoor events
-- Manual Pursuit ±1 controls alongside the quarter clocks and five-minute Goblin Urge schedule; no separate countdown or session-elapsed timer
-- A collapsed-by-default Campaign tools disclosure with larger, more readable setup, cozy-heist, random-table, and Urge controls when opened
+- Cozy shopping list and special rolls with streamlined staples-plus-bonuses or PDF Cozy Points scoring; random gubbin and event tables remain available in Full Mode
+- Manual Pursuit ±1 controls alongside the quarter clocks; Full Mode also retains the five-minute Goblin Urge schedule, with no separate countdown or session-elapsed timer
+- A collapsed-by-default Campaign tools disclosure with setup, cozy-heist, scoring, and Urge controls; random tables are hidden in Streamlined Mode
 - Quick placement for campaign goblins, the selected adventurer, custom creatures, and PDF villagers, Bodacious, cats, and mastiffs on any map
 - Automatic appearance, mannerism, quote, and secret notes for newly placed NPCs and creatures
 - Santa quick placement inside building interiors only; the town-map button is disabled with an explanation
@@ -58,11 +76,11 @@ The DM workspace is organized into four responsive regions rather than a narrow 
 1. **Map row** — Locations, the map/table, and the selected creature, roster, and placement controls.
 2. **Location workbench** — Entry & unlocking beside Location world directly under the map on wide screens, stacking on smaller screens.
 3. **Campaign deck** — full-width **Adventure quarters**, **Adventurer Pursuit**, and **Environmental Heat** panels.
-4. **Optional tools** — a collapsed **Campaign tools** disclosure containing setup, the cozy heist, random tables, and Goblin Urge. Open its summary to use the larger two-column layout and 13px rule text.
+4. **Optional tools** — a collapsed **Campaign tools** disclosure containing setup, the cozy heist, scoring, and Goblin Urge. Full Mode also includes random tables. Open its summary to use the larger two-column layout and 13px rule text.
 
 Every main module heading has a short DM-facing guide explaining what to do at the table: choose locations, move and inspect creatures, resolve entry, read rooms, run the quarter, adjust Pursuit, award Heat scale, or narrate an Urge. Optional campaign subsections have the same concise guidance.
 
-Player view and watch-only Extended Display Mode hide every DM-only region. Campaign tools are closed by default; the quarter clocks and Goblin Urge schedule remain active, while the separate real-time-pressure countdown and session-elapsed timer have been removed.
+Player view and watch-only Extended Display Mode hide every DM-only region. Campaign tools are closed by default; quarter clocks remain active, Full Mode also advances the Goblin Urge schedule, and Streamlined Mode leaves Urges manual. The separate real-time-pressure countdown and session-elapsed timer remain removed.
 
 ### Adventure quarters
 
@@ -107,7 +125,7 @@ The map’s existing click-to-attempt entry path remains available. The workbenc
 
 ### Location world & NPCs
 
-Every building starts with deterministic, AI-authored DM content rather than an empty generation workflow. The default **Clean prose view** is organized for reading aloud and running the location; **Edit text** reveals the existing description, object, trap, and NPC-note fields without changing the underlying content structure.
+Every building starts with deterministic, AI-authored DM content rather than an empty generation workflow. The default **Clean prose view** is organized for reading aloud and running the location; **Edit text** is available in Full Mode and reveals the existing description, object, trap, and NPC-note fields without changing the underlying content structure. Streamlined Mode keeps the clean reference and DM trap overlays while hiding advanced editing.
 
 - A vivid read-aloud overview plus separate prose for the main space and every side room, including all six inn areas
 - Room-by-room lists of packed, location-appropriate clutter and furniture, with visible details and optional chaos notes grouped beneath the room prose
@@ -121,7 +139,7 @@ Sleeping residents have a **Roll wake check · DC …** button and DM-controlled
 
 Existing text remains editable, but there are no custom-add, generate-and-append, or remove controls for clutter or traps. Executable chaos hooks and the former advanced location-rules panel have been removed; these prompts are DM narrative aids, not automated rules. Newly invented placement and prose are **app-defined DM aids, not PDF rules**.
 
-Each trap card names its **T1** or **T2** zone and exact grid columns and rows. The corresponding DM-map outline covers exactly **4 × 4 grid squares**. Outlines are hidden in player view and watch-only displays, and movement never triggers a trap automatically; the DM runs the interaction at the table.
+Each trap card names its **T1** or **T2** zone and exact grid columns and rows. The corresponding DM-map outline covers **at most 2 × 2 grid squares** and remains visible in both view modes. Legacy 4 × 4 overlays are centered and clamped without moving tokens or deleting notes. Outlines are hidden in player view and watch-only displays, and movement never triggers a trap automatically; the DM runs the interaction at the table.
 
 ### Reset and roster
 
@@ -164,6 +182,9 @@ Loot and distraction effects are recorded in the DM panel. Distractions can redu
 
 | Action | Control |
 | --- | --- |
+| Open the one-page DM guide | Use Quick start in the top bar |
+| Switch Streamlined or Full Mode | Use Mode: Streamlined / Mode: Full; campaign state and scoring do not change |
+| Choose streamlined or PDF scoring | Use Scoring rule in Campaign tools → Cozy heist |
 | Begin or transition a quarter | Use Begin/Advance Quarter in Adventure quarters; transitions also occur automatically |
 | Re-roll weather | Use Re-roll weather d4; the timer, Heat, and pursuit do not change |
 | Restart or reset quarters | Use Restart Qn timer for the current 30 minutes, or Reset quarters for a confirmed return to Quarter 1 |
@@ -182,14 +203,15 @@ Loot and distraction effects are recorded in the DM panel. Distractions can redu
 | Enter or leave a building | Click its town marker or interior exit marker; the existing locked-portal click path still attempts entry |
 | Open or close a room | Click an unlocked closed door; locked and unresolved rooms stay closed |
 | Determine and collect cozies | Use Generate special cozy in Location world, read the exact result or no-find message, then Collect a found item |
-| Edit a location’s prepopulated world | Click Edit text in Location world, change existing description, object, trap, or NPC-note fields, then Done editing |
-| Read a DM-only trap zone | Match T1 or T2 on the DM map to its world card; outlines cover exactly 4 × 4 grid squares |
+| Edit a location’s prepopulated world | In Full Mode, click Edit text in Location world, change existing description, object, trap, or NPC-note fields, then Done editing |
+| Read a DM-only trap zone | Match T1 or T2 on the DM map to its world card; overlays cover at most 2 × 2 grid squares in both view modes |
 | Discover household magic | Move a goblin onto its hidden furniture square; the You found … popup opens automatically |
 | Reread or preview household magic | Click the found marker or use Reread / DM preview in Location world |
 | Reset the whole campaign | Use Reset everything in the top bar and confirm |
 | Preview player view | Press V or use the header toggle; press V or Escape to return |
 | Open a second screen | Use Extended display in the header, then move the new window to the other monitor |
-| Satisfy an Urge | Use Satisfy urge in the Goblin Urge panel to reset its penalty |
+| Draw an optional Urge | In Streamlined Mode, use Draw urge d6 only when a scene needs a prompt; no timer or penalty applies |
+| Satisfy an Urge | In Full Mode, use Satisfy urge in the Goblin Urge panel to reset its penalty |
 | Place a goblin, villager, or PDF creature | Open Place goblins, villagers & creatures in the DM panel |
 | Place Santa | Use the same picker inside a building; Santa cannot be placed on the town map |
 | Place the adventurer | Choose an adventurer in Adventurer Pursuit, then Place on this map |
@@ -206,7 +228,7 @@ Use this mode when one computer has two screens and the second screen is only fo
 3. Drag the new browser window to the extended monitor. Press F11 if you want it full-screen; the browser cannot choose the monitor automatically.
 4. Continue running the campaign in the DM tab. The display tab follows the current player-visible map, fog, tokens, doors, weather, Heat, and found household magic live.
 
-The display opens at `?display=player` and is strictly read-only. It cannot move creatures, open doors, trigger interactions, change maps or views, advance campaign timers, or write local saves. DM-only trap outlines are not rendered. Quarter and Urge advancement remains in the DM tab. Close the display tab to stop the second screen.
+The display opens at `?display=player` and is strictly read-only. It cannot move creatures, open doors, trigger interactions, change maps, views, scoring, or DM complexity, advance campaign timers, or write campaign saves or view preferences. DM-only trap outlines are not rendered. Quarter advancement and the Full Mode Urge schedule remain in the DM tab. Close the display tab to stop the second screen.
 
 Synchronization uses `BroadcastChannel`, with browser storage events as a fallback. It requires the same browser profile and origin on the same computer; use one authoritative DM tab. It does not synchronize different browsers, computers, or remote players and does not require a backend.
 
@@ -232,20 +254,20 @@ The production app is written to `dist/` as static files. `vercel.json` configur
 
 ## Save data and scope
 
-Version 9 game state is stored under `goblin-heist-vtt:v9` in browser local storage. Extended Display Mode publishes revisioned snapshots under `goblin-heist-vtt:display-sync`; watch-only tabs read these snapshots but never write either key. Versions 1–8 are migrated sequentially where possible, restoring built-in resident/ambient roles and adding Chapter 2, prepopulated world, trap-area, and NPC-note fields without discarding custom tokens, nonempty DM writing, or campaign progress. Version 9 removes obsolete executable-hook state and gives previously discovered cozies deterministic exact locations. Missing prompts are added without duplicating existing prompt names. Legacy revealed/taken/used magic states migrate to the simpler found state. Loading a save preserves its current tokens, positions, and sleep states; historical wake checks drop obsolete goblin actor labels without changing their numeric results. The new four-goblin starting lineup applies only to new games and **Reset everything**. Normalization discards the obsolete session-elapsed and countdown fields from older saves without resetting their maps, tokens, or campaign progress.
+Version 9 game state is stored under `goblin-heist-vtt:v9` in browser local storage. The independent view preference uses `goblin-heist-vtt:view-mode`: new games default to Streamlined, while existing saves default to Full until the DM changes it. Scoring is saved separately inside campaign state as `cozy.scoringMode`; older saves without that field retain PDF scoring. Extended Display Mode publishes revisioned snapshots under `goblin-heist-vtt:display-sync`; watch-only tabs read these snapshots but never write campaign saves, display snapshots, or view preferences. Versions 1–8 are migrated sequentially where possible, restoring built-in resident/ambient roles and adding Chapter 2, prepopulated world, trap-area, and NPC-note fields without discarding custom tokens, nonempty DM writing, or campaign progress. Version 9 removes obsolete executable-hook state and gives previously discovered cozies deterministic exact locations. Missing prompts are added without duplicating existing prompt names. Legacy revealed/taken/used magic states migrate to the simpler found state. Loading a save preserves its current tokens, positions, and sleep states; historical wake checks drop obsolete goblin actor labels without changing their numeric results. The new four-goblin starting lineup applies only to new games and **Reset everything**. Normalization discards the obsolete session-elapsed and countdown fields from older saves without resetting their maps, tokens, or campaign progress.
 
-Obsolete shopkeeper, Whisker, and fixed-family placements that contradict Chapter 2 are removed during migration. Town tokens and fog are scaled to the 30 × 20 grid without leaving gaps in fully hidden maps. Found magic, generated defenses and residents, room locks, physical and automatic entry checks, stealth checks, cozy discovery and exact locations, inventory, world descriptions, contents, trap areas, NPC notes, pursuit, the current quarter’s Heat scale, and interaction logs persist in the save. Quarter transitions reset the scale without clearing triggered conditions. Reset quarters clears transient quarter, weather, Heat, pursuit, Urge, household magic, and improvised-loot state while preserving maps and cozy/location progress. Reset everything restores the current prepopulated Little Humbleton setup, including the four initial goblins, three outdoor non-player tokens, and sleeping initial residents on beds.
+Obsolete shopkeeper, Whisker, and fixed-family placements that contradict Chapter 2 are removed during migration. Town tokens and fog are scaled to the 30 × 20 grid without leaving gaps in fully hidden maps. Found magic, generated defenses and residents, room locks, physical and automatic entry checks, stealth checks, cozy discovery and exact locations, inventory, world descriptions, contents, trap areas centered and clamped to at most 2 × 2 without changing tokens or notes, NPC notes, pursuit, the current quarter’s Heat scale, and interaction logs persist in the save. Quarter transitions reset the scale without clearing triggered conditions. Reset quarters clears transient quarter, weather, Heat, pursuit, Urge, household magic, and improvised-loot state while preserving maps and cozy/location progress. Reset everything restores the current prepopulated Little Humbleton setup, including the four initial goblins, three outdoor non-player tokens, and sleeping initial residents on beds.
 
 This is a local tabletop prototype, not a networked Owlbear Rodeo replacement. Player view and watch-only mode are not security boundaries. Extended Display Mode is the single same-browser, same-computer exception to the local-only scope. Real-time shared sessions across devices, authenticated DM/player permissions, remote map uploads, and remotely synchronized timers require a backend.
 
 ## Project structure
 
 - `src/data.js` — PDF characters, the four-goblin starting lineup, weather, Heat conditions and quarterly trigger thresholds, Urges, grids, maps, beds, portals, doors, location rules, NPC prompts, room prose, exact cozy placements, and deterministic world/trap content
-- `src/model.js` — pure movement, vision, quarters, Heat, pursuit, Urges, physical entry checks, generic wake checks, bed placement, prepopulated worlds, cozy placement, save migration, and quarter/Urge scheduling
+- `src/model.js` — pure movement, vision, quarters, Heat, pursuit, Urges, physical entry checks, generic wake checks, bed placement, prepopulated worlds, cozy placement and scoring options, centered 2 × 2 trap normalization, save migration, and quarter/Urge scheduling
 - `src/room-images.js` — gritty interior artwork with worn floorboards, stained plaster, dark furniture, cozy storage, windows, and household-item furniture aligned to map coordinates
-- `src/app.js` — SVG rendering, DM-facing module guidance, responsive map/tools/workbench regions, dedicated Quarter/Pursuit/Heat deck, condition-specific town Heat artwork, combat stat blocks with segmented HP scales, DM-only trap zones, simplified entry and world panels, found dialogs, compact roster, and browser interactions
+- `src/app.js` — SVG rendering, Streamlined and Full display modes, one-page Quick Start, DM-facing module guidance, manual Streamlined Urges, responsive map/tools/workbench regions, dedicated Quarter/Pursuit/Heat deck, condition-specific town Heat artwork, combat stat blocks with segmented HP scales, DM-only 2 × 2 trap zones, simplified entry and world panels, found dialogs, compact roster, and browser interactions
 - `src/display-sync.js` — revisioned same-browser display publishing, requests, and storage fallback
 - `assets/maps/` — supplied Little Humbleton town artwork
 - `tests/model.test.js` — Node test suite for campaign rules, Heat-scale thresholds and resets, generic wake-check odds, starting lineup, bed placement, room prose, exact cozy locations, content, trap areas, migrations, and map data
-- `tests/display-sync.test.js` — fake-browser layout/deck, DM guidance, combat HP scales, condition-specific Heat artwork and fog order, prose/editing, cozy-generation, off-map NPC, physical-roll, found-popup, reset, display synchronization, and watch-only regression tests
+- `tests/display-sync.test.js` — fake-browser Streamlined/Full defaults and switching, manual Urges, independent scoring, Quick Start, combat HP scales, condition-specific Heat artwork and fog order, 2 × 2 trap visibility, prose/editing, cozy-generation, off-map NPC, physical-roll, found-popup, reset, display synchronization, and watch-only regression tests
 - `scripts/` — loopback development server, syntax checks, and static build
