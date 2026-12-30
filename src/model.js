@@ -212,15 +212,6 @@ export function createInitialState() {
     nextTokenId: 100,
     maps,
     campaign: initialCampaign(),
-    timer: { elapsedSeconds: 0, running: false, startedAt: null },
-    countdown: {
-      durationSeconds: 300,
-      remainingSeconds: 300,
-      running: false,
-      startedAt: null,
-      label: '5 minutes',
-      effect: 'none',
-    },
   };
 }
 
@@ -1309,111 +1300,6 @@ export function rollSpecialEvent(state, indoor, random = Math.random) {
   });
 }
 
-export function elapsedSeconds(timer, now = Date.now()) {
-  const base = Number.isFinite(timer.elapsedSeconds) ? Math.max(0, timer.elapsedSeconds) : 0;
-  if (!timer.running || !Number.isFinite(timer.startedAt)) {
-    return Math.floor(base);
-  }
-  return Math.floor(base + Math.max(0, now - timer.startedAt) / 1000);
-}
-
-export function startTimer(state, now = Date.now()) {
-  if (state.timer.running) return state;
-  return { ...state, timer: { elapsedSeconds: elapsedSeconds(state.timer, now), running: true, startedAt: now } };
-}
-
-export function pauseTimer(state, now = Date.now()) {
-  if (!state.timer.running) return state;
-  return { ...state, timer: { elapsedSeconds: elapsedSeconds(state.timer, now), running: false, startedAt: null } };
-}
-
-export function resetTimer(state) {
-  return { ...state, timer: { elapsedSeconds: 0, running: false, startedAt: null } };
-}
-
-export function countdownRemaining(countdown, now = Date.now()) {
-  const base = Number.isFinite(countdown.remainingSeconds) ? Math.max(0, countdown.remainingSeconds) : 0;
-  if (!countdown.running || !Number.isFinite(countdown.startedAt)) {
-    return Math.floor(base);
-  }
-  return Math.max(0, Math.floor(base) - Math.floor(Math.max(0, now - countdown.startedAt) / 1000));
-}
-
-function countdownLabel(seconds) {
-  if (seconds >= 3600 && seconds % 3600 === 0) return `${seconds / 3600} hour${seconds === 3600 ? '' : 's'}`;
-  return `${Math.floor(seconds / 60)} minutes`;
-}
-
-export function setCountdownPreset(state, seconds) {
-  if (!Number.isInteger(seconds) || seconds < 60 || seconds > 7200) {
-    throw new Error('Countdowns must be between 1 minute and 2 hours.');
-  }
-  return {
-    ...state,
-    countdown: {
-      durationSeconds: seconds,
-      remainingSeconds: seconds,
-      running: false,
-      startedAt: null,
-      label: countdownLabel(seconds),
-      effect: seconds === 1800 ? 'pursuit' : 'none',
-    },
-  };
-}
-
-export function startCountdown(state, now = Date.now()) {
-  if (state.countdown.running) return state;
-  const remaining = countdownRemaining(state.countdown, now);
-  return {
-    ...state,
-    countdown: {
-      ...state.countdown,
-      remainingSeconds: remaining === 0 ? state.countdown.durationSeconds : remaining,
-      running: true,
-      startedAt: now,
-    },
-  };
-}
-
-export function pauseCountdown(state, now = Date.now()) {
-  if (!state.countdown.running) return state;
-  return {
-    ...state,
-    countdown: {
-      ...state.countdown,
-      remainingSeconds: countdownRemaining(state.countdown, now),
-      running: false,
-      startedAt: null,
-    },
-  };
-}
-
-export function resetCountdown(state) {
-  return {
-    ...state,
-    countdown: {
-      ...state.countdown,
-      remainingSeconds: state.countdown.durationSeconds,
-      running: false,
-      startedAt: null,
-    },
-  };
-}
-
-export function advanceCountdown(state, now = Date.now()) {
-  if (!state.countdown.running || countdownRemaining(state.countdown, now) > 0) {
-    return state;
-  }
-  let next = {
-    ...state,
-    countdown: { ...state.countdown, remainingSeconds: 0, running: false, startedAt: null },
-  };
-  if (state.countdown.effect === 'pursuit') {
-    next = adjustPursuit(next, 1);
-  }
-  return next;
-}
-
 function normalizeToken(token, mapId) {
   if (!token || typeof token.id !== 'string' || !token.id || !TOKEN_KINDS.has(token.kind) || !isValidCell(token.x, token.y, mapId)) {
     return null;
@@ -1461,32 +1347,6 @@ function normalizeTokens(tokens, fallback, mapId) {
     normalized.push(token);
   }
   return normalized;
-}
-
-function normalizeTimer(timer) {
-  return {
-    elapsedSeconds: Number.isFinite(timer?.elapsedSeconds) ? Math.max(0, timer.elapsedSeconds) : 0,
-    running: timer?.running === true && Number.isFinite(timer.startedAt),
-    startedAt: timer?.running === true && Number.isFinite(timer.startedAt) ? timer.startedAt : null,
-  };
-}
-
-function normalizeCountdown(countdown, fallback) {
-  const durationSeconds = Number.isInteger(countdown?.durationSeconds) && countdown.durationSeconds >= 60 && countdown.durationSeconds <= 7200
-    ? countdown.durationSeconds
-    : fallback.durationSeconds;
-  const remainingSeconds = Number.isFinite(countdown?.remainingSeconds)
-    ? Math.max(0, Math.min(durationSeconds, countdown.remainingSeconds))
-    : durationSeconds;
-  const running = countdown?.running === true && Number.isFinite(countdown.startedAt) && remainingSeconds > 0;
-  return {
-    durationSeconds,
-    remainingSeconds,
-    running,
-    startedAt: running ? countdown.startedAt : null,
-    label: typeof countdown?.label === 'string' ? countdown.label.slice(0, 40) : fallback.label,
-    effect: ['none', 'pursuit'].includes(countdown?.effect) ? countdown.effect : fallback.effect,
-  };
 }
 
 function normalizeQuarter(quarter, fallback) {
@@ -1703,7 +1563,6 @@ function migrateVersion2(value) {
       urge: initial.campaign.urge,
       inventory: initial.campaign.inventory,
     },
-    countdown: value.countdown?.durationSeconds === 10800 ? initial.countdown : value.countdown,
   };
 }
 
@@ -1900,7 +1759,6 @@ function migrateLegacyState(value) {
   const migrated = createInitialState();
   migrated.dmMode = typeof value.dmMode === 'boolean' ? value.dmMode : true;
   migrated.nextTokenId = Number.isInteger(value.nextTokenId) ? value.nextTokenId : 100;
-  migrated.timer = normalizeTimer(value.timer);
   if (getMapDefinition(value.currentMapId)) migrated.currentMapId = value.currentMapId;
   for (const mapId of ['town', 'tavern', 'smithy', 'shrine']) {
     const saved = value.maps?.[mapId];
@@ -1974,7 +1832,5 @@ export function normalizeState(value) {
     nextTokenId,
     maps,
     campaign,
-    timer: normalizeTimer(value.timer),
-    countdown: normalizeCountdown(value.countdown, initial.countdown),
   };
 }

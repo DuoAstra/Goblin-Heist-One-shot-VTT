@@ -27,16 +27,13 @@ import {
   adjustHp,
   adjustPursuit,
   attemptEntry,
-  advanceCountdown,
   advanceQuarterManually,
   advanceQuarters,
   advanceUrge,
   cellKey,
   collectCozy,
-  countdownRemaining,
   cozyOutcome,
   createInitialState,
-  elapsedSeconds,
   heatInteractionKey,
   interactHeat,
   locationStealthDc,
@@ -44,16 +41,12 @@ import {
   moveToken,
   navigate,
   normalizeState,
-  pauseCountdown,
-  pauseTimer,
   pursuitThreshold,
   quarterRemaining,
   recordEntryRoll,
   removeToken,
   resolvePursuit,
-  resetCountdown,
   resetQuarters,
-  resetTimer,
   restartQuarter,
   rollCozyDiscovery,
   rollGubbin,
@@ -66,7 +59,6 @@ import {
   setAllFog,
   setCozyPoints,
   setCozyRequired,
-  setCountdownPreset,
   setDmMode,
   setDoor,
   setFogCell,
@@ -74,8 +66,6 @@ import {
   setTokenSleep,
   setWeather,
   satisfyUrge,
-  startCountdown,
-  startTimer,
   triggerFinalPursuit,
   triggerHeat,
   urgeNextRemaining,
@@ -114,17 +104,6 @@ const elements = {
   tokenList: document.querySelector('#token-list'),
   rosterFilters: document.querySelector('#roster-filters'),
   characterTemplates: document.querySelector('#character-templates'),
-  countdownCard: document.querySelector('#countdown-card'),
-  countdownState: document.querySelector('#countdown-state'),
-  countdownDisplay: document.querySelector('#countdown-display'),
-  countdownLabel: document.querySelector('#countdown-label'),
-  countdownToggle: document.querySelector('#countdown-toggle'),
-  countdownReset: document.querySelector('#countdown-reset'),
-  timerCard: document.querySelector('#timer-card'),
-  timerState: document.querySelector('#timer-state'),
-  timerDisplay: document.querySelector('#timer-display'),
-  timerToggle: document.querySelector('#timer-toggle'),
-  timerReset: document.querySelector('#timer-reset'),
   revealAll: document.querySelector('#reveal-all'),
   hideAll: document.querySelector('#hide-all'),
   addTokenOpen: document.querySelector('#add-token-open'),
@@ -943,8 +922,6 @@ function renderClocks() {
         ? 'Urge schedule not started.'
         : `Next d6 roll in ${formatTime(next)}.`;
   }
-  if (state.timer.running) renderTimer();
-  if (state.countdown.running) renderCountdown();
 }
 
 function renderCampaign() {
@@ -1223,35 +1200,6 @@ function formatTime(totalSeconds) {
     : `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 }
 
-function renderCountdown() {
-  const countdown = state.countdown;
-  const remaining = countdownRemaining(countdown);
-  const complete = remaining === 0 && !countdown.running;
-  const effectText = countdown.effect === 'pursuit' ? 'Pursuit +1 on completion' : 'General purpose timer';
-  elements.countdownDisplay.textContent = formatTime(remaining);
-  elements.countdownState.textContent = countdown.running ? 'Running' : complete ? 'Complete' : 'Paused';
-  elements.countdownState.classList.toggle('running', countdown.running);
-  elements.countdownCard.classList.toggle('running', countdown.running);
-  elements.countdownCard.classList.toggle('complete', complete);
-  elements.countdownLabel.textContent = `${countdown.label} · ${effectText}`;
-  elements.countdownToggle.textContent = countdown.running ? 'Pause countdown' : complete ? 'Restart countdown' : 'Start countdown';
-  elements.countdownToggle.setAttribute('aria-pressed', String(countdown.running));
-  document.querySelectorAll('[data-countdown-preset]').forEach((button) => {
-    const active = Number(button.dataset.countdownPreset) === countdown.durationSeconds;
-    button.classList.toggle('active', active);
-    button.setAttribute('aria-pressed', String(active));
-  });
-}
-
-function renderTimer() {
-  const running = state.timer.running;
-  elements.timerDisplay.textContent = formatTime(elapsedSeconds(state.timer));
-  elements.timerState.textContent = running ? 'Running' : 'Paused';
-  elements.timerCard.classList.toggle('running', running);
-  elements.timerToggle.textContent = running ? 'Pause' : 'Start';
-  elements.timerToggle.setAttribute('aria-pressed', String(running));
-}
-
 function renderMagicDialog() {
   if (!elements.magicDialog.open) return;
   const definition = getMapDefinition(magicDialogMapId ?? state.currentMapId) ?? currentDefinition();
@@ -1337,8 +1285,6 @@ function render() {
   renderUrge();
   renderEntry();
   renderWorld();
-  renderCountdown();
-  renderTimer();
   renderMagicDialog();
   renderTokenInspector();
 }
@@ -2034,42 +1980,6 @@ elements.worldPanel.addEventListener('click', (event) => {
   }
 });
 
-document.querySelector('.countdown-presets').addEventListener('click', (event) => {
-  const button = event.target.closest('[data-countdown-preset]');
-  if (!button) return;
-  try {
-    commit(setCountdownPreset(state, Number(button.dataset.countdownPreset)));
-  } catch (error) {
-    showToast(error.message);
-  }
-});
-
-elements.countdownToggle.addEventListener('click', () => {
-  state = state.countdown.running ? pauseCountdown(state) : startCountdown(state);
-  persist();
-  renderCountdown();
-});
-
-elements.countdownReset.addEventListener('click', () => {
-  state = resetCountdown(state);
-  persist();
-  renderCountdown();
-  showToast('Countdown reset.');
-});
-
-elements.timerToggle.addEventListener('click', () => {
-  state = state.timer.running ? pauseTimer(state) : startTimer(state);
-  persist();
-  renderTimer();
-});
-
-elements.timerReset.addEventListener('click', () => {
-  state = resetTimer(state);
-  persist();
-  renderTimer();
-  showToast('Session timer reset.');
-});
-
 elements.addTokenOpen.addEventListener('click', () => {
   if (!state.dmMode) return;
   elements.addTokenForm.reset();
@@ -2177,10 +2087,8 @@ setInterval(() => {
   const previousCompleted = state.campaign.quarter.completed;
   const previousUrgeRoll = state.campaign.urge.current?.roll ?? null;
   const previousUrgeSchedule = state.campaign.urge.nextRollAt;
-  const countdownEffect = state.countdown.effect;
   let next = advanceQuarters(state, now, Math.random);
   next = advanceUrge(next, now, Math.random);
-  next = advanceCountdown(next, now);
   if (next !== state) {
     const quarterChanged = next.campaign.quarter.number !== previousQuarter
       || next.campaign.quarter.weatherRoll !== previousWeatherRoll
@@ -2204,8 +2112,6 @@ setInterval(() => {
       showToast(`Goblin Urge · d6 ${state.campaign.urge.current.roll} ${urge.name} · ${urge.text}`);
     } else if (chaseStarted) {
       showToast('Final pursuit triggered · The chase stays in town with all Heat conditions active.');
-    } else {
-      showToast(countdownEffect === 'pursuit' ? '30 minutes elapsed · Pursuit increased by 1.' : 'Countdown complete.');
     }
   } else {
     renderClocks();

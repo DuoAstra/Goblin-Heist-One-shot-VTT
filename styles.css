@@ -97,8 +97,7 @@ h3 {
 h1,
 h2,
 h3,
-.brand-copy strong,
-.timer-display {
+.brand-copy strong {
   font-family: Georgia, "Times New Roman", serif;
 }
 
@@ -306,8 +305,7 @@ h3,
   text-transform: uppercase;
 }
 
-.count-badge,
-.timer-state {
+.count-badge {
   padding: 4px 8px;
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -462,32 +460,6 @@ h3,
   height: 1px;
   flex: 1;
   background: var(--border-strong);
-}
-
-.timer-state.running {
-  color: var(--player);
-  border-color: rgba(85, 199, 180, 0.25);
-}
-
-.timer-display {
-  margin: 4px 0 13px;
-  display: block;
-  color: var(--text);
-  font-size: 35px;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.04em;
-  line-height: 1;
-  text-align: center;
-}
-
-.timer-section.running .timer-display {
-  color: var(--accent-bright);
-}
-
-.timer-actions {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 7px;
 }
 
 .button {
@@ -1487,10 +1459,6 @@ h3,
   .objective-section > p:not(.eyebrow) {
     margin-bottom: 8px;
   }
-
-  .timer-display {
-    font-size: 29px;
-  }
 }
 
 @media (max-width: 760px) {
@@ -1667,8 +1635,7 @@ h3,
 }
 
 .campaign-group,
-.template-picker,
-.session-details {
+.template-picker {
   border: 1px solid var(--border);
   border-radius: 10px;
   background: rgba(0, 0, 0, 0.1);
@@ -1684,8 +1651,7 @@ h3,
 }
 
 .campaign-group summary,
-.template-picker summary,
-.session-details summary {
+.template-picker summary {
   color: var(--accent-bright);
   cursor: pointer;
   font-size: 11px;
@@ -1889,64 +1855,6 @@ h3,
 
 .door-controls button.open strong {
   color: var(--player);
-}
-
-.countdown-label {
-  margin: -5px 0 10px;
-  color: var(--muted);
-  font-size: 8px;
-  line-height: 1.45;
-  text-align: center;
-}
-
-.countdown-presets {
-  margin-bottom: 8px;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-}
-
-.countdown-presets button {
-  padding: 6px 3px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  color: var(--muted);
-  background: rgba(255, 255, 255, 0.025);
-  font-size: 8px;
-}
-
-.countdown-presets button.active {
-  color: var(--accent-bright);
-  border-color: rgba(111, 159, 146, 0.35);
-  background: rgba(111, 159, 146, 0.09);
-}
-
-.countdown-section.complete {
-  border-color: rgba(228, 111, 97, 0.35);
-}
-
-.countdown-section.complete .timer-display {
-  color: var(--enemy);
-}
-
-.session-details {
-  padding: 12px;
-}
-
-.session-details summary {
-  display: flex;
-  justify-content: space-between;
-  color: var(--muted);
-  font-size: 9px;
-}
-
-.session-display {
-  margin: 10px 0;
-  display: block;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 24px;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
 }
 
 .dm-actions {
@@ -2211,10 +2119,6 @@ body.player-view {
     right: 12px;
     bottom: 12px;
   }
-}
-
-.countdown-presets {
-  grid-template-columns: repeat(2, 1fr);
 }
 
 .quarter-track {
@@ -4469,9 +4373,9 @@ body.watch-display .map-container {
   grid-template-columns: minmax(220px, 260px) minmax(500px, 1fr) minmax(280px, 320px);
   grid-template-areas:
     "left table right"
+    "work work work"
     "deck deck deck"
-    "tools tools tools"
-    "work work work";
+    "tools tools tools";
   gap: 18px;
 }
 
@@ -4485,7 +4389,7 @@ body.watch-display .map-container {
 }
 
 .campaign-deck > .panel-section,
-.tools-deck > .panel-section,
+.tools-deck-content > .panel-section,
 .workbench > .panel-section {
   min-width: 0;
 }
@@ -4501,8 +4405,82 @@ body.watch-display .map-container {
 .tools-deck {
   grid-area: tools;
   min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.tools-deck-summary {
+  min-height: 72px;
+  padding: 16px 20px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  color: var(--text);
+  cursor: pointer;
+  list-style: none;
+}
+
+.tools-deck-summary::-webkit-details-marker {
+  display: none;
+}
+
+.tools-deck-summary:focus-visible {
+  outline: 3px solid rgba(183, 210, 197, 0.72);
+  outline-offset: -3px;
+}
+
+.tools-deck-summary-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tools-deck-summary-copy .eyebrow {
+  margin: 0;
+}
+
+.tools-deck-summary-copy strong {
+  font-size: 21px;
+  line-height: 1.2;
+}
+
+.tools-deck-summary-hint {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: right;
+}
+
+.tools-deck-summary::after {
+  width: 30px;
+  height: 30px;
   display: grid;
-  grid-template-columns: minmax(340px, 1.35fr) minmax(250px, 1fr) minmax(230px, 0.8fr) minmax(180px, 0.65fr);
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  color: var(--accent-bright);
+  content: "+";
+  font-size: 22px;
+  line-height: 1;
+}
+
+.tools-deck[open] .tools-deck-summary {
+  border-bottom: 1px solid var(--border);
+  background: rgba(111, 159, 146, 0.055);
+}
+
+.tools-deck[open] .tools-deck-summary::after {
+  content: "−";
+}
+
+.tools-deck-content {
+  padding: 18px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.65fr);
   align-items: start;
   gap: 18px;
 }
@@ -5052,37 +5030,52 @@ body.watch-display .map-container {
   padding: 18px;
 }
 
-.tools-deck .section-heading h2,
+.tools-deck .section-heading h2 {
+  font-size: 25px;
+}
+
 .workbench .section-heading h2 {
   font-size: 22px;
 }
 
 .tools-deck .rules-note,
-.tools-deck .urge-current,
+.tools-deck .urge-current {
+  font-size: 13px;
+  line-height: 1.6;
+}
+
 .workbench .rules-note {
   font-size: 11px;
   line-height: 1.5;
 }
 
+.tools-deck .campaign-panel {
+  gap: 14px;
+}
+
+.tools-deck .campaign-group {
+  padding: 14px;
+}
+
 .tools-deck .campaign-group summary {
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .tools-deck .compact-field {
-  font-size: 11px;
+  gap: 7px;
+  font-size: 13px;
 }
 
-.tools-deck .timer-display {
-  font-size: 39px;
+.tools-deck .compact-field input,
+.tools-deck .compact-field select,
+.tools-deck .compact-field textarea {
+  min-height: 40px;
+  font-size: 13px;
 }
 
-.tools-deck .session-display {
-  font-size: 30px;
-}
-
-.tools-deck .countdown-presets button {
-  min-height: 36px;
-  font-size: 11px;
+.tools-deck .button,
+.tools-deck .text-button {
+  font-size: 13px;
 }
 
 .workbench .entry-manual-grid {
@@ -5124,7 +5117,7 @@ body.watch-display .map-container {
     grid-column: 1 / -1;
   }
 
-  .tools-deck {
+  .tools-deck-content {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
   }
@@ -5140,10 +5133,10 @@ body.watch-display .map-container {
     grid-template-columns: minmax(0, 1fr) 300px;
     grid-template-areas:
       "table right"
+      "work work"
       "left left"
       "deck deck"
-      "tools tools"
-      "work work";
+      "tools tools";
   }
 
   .left-sidebar {
@@ -5189,15 +5182,31 @@ body.watch-display .map-container {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "table"
+      "work"
       "right"
       "left"
       "deck"
-      "tools"
-      "work";
+      "tools";
   }
 
-  .tools-deck {
+  .tools-deck-content {
     grid-template-columns: 1fr;
+  }
+
+  .tools-deck-summary {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+  }
+
+  .tools-deck-summary-hint {
+    width: 100%;
+    margin-left: 0;
+    text-align: left;
+  }
+
+  .tools-deck-summary::after {
+    margin-left: auto;
   }
 
   .location-list {

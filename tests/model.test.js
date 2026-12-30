@@ -29,7 +29,6 @@ import {
   adjustHp,
   adjustPursuit,
   attemptEntry,
-  advanceCountdown,
   advanceQuarterManually,
   advanceQuarters,
   advanceUrge,
@@ -37,10 +36,8 @@ import {
   beginQuarter,
   cellKey,
   collectCozy,
-  countdownRemaining,
   cozyOutcome,
   createInitialState,
-  elapsedSeconds,
   heatInteractionKey,
   interactHeat,
   locationStealthDc,
@@ -48,17 +45,13 @@ import {
   moveToken,
   navigate,
   normalizeState,
-  pauseCountdown,
-  pauseTimer,
   pursuitThreshold,
   quarterRemaining,
   recordEntryRoll,
   removeToken,
   resolvePursuit,
-  resetCountdown,
   resetLocationGeneration,
   resetQuarters,
-  resetTimer,
   restartQuarter,
   rollCozyDiscovery,
   rollGubbin,
@@ -71,7 +64,6 @@ import {
   setAllFog,
   setCozyPoints,
   setCozyRequired,
-  setCountdownPreset,
   setDmMode,
   setDoor,
   setFogCell,
@@ -80,8 +72,6 @@ import {
   setTokenSleep,
   setWeather,
   satisfyUrge,
-  startCountdown,
-  startTimer,
   triggerFinalPursuit,
   triggerHeat,
   urgeNextRemaining,
@@ -148,33 +138,40 @@ test('starting lineup uses four named goblins, three outdoor NPCs, and sleeping 
   assert.equal(worm.token.templateId, 'worm');
 });
 
-test('all DM modules retain distinct map, campaign deck, tools, and workbench regions', () => {
+test('DM workflow sits under the map and optional campaign tools start collapsed', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const requiredIds = [
     'location-list', 'map-container', 'selected-panel', 'token-list', 'character-templates',
-    'quarter-panel', 'pursuit-panel', 'heat-panel', 'campaign-panel', 'urge-panel',
-    'countdown-card', 'timer-card', 'entry-panel', 'location-world-panel',
-    'reset-everything', 'open-display', 'view-toggle',
+    'quarter-panel', 'pursuit-panel', 'heat-panel', 'campaign-tools', 'campaign-panel', 'urge-panel',
+    'entry-panel', 'location-world-panel', 'reset-everything', 'open-display', 'view-toggle',
   ];
   for (const id of requiredIds) assert.ok(html.includes(`id="${id}"`), id);
   const map = html.indexOf('id="map-frame"');
+  const workbench = html.indexOf('class="workbench');
   const deck = html.indexOf('class="campaign-deck');
   const tools = html.indexOf('class="tools-deck');
-  const workbench = html.indexOf('class="workbench');
-  assert.ok(map < deck && deck < tools && tools < workbench);
+  assert.ok(map < workbench && workbench < deck && deck < tools);
+  const workbenchHtml = html.slice(workbench, deck);
+  assert.ok(workbenchHtml.indexOf('id="entry-panel"') < workbenchHtml.indexOf('id="location-world-panel"'));
   const deckHtml = html.slice(deck, tools);
   const quarter = deckHtml.indexOf('id="quarter-panel"');
   const pursuit = deckHtml.indexOf('id="pursuit-panel"');
   const heat = deckHtml.indexOf('id="heat-panel"');
   assert.ok(quarter < pursuit && pursuit < heat);
-  const workbenchHtml = html.slice(workbench);
-  assert.ok(workbenchHtml.indexOf('id="entry-panel"') < workbenchHtml.indexOf('id="location-world-panel"'));
+  const toolsTag = html.match(/<details class="tools-deck dm-only" id="campaign-tools"[^>]*>/)?.[0];
+  assert.ok(toolsTag);
+  assert.doesNotMatch(toolsTag, /\sopen(?:\s|=|>)/);
+  assert.ok(html.includes('class="tools-deck-content"'));
+  assert.equal(html.includes('countdown-card'), false);
+  assert.equal(html.includes('timer-card'), false);
+  assert.equal(html.includes('Real-time pressure'), false);
+  assert.equal(html.includes('Session elapsed'), false);
   assert.equal(html.includes('id="location-panel"'), false);
   assert.equal(html.includes('location-rules-section'), false);
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
-  assert.match(css, /"deck deck deck"/);
-  assert.match(css, /"tools tools tools"/);
-  assert.match(css, /"work work work"/);
+  assert.match(css, /"left table right"\s*"work work work"\s*"deck deck deck"\s*"tools tools tools"/s);
+  assert.match(css, /\.tools-deck-summary-copy strong\s*\{[^}]*font-size: 21px;/s);
+  assert.match(css, /\.tools-deck \.rules-note,\s*\.tools-deck \.urge-current\s*\{[^}]*font-size: 13px;/s);
   assert.match(css, /\.quarter-time\s*\{[^}]*font-size: 43px;/s);
   assert.match(css, /\.heat-level-grid\s*\{[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/s);
 });
@@ -1116,41 +1113,20 @@ test('gubbin and special event tables use their PDF ranges', () => {
   assert.equal(rollSpecialEvent(state, false, high).campaign.lastEvent.roll, 10);
 });
 
-test('session timer starts, pauses, resumes, and resets', () => {
-  const state = createInitialState();
-  const started = startTimer(state, 1000);
-  assert.equal(elapsedSeconds(started.timer, 61000), 60);
-  const paused = pauseTimer(started, 61000);
-  assert.equal(paused.timer.elapsedSeconds, 60);
-  assert.equal(elapsedSeconds(paused.timer, 90000), 60);
-  const resumed = startTimer(paused, 70000);
-  assert.equal(elapsedSeconds(resumed.timer, 75000), 65);
-  assert.deepEqual(resetTimer(resumed).timer, { elapsedSeconds: 0, running: false, startedAt: null });
-});
-
-test('five and thirty minute countdowns remain accurate while running', () => {
-  const state = setCountdownPreset(createInitialState(), 300);
-  assert.equal(state.countdown.label, '5 minutes');
-  assert.equal(state.countdown.effect, 'none');
-  const started = startCountdown(state, 1000);
-  assert.equal(countdownRemaining(started.countdown, 1500), 300);
-  assert.equal(countdownRemaining(started.countdown, 2000), 299);
-  assert.equal(countdownRemaining(started.countdown, 301000), 0);
-  const paused = pauseCountdown(started, 2000);
-  assert.equal(paused.countdown.remainingSeconds, 299);
-  assert.equal(countdownRemaining(paused.countdown, 90000), 299);
-  assert.equal(resetCountdown(paused).countdown.remainingSeconds, 300);
-  assert.throws(() => setCountdownPreset(state, 59), /between 1 minute and 2 hours/);
-  assert.throws(() => setCountdownPreset(state, 10800), /between 1 minute and 2 hours/);
-});
-
-test('thirty minute completion increases pursuit exactly once', () => {
-  const state = startCountdown(setCountdownPreset(createInitialState(), 1800), 0);
-  const complete = advanceCountdown(state, 1800000);
-  assert.equal(complete.countdown.remainingSeconds, 0);
-  assert.equal(complete.countdown.running, false);
-  assert.equal(complete.campaign.pursuitLevel, 3);
-  assert.equal(advanceCountdown(complete, 1801000), complete);
+test('obsolete session and countdown state is absent from new and normalized saves', () => {
+  const initial = createInitialState();
+  assert.equal('timer' in initial, false);
+  assert.equal('countdown' in initial, false);
+  const legacy = {
+    ...initial,
+    timer: { elapsedSeconds: 42, running: true, startedAt: 1000 },
+    countdown: { durationSeconds: 1800, remainingSeconds: 90, running: true, startedAt: 1000, label: '30 minutes', effect: 'pursuit' },
+  };
+  const normalized = normalizeState(legacy);
+  assert.equal('timer' in normalized, false);
+  assert.equal('countdown' in normalized, false);
+  assert.equal(normalized.campaign.pursuitLevel, initial.campaign.pursuitLevel);
+  assert.deepEqual(normalizeState(normalized), normalized);
 });
 
 test('four quarters complete after two hours without auto-triggering Heat', () => {
@@ -1204,7 +1180,8 @@ test('legacy local tables migrate town coordinates to the smaller grid', () => {
   assert.equal(migrated.maps.town.tokens[0].y, 3);
   assert.equal(migrated.maps.town.fog.length, 4);
   assert.ok(migrated.maps.town.fog.includes(cellKey(3, 3)));
-  assert.equal(migrated.timer.elapsedSeconds, 12);
+  assert.equal('timer' in migrated, false);
+  assert.equal('countdown' in migrated, false);
   assert.equal(migrated.campaign.pursuitLevel, 2);
 });
 
@@ -1441,7 +1418,8 @@ test('full quarter reset clears transient mechanics but preserves maps and campa
   assert.deepEqual(reset.campaign.urge, { nextRollAt: null, current: null, penalty: 0 });
   assert.deepEqual(reset.campaign.inventory, []);
   assert.equal(reset.maps, state.maps);
-  assert.equal(reset.timer, state.timer);
+  assert.equal('timer' in reset, false);
+  assert.equal('countdown' in reset, false);
   assert.equal(reset.currentMapId, 'tavern');
   assert.equal(reset.campaign.cozy.required.blankets, true);
   assert.equal(reset.campaign.locations.tavern.notes, 'Keep this note');
@@ -1679,7 +1657,8 @@ test('version 2 saves gain new mechanics without losing campaign progress', () =
   assert.equal(migrated.campaign.heat.unlocked, 1);
   assert.equal(migrated.campaign.heat.triggered, 0);
   assert.equal(migrated.campaign.urge.nextRollAt, null);
-  assert.equal(migrated.countdown.durationSeconds, 300);
+  assert.equal('countdown' in migrated, false);
+  assert.equal('timer' in migrated, false);
 });
 
 test('normalization forces an active final chase back to town', () => {

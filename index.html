@@ -21,7 +21,7 @@
         </div>
         <div class="header-actions">
           <span class="save-status" id="save-status"><span class="status-dot" aria-hidden="true"></span>Saved in this browser</span>
-          <button class="reset-everything" id="reset-everything" type="button" title="Reset maps, campaign progress, timers, and prepopulated world content">Reset everything</button>
+          <button class="reset-everything" id="reset-everything" type="button" title="Reset maps, campaign progress, quarter clocks, and prepopulated world content">Reset everything</button>
           <button class="open-display" id="open-display" type="button" title="Open a watch-only player view for an extended screen">Extended display</button>
           <button class="view-toggle" id="view-toggle" type="button" aria-pressed="true" title="Switch to player view (V)">
             <span class="view-toggle-dot" aria-hidden="true"></span>
@@ -116,6 +116,11 @@
           </section>
         </aside>
 
+        <section class="workbench dm-only" aria-label="Location DM workbench">
+          <section class="panel-section entry-panel" id="entry-panel" aria-label="Entry and unlocking workflow"></section>
+          <section class="panel-section location-world-panel" id="location-world-panel" aria-label="Location world and DM prompts"></section>
+        </section>
+
         <section class="campaign-deck dm-only" aria-label="Two-hour campaign pressure">
           <section class="panel-section quarter-section">
             <div id="quarter-panel"></div>
@@ -128,55 +133,30 @@
           </section>
         </section>
 
-        <section class="tools-deck dm-only" aria-label="Campaign tools and timers">
-          <section class="panel-section campaign-section">
-            <div class="section-heading">
-              <div>
-                <p class="eyebrow">Setup · objectives · random tables</p>
-                <h2>Campaign tools</h2>
+        <details class="tools-deck dm-only" id="campaign-tools" aria-label="Optional campaign tools">
+          <summary class="tools-deck-summary">
+            <span class="tools-deck-summary-copy">
+              <span class="eyebrow">Optional DM reference</span>
+              <strong>Campaign tools</strong>
+            </span>
+            <span class="tools-deck-summary-hint">Setup · cozy heist · random tables · Goblin Urge</span>
+          </summary>
+          <div class="tools-deck-content">
+            <section class="panel-section campaign-section">
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">Setup · objectives · random tables</p>
+                  <h2>Campaign tools</h2>
+                </div>
               </div>
-            </div>
-            <div id="campaign-panel" class="campaign-panel"></div>
-          </section>
+              <div id="campaign-panel" class="campaign-panel"></div>
+            </section>
 
-          <section class="panel-section urge-section">
-            <div id="urge-panel"></div>
-          </section>
-
-          <section class="panel-section countdown-section" id="countdown-card">
-            <div class="section-heading compact">
-              <div>
-                <p class="eyebrow">Real-time pressure</p>
-                <h2>Countdown</h2>
-              </div>
-              <span class="timer-state" id="countdown-state">Paused</span>
-            </div>
-            <strong class="timer-display" id="countdown-display">05:00</strong>
-            <p class="countdown-label" id="countdown-label">5 minutes · General purpose timer</p>
-            <div class="countdown-presets" role="group" aria-label="Countdown presets">
-              <button type="button" data-countdown-preset="1800">30 min</button>
-              <button type="button" data-countdown-preset="300">5 min</button>
-            </div>
-            <div class="timer-actions">
-              <button class="button secondary" id="countdown-toggle" type="button" aria-pressed="false">Start countdown</button>
-              <button class="button quiet" id="countdown-reset" type="button">Reset</button>
-            </div>
-          </section>
-
-          <details class="panel-section session-details" id="timer-card">
-            <summary>Session elapsed <span id="timer-state">Paused</span></summary>
-            <strong class="session-display" id="timer-display">00:00</strong>
-            <div class="timer-actions">
-              <button class="button secondary" id="timer-toggle" type="button" aria-pressed="false">Start</button>
-              <button class="button quiet" id="timer-reset" type="button">Reset</button>
-            </div>
-          </details>
-        </section>
-
-        <section class="workbench dm-only" aria-label="Location DM workbench">
-          <section class="panel-section entry-panel" id="entry-panel" aria-label="Entry and unlocking workflow"></section>
-          <section class="panel-section location-world-panel" id="location-world-panel" aria-label="Location world and DM prompts"></section>
-        </section>
+            <section class="panel-section urge-section">
+              <div id="urge-panel"></div>
+            </section>
+          </div>
+        </details>
       </main>
 
       <footer class="app-footer dm-only">
@@ -251,7 +231,7 @@
           <h2 id="reset-title">Reset the campaign?</h2>
         </div>
       </div>
-      <p>This restores every map, goblin, door, fog square, campaign rule, cozy checklist, timer, and prepopulated location and NPC prompt to its original state. This cannot be undone.</p>
+      <p>This restores every map, goblin, door, fog square, campaign rule, cozy checklist, quarter clock, and prepopulated location and NPC prompt to its original state. This cannot be undone.</p>
       <div class="modal-actions">
         <button class="button secondary" id="reset-cancel" type="button">Keep my campaign</button>
         <button class="button danger" id="reset-confirm" type="button">Reset everything</button>
@@ -265,7 +245,7 @@
           <h2 id="quarter-reset-title">Reset all four quarters?</h2>
         </div>
       </div>
-      <p>This returns to an unstarted Quarter 1 and clears weather rolls, Heat, pursuit, Goblin Urges, household magic, and improvised loot. Maps, tokens, doors, fog, locations, adventurer selection, cozy progress, and session timers are preserved.</p>
+      <p>This returns to an unstarted Quarter 1 and clears weather rolls, Heat, pursuit, Goblin Urges, household magic, and improvised loot. Maps, tokens, doors, fog, locations, adventurer selection, and cozy progress are preserved.</p>
       <div class="modal-actions">
         <button class="button secondary" id="quarter-reset-cancel" type="button">Keep current quarters</button>
         <button class="button danger" id="quarter-reset-confirm" type="button">Reset quarters</button>

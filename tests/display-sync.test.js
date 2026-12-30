@@ -861,7 +861,6 @@ test('top-bar reset everything restores campaign state and the prepopulated base
   saved.campaign.magicItems['holly-house'] = { status: 'found', foundBy: 'holly-house-stubtoe' };
   saved.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').notes = 'Experimental NPC';
   saved.maps['holly-house'].tokens[0].hp = 1;
-  saved.timer.elapsedSeconds = 42;
   await withFakeBrowser({ savedState: saved }, async ({ storage, document }) => {
     const latestState = () => JSON.parse(storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1).value).state;
     document.querySelector('#reset-everything').dispatch('click');
@@ -872,7 +871,8 @@ test('top-bar reset everything restores campaign state and the prepopulated base
     assert.equal(next.version, 9);
     assert.equal(next.currentMapId, 'town');
     assert.equal(next.campaign.pursuitLevel, 2);
-    assert.equal(next.timer.elapsedSeconds, 0);
+    assert.equal('timer' in next, false);
+    assert.equal('countdown' in next, false);
     assert.deepEqual(next.campaign.magicItems['holly-house'], { status: 'hidden', foundBy: null });
     assert.ok(next.campaign.locations['holly-house'].world.contents.length >= 8);
     assert.notEqual(next.campaign.locations['holly-house'].world.description, 'Experimental description');
