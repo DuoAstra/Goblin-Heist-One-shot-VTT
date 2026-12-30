@@ -370,6 +370,13 @@ function townPortal(target, name, label, artworkX, artworkY, options = {}) {
   };
 }
 
+export const HEAT_TRIGGER_THRESHOLDS = Object.freeze({
+  1: Object.freeze([9, null, null]),
+  2: Object.freeze([6, 9, null]),
+  3: Object.freeze([3, 6, 9]),
+  4: Object.freeze([2, 4, 6]),
+});
+
 export const HEAT_CONDITIONS = Object.freeze([
   { id: 'christmas-lights', level: 1, name: 'Christmas lights', symbol: '✦', description: 'Christmas lights illuminate houses and streets.', positions: townPositions([[6, 6], [11, 6], [17, 6], [8, 11], [15, 11]]), interactionLabel: 'Borrow the lights', effect: 'improvise', result: 'Christmas lights borrowed · A colorful distraction is ready.' },
   { id: 'residents-watch', level: 1, name: 'Watching residents', symbol: '!', description: 'Residents watch from windows and doorways.', positions: townPositions([[7, 4], [10, 4], [18, 5], [13, 9]]), interactionLabel: 'Wave and blend in', effect: 'improvise', result: 'The goblins wave · Residents are unsure whether to applaud.' },

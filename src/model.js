@@ -3,6 +3,7 @@ import {
   GOBLIN_URGES,
   GUBBINS,
   HEAT_CONDITIONS,
+  HEAT_TRIGGER_THRESHOLDS,
   LOCATION_COZIES,
   LOCATION_WORLD_DESCRIPTIONS,
   MAPS,
@@ -176,6 +177,7 @@ function initialCampaign() {
     heat: {
       unlocked: 1,
       triggered: 0,
+      scale: 0,
       finalThresholdUnlocked: false,
       adventurerAlerted: false,
       chaseActive: false,
@@ -295,6 +297,32 @@ export function triggerHeat(state, level) {
   return updateCampaign(state, { heat: { ...heat, triggered: level } });
 }
 
+export function heatTriggerThreshold(state, level) {
+  if (!Number.isInteger(level) || level < 1 || level > 3) return null;
+  return HEAT_TRIGGER_THRESHOLDS[state.campaign.quarter.number]?.[level - 1] ?? null;
+}
+
+function applyHeatScaleTriggers(state) {
+  let next = state;
+  for (let level = 1; level <= 3; level += 1) {
+    const threshold = heatTriggerThreshold(next, level);
+    if (!Number.isInteger(threshold) || next.campaign.heat.scale < threshold) continue;
+    if (level === next.campaign.heat.triggered + 1 && level <= next.campaign.heat.unlocked) {
+      next = triggerHeat(next, level);
+    }
+  }
+  return next;
+}
+
+export function adjustHeatScale(state, delta) {
+  if (!Number.isInteger(delta)) throw new Error('Heat scale changes must be whole numbers.');
+  if (state.campaign.quarter.completed) throw new Error('The adventure is complete.');
+  const scale = Math.max(0, Math.min(99, state.campaign.heat.scale + delta));
+  if (scale === state.campaign.heat.scale) return state;
+  const next = updateCampaign(state, { heat: { ...state.campaign.heat, scale } });
+  return applyHeatScaleTriggers(next);
+}
+
 export function heatInteractionKey(state, conditionId) {
   return `${state.campaign.quarter.number}:${conditionId}`;
 }
@@ -389,6 +417,7 @@ export function resetQuarters(state) {
     heat: {
       unlocked: 1,
       triggered: 0,
+      scale: 0,
       finalThresholdUnlocked: false,
       adventurerAlerted: false,
       chaseActive: false,
@@ -409,6 +438,7 @@ export function beginQuarter(state, number = state.campaign.quarter.number, rand
   const weather = weatherRoll === 1 ? 'clear' : weatherRoll === 4 ? 'blizzard' : 'snowing';
   const heat = {
     ...state.campaign.heat,
+    scale: 0,
     unlocked: Math.max(state.campaign.heat.unlocked, Math.min(3, number)),
     finalThresholdUnlocked: state.campaign.heat.finalThresholdUnlocked || number === 4,
   };
@@ -1364,9 +1394,11 @@ function normalizeQuarter(quarter, fallback) {
 function normalizeHeat(heat, fallback) {
   const unlocked = Number.isInteger(heat?.unlocked) ? Math.max(1, Math.min(3, heat.unlocked)) : fallback.unlocked;
   const triggered = Number.isInteger(heat?.triggered) ? Math.max(0, Math.min(unlocked, heat.triggered)) : 0;
+  const scale = Number.isInteger(heat?.scale) ? Math.max(0, Math.min(99, heat.scale)) : fallback.scale;
   return {
     unlocked,
     triggered,
+    scale,
     finalThresholdUnlocked: heat?.finalThresholdUnlocked === true,
     adventurerAlerted: heat?.adventurerAlerted === true,
     chaseActive: heat?.chaseActive === true,

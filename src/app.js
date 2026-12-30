@@ -24,6 +24,7 @@ import { DISPLAY_CHANNEL_NAME, createDisplayBridge, readDisplayEnvelope } from '
 import {
   addCampaignCharacter,
   addToken,
+  adjustHeatScale,
   adjustHp,
   adjustPursuit,
   attemptEntry,
@@ -35,6 +36,7 @@ import {
   cozyOutcome,
   createInitialState,
   heatInteractionKey,
+  heatTriggerThreshold,
   interactHeat,
   locationStealthDc,
   missUrge,
@@ -67,7 +69,6 @@ import {
   setWeather,
   satisfyUrge,
   triggerFinalPursuit,
-  triggerHeat,
   urgeNextRemaining,
   updateLocationWorld,
   updateTokenDetails,
@@ -802,7 +803,7 @@ function renderQuarter() {
       <button class="button secondary weather-reroll" type="button" data-reroll-weather${quarter.completed || !Number.isFinite(quarter.startedAt) ? ' disabled' : ''}>Re-roll weather d4</button>
       <button class="button primary" type="button" data-quarter-action${quarter.completed ? ' disabled' : ''}>${actionLabel}</button>
     </div>
-    <p class="rules-note">Weather re-rolls change only weather. Transitions roll weather and unlock thresholds; unlocking never triggers Heat or pursuit automatically.</p>
+    <p class="rules-note">Weather re-rolls change only weather. Transitions roll weather, unlock levels, and reset Heat scale to 0; unlocking alone never triggers Heat or pursuit automatically.</p>
     <div class="quarter-purpose"><strong>Q${current.number} · ${escapeHtml(current.purpose)}</strong><span>${escapeHtml(current.unlock)} · ${escapeHtml(current.time)}</span></div>
     <div class="quarter-reset-actions">
       <button class="button quiet" type="button" data-restart-quarter${canRestart ? '' : ' disabled'}>Restart Q${quarter.number} timer</button>
@@ -859,18 +860,23 @@ function renderHeat() {
     { level: 1, title: 'Suspicion', purpose: 'Lights, watchers, dogs, and snowballs' },
     { level: 2, title: 'Mobilisation', purpose: 'Spud guns, barricades, patrols, and forts' },
     { level: 3, title: 'Christmas warfare', purpose: 'Artillery, searchlights, reindeer, and crowds' },
-  ];
+  ].map((item) => ({ ...item, threshold: heatTriggerThreshold(state, item.level) }));
   elements.heatPanel.innerHTML = `
     <div class="section-heading heat-heading">
       <div><p class="eyebrow">Persistent environmental escalation</p><h2>Town Heat</h2></div>
-      <span class="count-badge">Heat ${heat.triggered} / 3 · ${heat.unlocked} unlocked</span>
+      <span class="count-badge">Scale ${heat.scale} · Heat ${heat.triggered} / 3</span>
     </div>
-    <p class="heat-intro"><strong>Unlocked is not triggered.</strong> Quarters unlock thresholds; you or gameplay trigger them. Conditions accumulate and persist for the rest of the adventure. Each condition offers one creative interaction per quarter.</p>
-    <div class="heat-trigger-list">${levels.map((item) => {
-      const enabled = live && item.level === heat.triggered + 1 && item.level <= heat.unlocked;
-      const active = heat.triggered >= item.level;
-      return `<button type="button" data-heat-trigger="${item.level}" class="${active ? 'triggered' : ''}"${enabled ? '' : ' disabled'}><strong>Heat ${item.level} · ${escapeHtml(item.title)}</strong><small>Quarter ${item.level} · ${active ? 'Active and persistent' : enabled ? 'Ready to trigger' : 'Locked or already passed'}</small><span>${active ? `Heat ${item.level} active` : `Trigger Heat ${item.level}`}</span></button>`;
-    }).join('')}</div>
+    <p class="heat-intro"><strong>Unlocked is not triggered.</strong> Award scale for goblin misbehaviour. The scale resets to 0 at each quarter transition; reaching a threshold automatically triggers every eligible level not already active. Conditions accumulate and persist even when the scale falls.</p>
+    <div class="heat-scale-panel">
+      <div class="heat-scale-value"><small>Quarter ${quarter.number} trigger scale</small><strong>${heat.scale}</strong><span>Starts at 0 each quarter</span></div>
+      <div class="heat-scale-controls"><span>DM scale adjustment</span><div><button type="button" data-heat-scale-delta="-1"${!live || heat.scale === 0 ? ' disabled' : ''} aria-label="Decrease Heat scale by 1">−1</button><button type="button" data-heat-scale-delta="1"${!live || heat.scale >= 99 ? ' disabled' : ''} aria-label="Increase Heat scale by 1">+1</button></div><small>Award points for misbehaviour</small></div>
+      <div class="heat-scale-thresholds">${levels.map((item) => {
+        const active = heat.triggered >= item.level;
+        const available = Number.isInteger(item.threshold) && item.level <= heat.unlocked;
+        const remaining = available ? Math.max(0, item.threshold - heat.scale) : null;
+        return `<div class="${active ? 'active' : available ? 'available' : 'locked'}"><strong>H${item.level} · ${item.threshold ?? '—'}</strong><span>${active ? 'Active · persistent' : !available ? `Unlocks Q${item.level}` : remaining === 0 ? 'Threshold met' : `${remaining} more needed`}</span></div>`;
+      }).join('')}</div>
+    </div>
     ${quarter.number === 4 ? '<p class="rules-note final-threshold-note">Final pursuit threshold unlocked · The adventurer is not automatically alerted. The pursuit panel controls the town chase.</p>' : ''}
     ${heat.chaseActive ? '<p class="chase-note">Final pursuit active · The chase must stay in town with every triggered Heat condition active.</p>' : ''}
     <div class="heat-level-grid">${levels.map((item) => {
@@ -882,7 +888,7 @@ function renderHeat() {
         return `<div class="heat-condition${active ? ' active' : ''}${unlocked ? '' : ' locked'}">
           <span class="heat-symbol heat-${condition.level}">${escapeHtml(condition.symbol)}</span>
           <div><strong>${escapeHtml(condition.name)}</strong><small>${escapeHtml(condition.description)}</small>
-          ${active ? `<button type="button" data-heat-interaction="${escapeHtml(condition.id)}"${used || quarter.completed ? ' disabled' : ''}>${quarter.completed ? 'Adventure complete' : used ? 'Used this quarter' : escapeHtml(condition.interactionLabel)}</button>` : `<small>${unlocked ? 'Unlocked · Trigger Heat separately' : `Unlocks in Quarter ${condition.level}`}</small>`}
+          ${active ? `<button type="button" data-heat-interaction="${escapeHtml(condition.id)}"${used || quarter.completed ? ' disabled' : ''}>${quarter.completed ? 'Adventure complete' : used ? 'Used this quarter' : escapeHtml(condition.interactionLabel)}</button>` : `<small>${unlocked ? `Reach scale ${item.threshold} to trigger` : `Unlocks in Quarter ${condition.level}`}</small>`}
           </div>
         </div>`;
       }).join('')}</div></section>`;
@@ -1385,7 +1391,7 @@ function transitionQuarter() {
   }
   const quarter = next.campaign.quarter;
   const unlockText = quarter.number === 4 ? 'Final pursuit threshold' : `Heat ${next.campaign.heat.unlocked}`;
-  commit(next, `Quarter ${quarter.number} · Weather rolled: ${getWeather(next.campaign.weather).name} · ${unlockText} unlocked, not triggered.`);
+  commit(next, `Quarter ${quarter.number} · Weather rolled: ${getWeather(next.campaign.weather).name} · ${unlockText} unlocked, not triggered · Heat scale reset to 0.`);
 }
 
 function placeCampaignCharacter(templateId, adventurer = false) {
@@ -1669,7 +1675,7 @@ elements.quarterPanel.addEventListener('click', (event) => {
   if (event.target.closest('[data-restart-quarter]')) {
     try {
       const next = restartQuarter(state);
-      commit(next, `Quarter ${next.campaign.quarter.number} timer restarted at 30:00 · Weather and Heat preserved.`);
+      commit(next, `Quarter ${next.campaign.quarter.number} timer restarted at 30:00 · Weather, Heat, and scale preserved.`);
     } catch (error) {
       showToast(error.message);
     }
@@ -1687,11 +1693,17 @@ elements.quarterPanel.addEventListener('click', (event) => {
 
 elements.heatPanel.addEventListener('click', (event) => {
   if (watchOnly || !state.dmMode) return;
-  const heatButton = event.target.closest('[data-heat-trigger]');
-  if (heatButton) {
-    const level = Number(heatButton.dataset.heatTrigger);
+  const scaleButton = event.target.closest('[data-heat-scale-delta]');
+  if (scaleButton) {
+    const previous = state.campaign.heat.triggered;
     try {
-      commit(triggerHeat(state, level), `Heat ${level} triggered · Its conditions persist for the rest of the adventure.`);
+      const next = adjustHeatScale(state, Number(scaleButton.dataset.heatScaleDelta));
+      const triggered = next.campaign.heat.triggered;
+      const scale = next.campaign.heat.scale;
+      const message = triggered > previous
+        ? `Heat scale ${scale} · Heat ${previous + 1}${triggered > previous + 1 ? `–${triggered}` : ''} triggered automatically · Conditions persist.`
+        : `Heat scale ${scale} · Active Heat conditions remain persistent.`;
+      commit(next, message);
     } catch (error) {
       showToast(error.message);
     }
@@ -2106,7 +2118,7 @@ setInterval(() => {
     if (quarterChanged) {
       showToast(state.campaign.quarter.completed
         ? 'Two hours complete · Resolve the cozy heist outcome.'
-        : `Quarter ${state.campaign.quarter.number} · Weather rolled: ${getWeather(state.campaign.weather).name} · Thresholds unlocked, not triggered.`);
+        : `Quarter ${state.campaign.quarter.number} · Weather rolled: ${getWeather(state.campaign.weather).name} · Thresholds unlocked, not triggered · Heat scale reset to 0.`);
     } else if (urgeChanged && state.campaign.urge.current) {
       const urge = GOBLIN_URGES[state.campaign.urge.current.roll - 1];
       showToast(`Goblin Urge · d6 ${state.campaign.urge.current.roll} ${urge.name} · ${urge.text}`);

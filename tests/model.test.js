@@ -26,6 +26,7 @@ import {
   addCampaignCharacter,
   addToken,
   STATE_VERSION,
+  adjustHeatScale,
   adjustHp,
   adjustPursuit,
   attemptEntry,
@@ -39,6 +40,7 @@ import {
   cozyOutcome,
   createInitialState,
   heatInteractionKey,
+  heatTriggerThreshold,
   interactHeat,
   locationStealthDc,
   missUrge,
@@ -1366,11 +1368,12 @@ test('DM weather re-rolls show a new d4 result without advancing or triggering a
   assert.throws(() => rollWeather(completed, low), /complete/);
 });
 
-test('DMs can restart a quarter timer without resetting weather or Heat', () => {
+test('DMs can restart a quarter timer without resetting weather, Heat, or scale', () => {
   assert.throws(() => restartQuarter(createInitialState(), 0), /Begin the quarter/);
   let state = beginQuarter(createInitialState(), 1, low, 0);
   state = triggerHeat(state, 1);
   state = advanceQuarters(state, 1800000, high);
+  state = adjustHeatScale(state, 4);
   const restarted = restartQuarter(state, 2000000);
   assert.equal(restarted.campaign.quarter.number, 2);
   assert.equal(restarted.campaign.quarter.startedAt, 2000000);
@@ -1380,6 +1383,7 @@ test('DMs can restart a quarter timer without resetting weather or Heat', () => 
   assert.equal(restarted.campaign.weather, 'blizzard');
   assert.equal(restarted.campaign.quarter.weatherRoll, 4);
   assert.equal(restarted.campaign.heat.triggered, 1);
+  assert.equal(restarted.campaign.heat.scale, 4);
   assert.equal(restarted.campaign.heat.unlocked, 2);
   assert.equal(restarted.campaign.urge, state.campaign.urge);
   const completed = advanceQuarters(beginQuarter(createInitialState(), 1, low, 0), 7200000, high);
@@ -1394,6 +1398,7 @@ test('DMs can restart a quarter timer without resetting weather or Heat', () => 
 test('full quarter reset clears transient mechanics but preserves maps and campaign progress', () => {
   let state = beginQuarter(createInitialState(), 1, low, 0);
   state = triggerHeat(state, 1);
+  state = adjustHeatScale(state, 3);
   state = advanceUrge(state, 300000, low);
   state = missUrge(state);
   state = adjustPursuit(state, 2);
@@ -1413,6 +1418,7 @@ test('full quarter reset clears transient mechanics but preserves maps and campa
   assert.equal(reset.campaign.pursuitLevel, 2);
   assert.equal(reset.campaign.heat.unlocked, 1);
   assert.equal(reset.campaign.heat.triggered, 0);
+  assert.equal(reset.campaign.heat.scale, 0);
   assert.equal(reset.campaign.heat.finalThresholdUnlocked, false);
   assert.equal(reset.campaign.heat.chaseActive, false);
   assert.deepEqual(reset.campaign.urge, { nextRollAt: null, current: null, penalty: 0 });
@@ -1454,6 +1460,60 @@ test('DMs can begin and transition quarters manually', () => {
   assert.equal(transitioned.campaign.quarter.number, 2);
   assert.equal(transitioned.campaign.quarter.startedAt, 5000);
   assert.equal(transitioned.campaign.weather, 'blizzard');
+});
+
+test('Heat scale uses each quarter threshold and triggers levels sequentially', () => {
+  const cases = [
+    { quarter: 1, thresholds: [9, null, null], increments: [8, 1], expected: [0, 1] },
+    { quarter: 2, thresholds: [6, 9, null], increments: [6, 3], expected: [1, 2] },
+    { quarter: 3, thresholds: [3, 6, 9], increments: [3, 3, 3], expected: [1, 2, 3] },
+    { quarter: 4, thresholds: [2, 4, 6], increments: [2, 2, 2], expected: [1, 2, 3] },
+  ];
+  for (const { quarter, thresholds, increments, expected } of cases) {
+    let state = beginQuarter(createInitialState(), quarter, low, 0);
+    assert.equal(state.campaign.heat.scale, 0);
+    assert.deepEqual([1, 2, 3].map((level) => heatTriggerThreshold(state, level)), thresholds);
+    increments.forEach((increment, index) => {
+      state = adjustHeatScale(state, increment);
+      assert.equal(state.campaign.heat.triggered, expected[index], `Q${quarter} step ${index + 1}`);
+    });
+    const triggered = state.campaign.heat.triggered;
+    state = adjustHeatScale(state, -99);
+    assert.equal(state.campaign.heat.scale, 0);
+    assert.equal(state.campaign.heat.triggered, triggered, `Q${quarter} conditions persist when scale falls`);
+    assert.equal(normalizeState(state).campaign.heat.scale, 0);
+    if (quarter < 4) {
+      const next = beginQuarter(state, quarter + 1, high, 1000);
+      assert.equal(next.campaign.heat.scale, 0);
+      assert.equal(next.campaign.heat.triggered, triggered, `Q${quarter + 1} keeps active conditions`);
+    }
+  }
+});
+
+test('Heat scale catches up multiple levels and resets without retroactive triggers', () => {
+  const direct = adjustHeatScale(beginQuarter(createInitialState(), 4, low, 0), 6);
+  assert.equal(direct.campaign.heat.triggered, 3);
+  const catchUp = adjustHeatScale(beginQuarter(createInitialState(), 3, low, 0), 6);
+  assert.equal(catchUp.campaign.heat.triggered, 2);
+  let state = beginQuarter(createInitialState(), 1, low, 0);
+  state = adjustHeatScale(state, 8);
+  assert.equal(state.campaign.heat.triggered, 0);
+  state = advanceQuarterManually(state, high, 1000);
+  assert.equal(state.campaign.quarter.number, 2);
+  assert.equal(state.campaign.heat.scale, 0);
+  assert.equal(state.campaign.heat.triggered, 0);
+  state = adjustHeatScale(state, 6);
+  assert.equal(state.campaign.heat.triggered, 1);
+  state = advanceQuarterManually(state, high, 2000);
+  assert.equal(state.campaign.quarter.number, 3);
+  assert.equal(state.campaign.heat.scale, 0);
+  assert.equal(state.campaign.heat.triggered, 1);
+  state = adjustHeatScale(state, 6);
+  assert.equal(state.campaign.heat.triggered, 2);
+  const reset = resetQuarters(state);
+  assert.equal(reset.campaign.heat.scale, 0);
+  assert.equal(reset.campaign.heat.triggered, 0);
+  assert.throws(() => adjustHeatScale(state, 0.5), /whole numbers/);
 });
 
 test('Heat triggers require sequence and persist across quarter transitions', () => {

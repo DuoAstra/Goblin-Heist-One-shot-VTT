@@ -2182,28 +2182,6 @@ body.player-view {
   margin-top: 8px;
 }
 
-.heat-trigger-list {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-}
-
-.heat-trigger-list button {
-  padding: 7px 3px;
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  color: var(--muted);
-  background: rgba(255, 255, 255, 0.03);
-  font-size: 8px;
-  font-weight: 750;
-}
-
-.heat-trigger-list button.triggered {
-  color: var(--player);
-  border-color: rgba(85, 199, 180, 0.3);
-  background: rgba(85, 199, 180, 0.07);
-}
-
 .chase-note {
   margin: 8px 0;
   color: var(--enemy);
@@ -4854,46 +4832,120 @@ body.watch-display .map-container {
   color: var(--text);
 }
 
-.heat-trigger-list {
+.heat-scale-panel {
   margin-bottom: 12px;
+  display: grid;
+  grid-template-columns: minmax(100px, 0.45fr) minmax(130px, 0.65fr) minmax(0, 1.4fr);
+  align-items: stretch;
+  gap: 10px;
+}
+
+.heat-scale-value,
+.heat-scale-controls {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.14);
+  text-align: center;
+}
+
+.heat-scale-value small,
+.heat-scale-controls > span {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 750;
+  line-height: 1.35;
+  text-transform: uppercase;
+}
+
+.heat-scale-value strong {
+  margin: 5px 0;
+  color: var(--accent-bright);
+  font-size: 46px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.heat-scale-value span,
+.heat-scale-controls small {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.heat-scale-controls > div {
+  width: 100%;
+  margin: 8px 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
-.heat-trigger-list button {
-  min-height: 96px;
-  padding: 11px;
+.heat-scale-controls button {
+  min-height: 40px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  color: var(--accent-bright);
+  background: rgba(111, 159, 146, 0.08);
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.heat-scale-controls button:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: rgba(111, 159, 146, 0.16);
+}
+
+.heat-scale-thresholds {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.heat-scale-thresholds > div {
+  min-width: 0;
+  padding: 10px;
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 5px;
-  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.1);
 }
 
-.heat-trigger-list button strong {
+.heat-scale-thresholds strong {
   color: var(--text);
-  font-size: 12px;
-  line-height: 1.3;
+  font-size: 17px;
+  line-height: 1.2;
 }
 
-.heat-trigger-list button small {
+.heat-scale-thresholds span {
   color: var(--muted);
   font-size: 10px;
   line-height: 1.35;
 }
 
-.heat-trigger-list button span {
-  margin-top: auto;
-  color: var(--accent-bright);
-  font-size: 11px;
-  font-weight: 800;
+.heat-scale-thresholds > div.available {
+  border-color: rgba(111, 159, 146, 0.38);
 }
 
-.heat-trigger-list button.triggered {
+.heat-scale-thresholds > div.active {
   border-color: rgba(85, 199, 180, 0.42);
   background: rgba(85, 199, 180, 0.08);
 }
 
-.heat-trigger-list button.triggered span {
+.heat-scale-thresholds > div.active strong,
+.heat-scale-thresholds > div.active span {
   color: var(--player);
+}
+
+.heat-scale-thresholds > div.locked {
+  opacity: 0.58;
 }
 
 .final-threshold-note {
@@ -5223,12 +5275,12 @@ body.watch-display .map-container {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .heat-trigger-list {
-    grid-template-columns: 1fr;
+  .heat-scale-panel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .heat-trigger-list button {
-    min-height: 82px;
+  .heat-scale-thresholds {
+    grid-column: 1 / -1;
   }
 
   .workbench .entry-manual-grid {
@@ -5250,6 +5302,15 @@ body.watch-display .map-container {
 
   .quarter-purpose span {
     text-align: left;
+  }
+
+  .heat-scale-panel,
+  .heat-scale-thresholds {
+    grid-template-columns: 1fr;
+  }
+
+  .heat-scale-thresholds {
+    grid-column: auto;
   }
 
   .location-list {

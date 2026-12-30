@@ -7,8 +7,8 @@ A dependency-free browser virtual tabletop for running the Goblin Heist campaign
 - Four consecutive 30-minute quarters, with automatic transitions and a DM override
 - A fresh d4 weather roll at the start of every quarter, with a clearly displayed result and DM re-roll
 - DM controls to restart the current quarter timer or reset all quarters after confirmation
-- Heat thresholds unlocked by quarters but triggered separately by the DM or gameplay
-- Persistent, cumulative Heat 1–3 environmental conditions with clickable town interactions
+- A DM-adjusted Heat scale that resets to 0 each quarter and automatically triggers eligible levels at quarter-specific thresholds
+- Persistent, cumulative Heat 1–3 environmental conditions that remain active when the scale resets or falls, with clickable town interactions
 - A lower Quarter 4 pursuit threshold that does not auto-alert the adventurer
 - A final Adventurer Pursuit locked to the town map with all triggered Heat terrain intact
 - A shared d6 Goblin Urge every five real-world minutes, with cumulative ability-check penalties until satisfied
@@ -64,16 +64,16 @@ Player view and watch-only Extended Display Mode hide every DM-only region. Camp
 
 ### Adventure quarters
 
-The four consecutive 30-minute quarters divide the two-hour adventure. Each transition rolls a new d4 weather condition, unlocks the next Heat threshold, and offers—but does not automatically trigger—that Heat level. The DM can clearly read and re-roll weather, restart the current quarter timer, or reset all quarters after confirmation.
+The four consecutive 30-minute quarters divide the two-hour adventure. Each transition rolls a new d4 weather condition, unlocks the next Heat level, and resets the DM-adjusted Heat scale to 0. The DM can clearly read and re-roll weather, restart the current quarter timer, or reset all quarters after confirmation.
 
-| Quarter | Time | Heat threshold unlocked | Purpose |
-| --- | --- | --- | --- |
-| 1 | 0–30 min | Heat 1 | Initial suspicion |
-| 2 | 30–60 min | Heat 2 | Town mobilisation |
-| 3 | 60–90 min | Heat 3 | Full environmental chaos |
-| 4 | 90–120 min | Final pursuit threshold | Adventurer pursuit |
+| Quarter | Time | Heat 1 scale | Heat 2 scale | Heat 3 scale | Purpose |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 0–30 min | 9 | — | — | Initial suspicion |
+| 2 | 30–60 min | 6 if not already active | 9 | — | Town mobilisation |
+| 3 | 60–90 min | 3 | 6 | 9 | Full environmental chaos |
+| 4 | 90–120 min | 2 | 4 | 6 | Adventurer pursuit |
 
-Unlocking a threshold is not a trigger. The DM or existing gameplay determines whether the goblins generated enough Heat to activate it.
+Unlocking a level only makes it eligible. The DM awards scale with the Heat panel’s ±1 controls; reaching the listed value automatically triggers every eligible level not already active, including multiple catch-up levels at once. The previous quarter’s scale does not carry over or cause retroactive triggers. Lowering the scale does not reverse conditions that have already triggered.
 
 ### Adventurer Pursuit
 
@@ -83,7 +83,7 @@ The final chase always uses the town map and preserves every triggered Heat cond
 
 ### Environmental Heat
 
-Heat is persistent and cumulative: Heat 2 retains Heat 1, and Heat 3 retains both earlier levels. The three large level columns list all conditions, trigger controls, interactions, improvised loot, and logs. Conditions create opportunities—stealing spud guns, hiding behind barricades, riding reindeer, or using fireworks as distractions—rather than merely adding penalties.
+Triggered Heat is persistent and cumulative: Heat 2 retains Heat 1, and Heat 3 retains both earlier levels. The scale itself resets each quarter and is separate from that persistent environmental state. The panel shows the current score, DM adjustment controls, live quarterly thresholds, all conditions, interactions, improvised loot, and logs. Conditions create opportunities—stealing spud guns, hiding behind barricades, riding reindeer, or using fireworks as distractions—rather than merely adding penalties.
 
 ## Location workbench and worldbuilding
 
@@ -163,7 +163,7 @@ Loot and distraction effects are recorded in the DM panel. Distractions can redu
 | Begin or transition a quarter | Use Begin/Advance Quarter in Adventure quarters; transitions also occur automatically |
 | Re-roll weather | Use Re-roll weather d4; the timer, Heat, and pursuit do not change |
 | Restart or reset quarters | Use Restart Qn timer for the current 30 minutes, or Reset quarters for a confirmed return to Quarter 1 |
-| Trigger Heat | Use Trigger Heat in the full-width Environmental Heat panel after its threshold is unlocked |
+| Award or correct Heat scale | Use ±1 in Town Heat; eligible levels trigger automatically at the current quarter’s scale threshold |
 | Interact with the environment | Click a triggered town marker or its DM-panel interaction button |
 | Select a creature | Click its map token or DM roster row; scroll the compact Creatures list as needed |
 | Open a stat block | Right-click a visible map token or DM roster row |
@@ -230,18 +230,18 @@ The production app is written to `dist/` as static files. `vercel.json` configur
 
 Version 9 game state is stored under `goblin-heist-vtt:v9` in browser local storage. Extended Display Mode publishes revisioned snapshots under `goblin-heist-vtt:display-sync`; watch-only tabs read these snapshots but never write either key. Versions 1–8 are migrated sequentially where possible, restoring built-in resident/ambient roles and adding Chapter 2, prepopulated world, trap-area, and NPC-note fields without discarding custom tokens, nonempty DM writing, or campaign progress. Version 9 removes obsolete executable-hook state and gives previously discovered cozies deterministic exact locations. Missing prompts are added without duplicating existing prompt names. Legacy revealed/taken/used magic states migrate to the simpler found state. Loading a save preserves its current tokens, positions, and sleep states; historical wake checks drop obsolete goblin actor labels without changing their numeric results. The new four-goblin starting lineup applies only to new games and **Reset everything**. Normalization discards the obsolete session-elapsed and countdown fields from older saves without resetting their maps, tokens, or campaign progress.
 
-Obsolete shopkeeper, Whisker, and fixed-family placements that contradict Chapter 2 are removed during migration. Town tokens and fog are scaled to the 30 × 20 grid without leaving gaps in fully hidden maps. Found magic, generated defenses and residents, room locks, physical and automatic entry checks, stealth checks, cozy discovery and exact locations, inventory, world descriptions, contents, trap areas, NPC notes, pursuit, and interaction logs persist in the save. Reset quarters clears transient quarter, weather, Heat, pursuit, Urge, household magic, and improvised-loot state while preserving maps and cozy/location progress. Reset everything restores the current prepopulated Little Humbleton setup, including the four initial goblins, three outdoor non-player tokens, and sleeping initial residents on beds.
+Obsolete shopkeeper, Whisker, and fixed-family placements that contradict Chapter 2 are removed during migration. Town tokens and fog are scaled to the 30 × 20 grid without leaving gaps in fully hidden maps. Found magic, generated defenses and residents, room locks, physical and automatic entry checks, stealth checks, cozy discovery and exact locations, inventory, world descriptions, contents, trap areas, NPC notes, pursuit, the current quarter’s Heat scale, and interaction logs persist in the save. Quarter transitions reset the scale without clearing triggered conditions. Reset quarters clears transient quarter, weather, Heat, pursuit, Urge, household magic, and improvised-loot state while preserving maps and cozy/location progress. Reset everything restores the current prepopulated Little Humbleton setup, including the four initial goblins, three outdoor non-player tokens, and sleeping initial residents on beds.
 
 This is a local tabletop prototype, not a networked Owlbear Rodeo replacement. Player view and watch-only mode are not security boundaries. Extended Display Mode is the single same-browser, same-computer exception to the local-only scope. Real-time shared sessions across devices, authenticated DM/player permissions, remote map uploads, and remotely synchronized timers require a backend.
 
 ## Project structure
 
-- `src/data.js` — PDF characters, the four-goblin starting lineup, weather, Heat conditions, Urges, grids, maps, beds, portals, doors, location rules, NPC prompts, room prose, exact cozy placements, and deterministic world/trap content
+- `src/data.js` — PDF characters, the four-goblin starting lineup, weather, Heat conditions and quarterly trigger thresholds, Urges, grids, maps, beds, portals, doors, location rules, NPC prompts, room prose, exact cozy placements, and deterministic world/trap content
 - `src/model.js` — pure movement, vision, quarters, Heat, pursuit, Urges, physical entry checks, generic wake checks, bed placement, prepopulated worlds, cozy placement, save migration, and quarter/Urge scheduling
 - `src/room-images.js` — gritty interior artwork with worn floorboards, stained plaster, dark furniture, cozy storage, windows, and household-item furniture aligned to map coordinates
 - `src/app.js` — SVG rendering, responsive map/tools/workbench regions, dedicated Quarter/Pursuit/Heat deck, DM-only trap zones, simplified entry and world panels, found dialogs, compact roster, and browser interactions
 - `src/display-sync.js` — revisioned same-browser display publishing, requests, and storage fallback
 - `assets/maps/` — supplied Little Humbleton town artwork
-- `tests/model.test.js` — Node test suite for campaign rules, generic wake-check odds, starting lineup, bed placement, room prose, exact cozy locations, content, trap areas, migrations, and map data
+- `tests/model.test.js` — Node test suite for campaign rules, Heat-scale thresholds and resets, generic wake-check odds, starting lineup, bed placement, room prose, exact cozy locations, content, trap areas, migrations, and map data
 - `tests/display-sync.test.js` — fake-browser layout/deck, prose/editing, cozy-generation, off-map NPC, physical-roll, found-popup, reset, display synchronization, and watch-only regression tests
 - `scripts/` — loopback development server, syntax checks, and static build

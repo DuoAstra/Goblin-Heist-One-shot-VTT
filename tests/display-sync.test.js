@@ -450,7 +450,7 @@ test('watch mode renders newer DM state, rejects stale state, and never writes o
     const campaignTarget = {
       closest: (selector) => {
         if (selector === '[data-quarter-action]' || selector === '[data-reroll-weather]') return { dataset: {} };
-        if (selector === '[data-heat-trigger]') return { dataset: { heatTrigger: '1' } };
+        if (selector === '[data-heat-scale-delta]') return { dataset: { heatScaleDelta: '1' } };
         if (selector === '[data-heat-interaction]') return { dataset: { heatInteraction: 'christmas-lights' } };
         if (selector === '[data-pursuit-delta]') return { dataset: { pursuitDelta: '1' } };
         if (selector === '[data-place-adventurer]' || selector === '[data-trigger-final-pursuit]' || selector === '[data-resolve-pursuit]') return { dataset: {} };
@@ -608,11 +608,18 @@ test('campaign deck keeps quarter, Heat, and Pursuit controls visible and indepe
     assert.ok(Number.isFinite(next.campaign.quarter.startedAt));
     assert.equal(next.campaign.heat.unlocked, 1);
     assert.equal(next.campaign.pursuitLevel, 3);
-    heat.dispatch('click', { target: target('[data-heat-trigger]', { dataset: { heatTrigger: '1' } }) });
+    assert.match(heat.innerHTML, /Quarter 1 trigger scale/);
+    assert.match(heat.innerHTML, /H1 · 9/);
+    assert.doesNotMatch(heat.innerHTML, /data-heat-trigger/);
+    for (let index = 0; index < 9; index += 1) {
+      heat.dispatch('click', { target: target('[data-heat-scale-delta]', { dataset: { heatScaleDelta: '1' } }) });
+    }
     next = latestState();
+    assert.equal(next.campaign.heat.scale, 9);
     assert.equal(next.campaign.heat.triggered, 1);
     assert.equal(next.campaign.quarter.number, 1);
     assert.equal(next.campaign.pursuitLevel, 3);
+    assert.match(heat.innerHTML, /Active · persistent/);
     heat.dispatch('click', { target: target('[data-heat-interaction]', { dataset: { heatInteraction: 'christmas-lights' } }) });
     next = latestState();
     assert.ok(next.campaign.heat.usedInteractions.includes('1:christmas-lights'));
@@ -620,6 +627,14 @@ test('campaign deck keeps quarter, Heat, and Pursuit controls visible and indepe
     assert.equal(next.campaign.pursuitLevel, 3);
     assert.match(heat.innerHTML, /Used this quarter/);
     assert.match(heat.innerHTML, /Recent interactions/);
+    quarter.dispatch('click', { target: target('[data-quarter-action]') });
+    next = latestState();
+    assert.equal(next.campaign.quarter.number, 2);
+    assert.equal(next.campaign.heat.scale, 0);
+    assert.equal(next.campaign.heat.triggered, 1);
+    assert.match(heat.innerHTML, /H1 · 6/);
+    assert.match(heat.innerHTML, /H2 · 9/);
+    assert.match(heat.innerHTML, /Active · persistent/);
   });
 });
 
