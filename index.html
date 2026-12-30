@@ -42,53 +42,6 @@
             </div>
             <nav class="location-list" id="location-list" aria-label="Map locations"></nav>
           </section>
-
-          <section class="panel-section quarter-section">
-            <div id="quarter-panel"></div>
-          </section>
-
-          <section class="panel-section campaign-section">
-            <div class="section-heading">
-              <div>
-                <p class="eyebrow">Four quarters · Two hours</p>
-                <h2>Campaign</h2>
-              </div>
-            </div>
-            <div id="campaign-panel" class="campaign-panel"></div>
-          </section>
-
-          <section class="panel-section urge-section">
-            <div id="urge-panel"></div>
-          </section>
-
-          <section class="panel-section countdown-section" id="countdown-card">
-            <div class="section-heading compact">
-              <div>
-                <p class="eyebrow">Real-time pressure</p>
-                <h2>Countdown</h2>
-              </div>
-              <span class="timer-state" id="countdown-state">Paused</span>
-            </div>
-            <strong class="timer-display" id="countdown-display">05:00</strong>
-            <p class="countdown-label" id="countdown-label">5 minutes · General purpose timer</p>
-            <div class="countdown-presets" role="group" aria-label="Countdown presets">
-              <button type="button" data-countdown-preset="1800">30 min</button>
-              <button type="button" data-countdown-preset="300">5 min</button>
-            </div>
-            <div class="timer-actions">
-              <button class="button secondary" id="countdown-toggle" type="button" aria-pressed="false">Start countdown</button>
-              <button class="button quiet" id="countdown-reset" type="button">Reset</button>
-            </div>
-          </section>
-
-          <details class="panel-section session-details" id="timer-card">
-            <summary>Session elapsed <span id="timer-state">Paused</span></summary>
-            <strong class="session-display" id="timer-display">00:00</strong>
-            <div class="timer-actions">
-              <button class="button secondary" id="timer-toggle" type="button" aria-pressed="false">Start</button>
-              <button class="button quiet" id="timer-reset" type="button">Reset</button>
-            </div>
-          </details>
         </aside>
 
         <section class="table-area" aria-label="Interactive game table">
@@ -133,11 +86,6 @@
             <span><i class="legend-dot npc"></i>NPCs</span>
             <span class="legend-tip">Right-click: stat block · Arrow keys: move · V: player view</span>
           </div>
-
-          <section class="panel-section entry-panel dm-only" id="entry-panel" aria-label="Entry and unlocking workflow"></section>
-
-          <section class="panel-section location-world-panel dm-only" id="location-world-panel" aria-label="Location world and DM prompts"></section>
-
         </section>
 
         <aside class="sidebar right-sidebar dm-only">
@@ -167,6 +115,68 @@
             <button class="button primary full-width" id="add-token-open" type="button">Add custom creature</button>
           </section>
         </aside>
+
+        <section class="campaign-deck dm-only" aria-label="Two-hour campaign pressure">
+          <section class="panel-section quarter-section">
+            <div id="quarter-panel"></div>
+          </section>
+          <section class="panel-section pursuit-section">
+            <div id="pursuit-panel"></div>
+          </section>
+          <section class="panel-section heat-section">
+            <div id="heat-panel"></div>
+          </section>
+        </section>
+
+        <section class="tools-deck dm-only" aria-label="Campaign tools and timers">
+          <section class="panel-section campaign-section">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Setup · objectives · random tables</p>
+                <h2>Campaign tools</h2>
+              </div>
+            </div>
+            <div id="campaign-panel" class="campaign-panel"></div>
+          </section>
+
+          <section class="panel-section urge-section">
+            <div id="urge-panel"></div>
+          </section>
+
+          <section class="panel-section countdown-section" id="countdown-card">
+            <div class="section-heading compact">
+              <div>
+                <p class="eyebrow">Real-time pressure</p>
+                <h2>Countdown</h2>
+              </div>
+              <span class="timer-state" id="countdown-state">Paused</span>
+            </div>
+            <strong class="timer-display" id="countdown-display">05:00</strong>
+            <p class="countdown-label" id="countdown-label">5 minutes · General purpose timer</p>
+            <div class="countdown-presets" role="group" aria-label="Countdown presets">
+              <button type="button" data-countdown-preset="1800">30 min</button>
+              <button type="button" data-countdown-preset="300">5 min</button>
+            </div>
+            <div class="timer-actions">
+              <button class="button secondary" id="countdown-toggle" type="button" aria-pressed="false">Start countdown</button>
+              <button class="button quiet" id="countdown-reset" type="button">Reset</button>
+            </div>
+          </section>
+
+          <details class="panel-section session-details" id="timer-card">
+            <summary>Session elapsed <span id="timer-state">Paused</span></summary>
+            <strong class="session-display" id="timer-display">00:00</strong>
+            <div class="timer-actions">
+              <button class="button secondary" id="timer-toggle" type="button" aria-pressed="false">Start</button>
+              <button class="button quiet" id="timer-reset" type="button">Reset</button>
+            </div>
+          </details>
+        </section>
+
+        <section class="workbench dm-only" aria-label="Location DM workbench">
+          <section class="panel-section entry-panel" id="entry-panel" aria-label="Entry and unlocking workflow"></section>
+          <section class="panel-section location-world-panel" id="location-world-panel" aria-label="Location world and DM prompts"></section>
+        </section>
       </main>
 
       <footer class="app-footer dm-only">

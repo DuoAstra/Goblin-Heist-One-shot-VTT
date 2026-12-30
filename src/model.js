@@ -10,6 +10,7 @@ import {
   REQUIRED_COZIES,
   SPECIAL_COZY_OPTIONS,
   SPECIAL_EVENTS,
+  WAKE_CHECK_MODIFIER,
   WEATHER,
   WORLD_ATMOSPHERE_PROMPTS,
   WORLD_CONTENT_PROMPTS,
@@ -628,31 +629,29 @@ export function setTokenSleep(state, tokenId, sleeping, mapId = state.currentMap
   });
 }
 
-export function rollStealthCheck(state, residentId, actorId = null, random = Math.random, mapId = state.currentMapId) {
+export function locationStealthDc(state, mapId = state.currentMapId) {
+  const map = state.maps[mapId];
+  const location = state.campaign.locations[mapId];
+  const residents = location?.residents ?? map.tokens.filter((token) => token.role === 'resident').length;
+  return 10 + Math.max(0, Math.min(99, residents));
+}
+
+export function rollStealthCheck(state, residentId, random = Math.random, mapId = state.currentMapId) {
   const definition = getMapDefinition(mapId);
   const map = state.maps[mapId];
   if (!definition.parent) throw new Error('Resident stealth checks are available inside buildings.');
   const resident = map.tokens.find((token) => token.id === residentId && token.kind !== 'player');
   if (!resident) throw new Error('That resident is not on this map.');
   if (!resident.sleeping) throw new Error(`${resident.name} is already awake.`);
-  const actors = mapId === state.currentMapId ? map.tokens : [...(state.maps[state.currentMapId]?.tokens ?? []), ...map.tokens];
-  const actor = actorId
-    ? actors.find((token) => token.id === actorId && token.kind === 'player')
-    : actors.find((token) => token.kind === 'player');
-  if (!actor) throw new Error('Select a goblin for the stealth check.');
   const location = state.campaign.locations[mapId];
-  const residents = location?.residents ?? map.tokens.filter((token) => token.kind !== 'player' && token.sleeping).length;
-  const dc = 10 + Math.max(0, Math.min(99, residents));
-  const modifier = Number.isInteger(actor.stealth) ? actor.stealth : getCharacterTemplate(actor.templateId)?.stealth ?? 0;
+  const dc = locationStealthDc(state, mapId);
   const roll = Math.floor(random() * 20) + 1;
-  const total = roll + modifier;
+  const total = roll + WAKE_CHECK_MODIFIER;
   const lastStealthCheck = {
-    actorId: actor.id,
     residentId: resident.id,
-    actorName: actor.name,
     residentName: resident.name,
     roll,
-    modifier,
+    modifier: WAKE_CHECK_MODIFIER,
     total,
     dc,
     success: total >= dc,
@@ -972,6 +971,7 @@ function residentDetails(name, options = {}) {
   return {
     name,
     kind: 'npc',
+    templateId: 'villager',
     maxHp: 11,
     color: '#d7aa5b',
     ac: 12,
@@ -984,13 +984,48 @@ function residentDetails(name, options = {}) {
   };
 }
 
+function openBedCell(definition, tokens, roomId = null) {
+  const occupied = new Set(tokens.map((token) => cellKey(token.x, token.y)));
+  const room = definition.doorRooms.find((candidate) => candidate.id === roomId);
+  const blocked = new Set([
+    ...definition.doorRooms.map((candidate) => cellKey(candidate.door.x, candidate.door.y)),
+    ...(definition.magicItem ? [cellKey(definition.magicItem.x, definition.magicItem.y)] : []),
+  ]);
+  for (const exit of definition.exits) {
+    for (let y = exit.y; y < exit.y + exit.height; y += 1) {
+      for (let x = exit.x; x < exit.x + exit.width; x += 1) blocked.add(cellKey(x, y));
+    }
+  }
+  for (const feature of definition.features) {
+    if (feature.type !== 'rect' || !/bed/i.test(feature.label)) continue;
+    for (let y = feature.y; y < feature.y + feature.height; y += 1) {
+      for (let x = feature.x; x < feature.x + feature.width; x += 1) {
+        if (room && (x < room.x || x >= room.x + room.width || y < room.y || y >= room.y + room.height)) continue;
+        const key = cellKey(x, y);
+        if (!occupied.has(key) && !blocked.has(key)) return { x, y };
+      }
+    }
+  }
+  return null;
+}
+
 function replaceResidents(state, mapId, residents) {
   const currentMapId = state.currentMapId;
   const map = state.maps[mapId];
+  const definition = getMapDefinition(mapId);
   let next = updateMap(state, mapId, { tokens: map.tokens.filter((token) => token.role !== 'resident') });
   if (currentMapId !== mapId) next = { ...next, currentMapId: mapId };
   for (const resident of residents) {
-    next = addToken(next, { ...resident, role: 'resident', includeRooms: Boolean(resident.roomId), roomId: resident.roomId ?? null }).state;
+    const position = resident.sleeping && resident.templateId === 'villager'
+      ? openBedCell(definition, next.maps[mapId].tokens, resident.roomId ?? null)
+      : null;
+    next = addToken(next, {
+      ...resident,
+      ...(position ? { position } : {}),
+      role: 'resident',
+      includeRooms: Boolean(resident.roomId || position),
+      roomId: resident.roomId ?? null,
+    }).state;
   }
   return currentMapId === mapId ? next : { ...next, currentMapId };
 }
@@ -1057,7 +1092,7 @@ export function rollLocation(state, mapId = state.currentMapId, random = Math.ra
     }));
     for (let index = 0; index < animalCount; index += 1) {
       residents.push(residentDetails(`Horse or mule ${index + 1}`, {
-        maxHp: 13, color: '#b8a98a', speed: 50, stealth: 0, ability: 'Stable horse or mule', sleeping: false,
+        templateId: null, maxHp: 13, color: '#b8a98a', speed: 50, stealth: 0, ability: 'Stable horse or mule', sleeping: false,
       }));
     }
     if (stableHand) residents.push(residentDetails('Stable hand', { sleeping: false, ability: 'Villager · Working late · Brightly lit stable' }));
@@ -1508,14 +1543,12 @@ function normalizeUrge(urge, fallback) {
 }
 
 function normalizeStealthCheck(check) {
-  if (!check || typeof check.actorId !== 'string' || typeof check.residentId !== 'string' || !Number.isInteger(check.roll) || check.roll < 1 || check.roll > 20 || !Number.isInteger(check.modifier)) return null;
-  const modifier = Math.max(-5, Math.min(20, check.modifier));
+  if (!check || typeof check.residentId !== 'string' || !Number.isInteger(check.roll) || check.roll < 1 || check.roll > 20) return null;
+  const modifier = Number.isInteger(check.modifier) ? Math.max(-5, Math.min(20, check.modifier)) : WAKE_CHECK_MODIFIER;
   const total = check.roll + modifier;
   const dc = Number.isInteger(check.dc) ? Math.max(10, Math.min(109, check.dc)) : 10;
   return {
-    actorId: check.actorId.slice(0, 80),
     residentId: check.residentId.slice(0, 80),
-    actorName: String(check.actorName ?? 'Goblin').slice(0, 40),
     residentName: String(check.residentName ?? 'Resident').slice(0, 40),
     roll: check.roll,
     modifier,

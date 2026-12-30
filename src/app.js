@@ -13,6 +13,7 @@ import {
   ROOM_WORLD_DESCRIPTIONS,
   SANTA,
   SPECIAL_COZIES,
+  WAKE_CHECK_MODIFIER,
   WEATHER,
   getAdventurer,
   getMapDefinition,
@@ -38,6 +39,7 @@ import {
   elapsedSeconds,
   heatInteractionKey,
   interactHeat,
+  locationStealthDc,
   missUrge,
   moveToken,
   navigate,
@@ -93,6 +95,8 @@ const elements = {
   playerExit: document.querySelector('#player-exit'),
   locationList: document.querySelector('#location-list'),
   quarterPanel: document.querySelector('#quarter-panel'),
+  pursuitPanel: document.querySelector('#pursuit-panel'),
+  heatPanel: document.querySelector('#heat-panel'),
   campaignPanel: document.querySelector('#campaign-panel'),
   urgePanel: document.querySelector('#urge-panel'),
   entryPanel: document.querySelector('#entry-panel'),
@@ -668,8 +672,8 @@ function renderMap() {
     <svg class="game-map ${definition.fogMode === 'town' ? 'town-map' : 'room-map'} weather-${escapeHtml(state.campaign.weather)}" data-tool="${activeTool}" viewBox="0 0 ${MAP_DIMENSIONS.width} ${MAP_DIMENSIONS.height}" role="group" aria-label="${escapeHtml(definition.name)} interactive map">
       <defs>
         <pattern id="fog-pattern" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <rect width="12" height="12" fill="#070c11" fill-opacity=".74"/>
-          <path d="M0 0v12" stroke="#6f9f92" stroke-opacity=".14" stroke-width="3"/>
+          <rect width="12" height="12" fill="#03060a" fill-opacity=".94"/>
+          <path d="M0 0v12" stroke="#6f9f92" stroke-opacity=".08" stroke-width="3"/>
         </pattern>
       </defs>
       ${artwork}
@@ -780,11 +784,9 @@ function renderCharacterTemplates() {
 }
 
 function renderQuarter() {
-  const { quarter, heat, weather, inventory } = state.campaign;
+  const { quarter, weather } = state.campaign;
   const remaining = quarterRemaining(quarter);
   const live = Number.isFinite(quarter.startedAt) && !quarter.completed;
-  const openGroups = [...elements.quarterPanel.querySelectorAll('details')].map((group) => group.open);
-  const openAttribute = (index, fallback = false) => (openGroups[index] ?? fallback) ? ' open' : '';
   const actionLabel = quarter.completed
     ? 'Adventure complete'
     : !Number.isFinite(quarter.startedAt)
@@ -796,39 +798,105 @@ function renderQuarter() {
   const rolledWeather = quarter.weatherRoll ? getWeather(quarter.weatherRoll === 1 ? 'clear' : quarter.weatherRoll === 4 ? 'blizzard' : 'snowing') : null;
   const weatherOverride = rolledWeather && rolledWeather.id !== currentWeather.id;
   const canRestart = Number.isFinite(quarter.startedAt) || quarter.completed;
+  const quarters = [
+    { number: 1, time: '0–30 min', unlock: 'Heat 1', purpose: 'Initial suspicion' },
+    { number: 2, time: '30–60 min', unlock: 'Heat 2', purpose: 'Town mobilisation' },
+    { number: 3, time: '60–90 min', unlock: 'Heat 3', purpose: 'Festive warfare' },
+    { number: 4, time: '90–120 min', unlock: 'Final threshold', purpose: 'Adventurer pursuit' },
+  ];
+  const current = quarters[quarter.number - 1];
   elements.quarterPanel.innerHTML = `
-    <div class="section-heading compact">
-      <div><p class="eyebrow">Two-hour structure</p><h2>Adventure quarters</h2></div>
-      <span class="count-badge">Q${quarter.number} / 4</span>
+    <div class="section-heading quarter-heading">
+      <div><p class="eyebrow">Two-hour structure · four consecutive quarters</p><h2>Adventure quarters</h2></div>
+      <span class="count-badge">Q${quarter.number} / 4 · 30 min each</span>
     </div>
-    <div class="quarter-track">${[1, 2, 3, 4].map((number) => `<span class="${number < quarter.number || quarter.completed ? 'complete' : number === quarter.number ? 'active' : ''}">Q${number}</span>`).join('')}</div>
-    <strong class="quarter-time" id="quarter-time">${formatTime(remaining)}</strong>
-    <div class="weather-roll-card${quarter.weatherRoll ? ' rolled' : ''}">
-      <span class="weather-die" aria-hidden="true">${quarter.weatherRoll ?? '–'}</span>
-      <div><small>Current weather · d4 roll</small><strong>${escapeHtml(currentWeather.name)}</strong><p>${quarter.weatherRoll ? `Rolled ${quarter.weatherRoll} of 4 · d4 result: ${escapeHtml(rolledWeather.name)}${weatherOverride ? ' · Manual override' : ''}` : 'No roll yet · Begin the quarter to roll the d4'}</p></div>
+    <div class="quarter-track">${quarters.map((item) => `<span class="${item.number < quarter.number || quarter.completed ? 'complete' : item.number === quarter.number ? 'active' : ''}"><strong>Q${item.number}</strong><small>${item.time}</small><em>${item.unlock}</em></span>`).join('')}</div>
+    <div class="quarter-live-row">
+      <div class="quarter-clock"><small>Quarter ${quarter.number} remaining</small><strong class="quarter-time" id="quarter-time">${formatTime(remaining)}</strong><span>${quarter.completed ? 'Adventure complete' : live ? 'Timer running' : 'Timer not started'}</span></div>
+      <div class="weather-roll-card${quarter.weatherRoll ? ' rolled' : ''}">
+        <span class="weather-die" aria-hidden="true">${quarter.weatherRoll ?? '–'}</span>
+        <div><small>Current weather · d4 roll</small><strong>${escapeHtml(currentWeather.name)}</strong><p>${quarter.weatherRoll ? `Rolled ${quarter.weatherRoll} of 4 · d4 result: ${escapeHtml(rolledWeather.name)}${weatherOverride ? ' · Manual override' : ''}` : 'No roll yet · Begin the quarter to roll the d4'}</p></div>
+      </div>
     </div>
     <p class="weather-effect">${escapeHtml(currentWeather.effect)}</p>
-    <button class="button secondary full-width weather-reroll" type="button" data-reroll-weather${quarter.completed || !Number.isFinite(quarter.startedAt) ? ' disabled' : ''}>Re-roll weather d4</button>
-    <p class="rules-note">Re-rolling changes only weather and its d4 result · Timer, Heat, and pursuit stay unchanged.</p>
-    <button class="button secondary full-width" type="button" data-quarter-action${quarter.completed ? ' disabled' : ''}>${actionLabel}</button>
-    <p class="rules-note">Transitions roll weather and unlock thresholds. Unlocking never triggers Heat or pursuit automatically.</p>
+    <div class="quarter-actions">
+      <button class="button secondary weather-reroll" type="button" data-reroll-weather${quarter.completed || !Number.isFinite(quarter.startedAt) ? ' disabled' : ''}>Re-roll weather d4</button>
+      <button class="button primary" type="button" data-quarter-action${quarter.completed ? ' disabled' : ''}>${actionLabel}</button>
+    </div>
+    <p class="rules-note">Weather re-rolls change only weather. Transitions roll weather and unlock thresholds; unlocking never triggers Heat or pursuit automatically.</p>
+    <div class="quarter-purpose"><strong>Q${current.number} · ${escapeHtml(current.purpose)}</strong><span>${escapeHtml(current.unlock)} · ${escapeHtml(current.time)}</span></div>
     <div class="quarter-reset-actions">
       <button class="button quiet" type="button" data-restart-quarter${canRestart ? '' : ' disabled'}>Restart Q${quarter.number} timer</button>
       <button class="button quiet danger-quiet" type="button" data-reset-quarters>Reset quarters</button>
     </div>
     <p class="rules-note">Restart restores this quarter to 30:00. Reset returns to Quarter 1 and clears Heat, Urges, and household magic after confirmation.</p>
-    <details class="heat-details"${openAttribute(0, true)}>
-      <summary>Heat · ${heat.triggered} triggered / ${heat.unlocked} unlocked</summary>
-      <div class="heat-trigger-list">${[1, 2, 3].map((level) => {
-        const enabled = live && level === heat.triggered + 1 && level <= heat.unlocked;
-        return `<button type="button" data-heat-trigger="${level}" class="${heat.triggered >= level ? 'triggered' : ''}"${enabled ? '' : ' disabled'}>${heat.triggered >= level ? `Heat ${level} active` : `Trigger Heat ${level}`}</button>`;
-      }).join('')}</div>
-      ${quarter.number === 4 ? '<p class="rules-note">Final pursuit threshold unlocked · The adventurer is not automatically alerted.</p>' : ''}
-      ${heat.chaseActive ? '<p class="chase-note">Final pursuit active · The chase must stay in town with all Heat conditions active.</p>' : ''}
-    </details>
-    <details class="heat-details"${openAttribute(1)}>
-      <summary>Environmental conditions</summary>
-      <div class="heat-condition-list">${HEAT_CONDITIONS.map((condition) => {
+  `;
+}
+
+function renderPursuit() {
+  const campaign = state.campaign;
+  const adventurer = getAdventurer(campaign.adventurerId);
+  const threshold = pursuitThreshold(state);
+  const level = campaign.pursuitLevel;
+  const remaining = Math.max(0, threshold - level);
+  const openGroups = [...elements.pursuitPanel.querySelectorAll('details')].map((group) => group.open);
+  const mechanicsOpen = (openGroups[0] ?? true) ? ' open' : '';
+  const status = campaign.heat.chaseActive
+    ? 'Town chase active'
+    : level >= threshold
+      ? 'Threshold reached'
+      : `${remaining} to threshold`;
+  elements.pursuitPanel.innerHTML = `
+    <div class="section-heading pursuit-heading">
+      <div><p class="eyebrow">Adventurer pursuit · PDF mechanics</p><h2>${escapeHtml(adventurer.name)}</h2></div>
+      <span class="pursuit-status${level >= threshold ? ' danger' : ''}">${escapeHtml(status)}</span>
+    </div>
+    <div class="pursuit-main">
+      <div class="pursuit-level"><small>Pursuit level / threshold</small><strong class="${level >= threshold ? 'threshold-reached' : ''}">${level}<span> / ${threshold}</span></strong><div class="pursuit-meter" aria-label="Pursuit ${level} of ${threshold}">${Array.from({ length: threshold }, (_, index) => `<span class="${index < level ? 'active' : ''}"></span>`).join('')}</div></div>
+      <div class="pursuit-editor"><span>Adjust the shared level</span><div><button type="button" data-pursuit-delta="-1"${level === 0 ? ' disabled' : ''} aria-label="Decrease pursuit by 1">−1</button><button type="button" data-pursuit-delta="1" aria-label="Increase pursuit by 1">+1</button></div></div>
+    </div>
+    <label class="compact-field">Adventurer<select data-campaign-field="adventurer">${ADVENTURERS.map((item) => `<option value="${item.id}"${item.id === adventurer.id ? ' selected' : ''}>${escapeHtml(item.name)} · ${escapeHtml(item.role)} · threshold ${item.threshold}</option>`).join('')}</select></label>
+    <p class="rules-note">Base threshold ${adventurer.threshold}${campaign.quarter.number === 4 ? ` · Quarter 4 lowers it to ${threshold}` : ''}. Pursuit starts at 2; reaching threshold grants one preparation round before confrontation.</p>
+    <button class="button secondary full-width" type="button" data-place-adventurer>Place ${escapeHtml(adventurer.name)} on this map</button>
+    ${campaign.heat.chaseActive ? `<div class="pursuit-action-callout danger"><strong>Final town pursuit active</strong><p>All triggered Heat remains as terrain and obstacles. Resolve the confrontation when the table is finished.</p><button class="button danger full-width" type="button" data-resolve-pursuit>Resolve confrontation · Pursuit −${campaign.adventurerId === 'elyn' ? 1 : 2}</button></div>` : campaign.quarter.number === 4 ? `<div class="pursuit-action-callout"><button class="button primary full-width" type="button" data-trigger-final-pursuit${level < threshold ? ' disabled' : ''}>Trigger final town pursuit</button><p class="rules-note">Quarter 4 does not auto-alert. Further pursuit at or above ${threshold} can trigger the chase; it always stays in town.</p></div>` : level >= threshold ? '<p class="threshold-note">Threshold reached · Prepare for confrontation. Resolve it to reduce pursuit.</p>' : ''}
+    <div class="pursuit-pdf-rules">
+      <h3>Pursuit rules to run at the table</h3>
+      <div class="pursuit-rule-grid">
+        <p><strong>Increase +1</strong>Every 30 real-world minutes, combat, a noticing villager alerting the adventurer, or failed outdoor group stealth.</p>
+        <p><strong>Reduce −1</strong>Cover tracks with Survival, spend 10 minutes indoors unnoticed, or split into groups. At 0 the trail is lost until new attention.</p>
+        <p><strong>After confrontation</strong>Reduce Pursuit by 2, or by 1 for Elyn when no goblin is captured. A chase also ends early below threshold.</p>
+        <p><strong>During a chase</strong>Thrown gubbins or cozies slow movement by 10 ft. At 0 speed or 35+ ft away, group Stealth vs passive Perception can end the chase.</p>
+      </div>
+      <p class="rules-note">PDF reference for DM adjudication · Split groups keep separate Pursuit Levels at the table.</p>
+    </div>
+    <details class="adventurer-mechanics"${mechanicsOpen}><summary>${escapeHtml(adventurer.name)} · full PDF mechanics</summary><p>${escapeHtml(adventurer.mechanics)}</p></details>
+  `;
+}
+
+function renderHeat() {
+  const { heat, quarter, inventory } = state.campaign;
+  const live = Number.isFinite(quarter.startedAt) && !quarter.completed;
+  const levels = [
+    { level: 1, title: 'Suspicion', purpose: 'Lights, watchers, dogs, and snowballs' },
+    { level: 2, title: 'Mobilisation', purpose: 'Spud guns, barricades, patrols, and forts' },
+    { level: 3, title: 'Christmas warfare', purpose: 'Artillery, searchlights, reindeer, and crowds' },
+  ];
+  elements.heatPanel.innerHTML = `
+    <div class="section-heading heat-heading">
+      <div><p class="eyebrow">Persistent environmental escalation</p><h2>Town Heat</h2></div>
+      <span class="count-badge">Heat ${heat.triggered} / 3 · ${heat.unlocked} unlocked</span>
+    </div>
+    <p class="heat-intro"><strong>Unlocked is not triggered.</strong> Quarters unlock thresholds; you or gameplay trigger them. Conditions accumulate and persist for the rest of the adventure. Each condition offers one creative interaction per quarter.</p>
+    <div class="heat-trigger-list">${levels.map((item) => {
+      const enabled = live && item.level === heat.triggered + 1 && item.level <= heat.unlocked;
+      const active = heat.triggered >= item.level;
+      return `<button type="button" data-heat-trigger="${item.level}" class="${active ? 'triggered' : ''}"${enabled ? '' : ' disabled'}><strong>Heat ${item.level} · ${escapeHtml(item.title)}</strong><small>Quarter ${item.level} · ${active ? 'Active and persistent' : enabled ? 'Ready to trigger' : 'Locked or already passed'}</small><span>${active ? `Heat ${item.level} active` : `Trigger Heat ${item.level}`}</span></button>`;
+    }).join('')}</div>
+    ${quarter.number === 4 ? '<p class="rules-note final-threshold-note">Final pursuit threshold unlocked · The adventurer is not automatically alerted. The pursuit panel controls the town chase.</p>' : ''}
+    ${heat.chaseActive ? '<p class="chase-note">Final pursuit active · The chase must stay in town with every triggered Heat condition active.</p>' : ''}
+    <div class="heat-level-grid">${levels.map((item) => {
+      const conditions = HEAT_CONDITIONS.filter((condition) => condition.level === item.level);
+      return `<section class="heat-level-column heat-level-${item.level}"><header><span>H${item.level}</span><div><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.purpose)}</small></div></header><div class="heat-condition-list">${conditions.map((condition) => {
         const unlocked = condition.level <= heat.unlocked;
         const active = condition.level <= heat.triggered;
         const used = heat.usedInteractions.includes(heatInteractionKey(state, condition.id));
@@ -838,10 +906,9 @@ function renderQuarter() {
           ${active ? `<button type="button" data-heat-interaction="${escapeHtml(condition.id)}"${used || quarter.completed ? ' disabled' : ''}>${quarter.completed ? 'Adventure complete' : used ? 'Used this quarter' : escapeHtml(condition.interactionLabel)}</button>` : `<small>${unlocked ? 'Unlocked · Trigger Heat separately' : `Unlocks in Quarter ${condition.level}`}</small>`}
           </div>
         </div>`;
-      }).join('')}</div>
-    </details>
-    ${inventory.length ? `<div class="heat-inventory"><strong>Improvised loot</strong><p>${escapeHtml(inventory.join(' · '))}</p></div>` : ''}
-    ${heat.interactionLog.length ? `<div class="interaction-log">${heat.interactionLog.slice(0, 3).map((entry) => `<p>${escapeHtml(entry.text)}</p>`).join('')}</div>` : ''}
+      }).join('')}</div></section>`;
+    }).join('')}</div>
+    ${inventory.length || heat.interactionLog.length ? `<div class="heat-footer">${inventory.length ? `<div class="heat-inventory"><strong>Improvised loot</strong><p>${escapeHtml(inventory.join(' · '))}</p></div>` : ''}${heat.interactionLog.length ? `<div class="interaction-log"><strong>Recent interactions</strong>${heat.interactionLog.slice(0, 4).map((entry) => `<p>${escapeHtml(entry.text)}</p>`).join('')}</div>` : ''}</div>` : ''}
   `;
 }
 
@@ -882,22 +949,16 @@ function renderClocks() {
 
 function renderCampaign() {
   const weather = getWeather(state.campaign.weather);
-  const adventurer = getAdventurer(state.campaign.adventurerId);
-  const threshold = pursuitThreshold(state);
   const campaign = state.campaign;
   const lastGubbin = campaign.lastGubbin ? GUBBINS[campaign.lastGubbin - 1] : null;
   const openGroups = [...elements.campaignPanel.querySelectorAll('details')].map((group) => group.open);
   const openAttribute = (index, fallback = false) => (openGroups[index] ?? fallback) ? ' open' : '';
   elements.campaignPanel.innerHTML = `
     <details class="campaign-group"${openAttribute(0, true)}>
-      <summary>Setup & pursuit</summary>
+      <summary>Setup & weather</summary>
       <label class="compact-field">Weather<select data-campaign-field="weather">${WEATHER.map((item) => `<option value="${item.id}"${item.id === weather.id ? ' selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}</select></label>
       <p class="rules-note">${escapeHtml(weather.effect)}</p>
-      <label class="compact-field">Adventurer<select data-campaign-field="adventurer">${ADVENTURERS.map((item) => `<option value="${item.id}"${item.id === adventurer.id ? ' selected' : ''}>${escapeHtml(item.name)} · ${escapeHtml(item.role)}</option>`).join('')}</select></label>
-      <p class="rules-note">Pursuit threshold ${threshold}${campaign.quarter.number === 4 ? ` · Lowered from ${adventurer.threshold}` : ''} · ${escapeHtml(adventurer.ability)}</p>
-      <button class="button secondary full-width" type="button" data-place-adventurer>Place ${escapeHtml(adventurer.name)} on this map</button>
-      <div class="pursuit-editor"><span>Pursuit level</span><div><button type="button" data-pursuit-delta="-1"${campaign.pursuitLevel === 0 ? ' disabled' : ''}>−</button><strong class="${campaign.pursuitLevel >= threshold ? 'threshold-reached' : ''}">${campaign.pursuitLevel} / ${threshold}</strong><button type="button" data-pursuit-delta="1">+</button></div></div>
-      ${campaign.heat.chaseActive ? `<p class="chase-note">Final pursuit is active through town.</p><button class="button secondary full-width" type="button" data-resolve-pursuit>Resolve confrontation · Pursuit −${campaign.adventurerId === 'elyn' ? 1 : 2}</button>` : campaign.quarter.number === 4 ? `<button class="button secondary full-width" type="button" data-trigger-final-pursuit${campaign.pursuitLevel < threshold ? ' disabled' : ''}>Trigger final town pursuit</button><p class="rules-note">Quarter 4 does not auto-alert · Further pursuit at or above ${threshold} triggers the chase.</p>` : campaign.pursuitLevel >= threshold ? '<p class="threshold-note">Threshold reached · Prepare for confrontation.</p>' : ''}
+      <p class="rules-note">Adventurer selection, Pursuit, thresholds, and chase controls are in the dedicated Pursuit panel above.</p>
     </details>
     <details class="campaign-group"${openAttribute(1)}>
       <summary>Cozy heist</summary>
@@ -981,7 +1042,7 @@ function renderEntry() {
     const check = location.lastEntryCheck;
     body = `
       <div class="entry-defense-summary">
-        <div><span>Defense / stealth</span><strong>DC ${location.defenseDc ?? '—'} / ${location.residents === null ? '—' : 10 + location.residents}</strong><small>${location.defenseRolls.length ? escapeHtml(defenseRollText(location.defenseRolls, definition.rules.defense)) : escapeHtml(definition.rules.defense.label)} · Generate also rolls residents and any separate tavern-room defenses.</small></div>
+        <div><span>Defense / wake-check DC</span><strong>DC ${location.defenseDc ?? '—'} / ${locationStealthDc(state, definition.id)}</strong><small>${location.defenseRolls.length ? escapeHtml(defenseRollText(location.defenseRolls, definition.rules.defense)) : escapeHtml(definition.rules.defense.label)} · Generate also rolls residents and any separate tavern-room defenses. Wake checks use a generic group d20 + ${WAKE_CHECK_MODIFIER}.</small></div>
         <button class="button secondary" type="button" data-entry-roll-location${location.defenseDc !== null ? ' disabled' : ''}>${location.defenseDc === null ? 'Generate DC(s)' : 'DCs generated'}</button>
       </div>
       <div class="entry-manual-grid">
@@ -1048,8 +1109,8 @@ function npcWorldCard(token, definition, location) {
     <div class="world-stat-line"><span>HP ${token.hp}/${token.maxHp}</span><span>AC ${token.ac ?? '—'}</span><span>Speed ${token.speed ?? '—'}</span><span>Stealth ${token.stealth >= 0 ? '+' : ''}${token.stealth ?? 0}</span></div>
     <p class="npc-ability-prose">${escapeHtml(token.ability || 'No special abilities recorded.')}</p>
     ${worldEditing ? `<label class="npc-notes-editor"><span>Appearance, mannerism, quote & secret</span><textarea rows="3" data-npc-notes="${escapeHtml(token.id)}">${escapeHtml(token.notes ?? '')}</textarea></label>` : `<p class="npc-prose-notes">${escapeHtml(notes || 'No additional personality notes recorded.')}</p>`}
-    ${check ? `<p class="npc-stealth-result ${check.success ? 'success' : 'failure'}">${escapeHtml(check.actorName)} rolled ${check.total} vs DC ${check.dc} · ${check.success ? 'Success' : 'Failure'} · ${escapeHtml(check.residentName)} remains asleep unless you wake them.</p>` : ''}
-    ${definition.parent ? `<div class="npc-actions"><button class="text-button" type="button" data-sleep-toggle="${escapeHtml(token.id)}">${token.sleeping ? 'Wake at DM discretion' : 'Put to sleep'}</button>${token.sleeping ? `<button class="text-button" type="button" data-stealth-resident="${escapeHtml(token.id)}">Stealth d20</button>` : ''}</div>` : ''}
+    ${check ? `<p class="npc-stealth-result ${check.success ? 'success' : 'failure'}">Group d20 ${check.roll} + ${check.modifier} = ${check.total} vs DC ${check.dc} · ${check.success ? 'Success' : 'Failure'} · ${escapeHtml(check.residentName)} remains asleep unless you wake them.</p>` : ''}
+    ${definition.parent ? `<div class="npc-actions"><button class="text-button" type="button" data-sleep-toggle="${escapeHtml(token.id)}">${token.sleeping ? 'Wake at DM discretion' : 'Put to sleep'}</button>${token.sleeping ? `<button class="text-button" type="button" data-stealth-resident="${escapeHtml(token.id)}">Roll wake check · DC ${locationStealthDc(state, definition.id)}</button>` : ''}</div>` : ''}
   </article>`;
 }
 
@@ -1140,6 +1201,7 @@ function renderWorld() {
       <div class="world-actions">${openMapButton}${editButton}</div>
       ${worldEditing ? `<label class="world-description-field"><span>Read-aloud overview & atmosphere</span><textarea rows="4" data-world-field="description">${escapeHtml(world.description)}</textarea></label>` : `<p class="world-description">${escapeHtml(world.description)}</p>`}
       <div class="world-magic-line"><span><strong>Household magic:</strong> ${escapeHtml(definition.magicItem.name)} · ${escapeHtml(magic.status)}</span><button class="text-button" type="button" data-world-open-magic="${escapeHtml(definition.id)}">${magic.status === 'found' ? 'Reread' : 'DM preview'}</button></div>
+      <p class="rules-note wake-rules"><strong>Wake checks:</strong> one button rolls a generic group d20 + ${WAKE_CHECK_MODIFIER} against the PDF location DC of 10 + residents (currently DC ${locationStealthDc(state, definition.id)}). No goblin is selected. Across typical 1–6-resident rooms, about one in three checks fails. Success or failure never wakes anyone automatically; waking remains your decision.</p>
       <details class="world-details"${openAttribute(0, true)}><summary>Cozies & exact locations · ${LOCATION_COZIES[definition.id]?.length ?? 0} known</summary>${renderCozySection(definition, location)}</details>
       <details class="world-details"${openAttribute(1, true)}><summary>Rooms, items & NPCs · ${roomAreas(definition).length} spaces</summary><div class="room-prose-grid">${roomAreas(definition).map((area) => renderRoomCard(definition, area, world, runtime, location)).join('')}</div></details>
       <details class="world-details"${openAttribute(2, true)}><summary>Booby traps · ${traps.length}</summary><p class="trap-marker-note">Numbered DM-map outlines cover exactly 4 × 4 grid squares. Players and watch-only displays never see them, and movement never triggers them automatically.</p><div class="trap-prose-grid">${traps.map((item) => worldContentCard(item, definition)).join('')}</div></details>
@@ -1269,6 +1331,8 @@ function render() {
   renderRoster();
   renderCharacterTemplates();
   renderQuarter();
+  renderPursuit();
+  renderHeat();
   renderCampaign();
   renderUrge();
   renderEntry();
@@ -1646,6 +1710,7 @@ elements.characterTemplates.addEventListener('click', (event) => {
 });
 
 elements.quarterPanel.addEventListener('click', (event) => {
+  if (watchOnly || !state.dmMode) return;
   if (event.target.closest('[data-reroll-weather]')) {
     try {
       const next = rollWeather(state);
@@ -1672,6 +1737,10 @@ elements.quarterPanel.addEventListener('click', (event) => {
     transitionQuarter();
     return;
   }
+});
+
+elements.heatPanel.addEventListener('click', (event) => {
+  if (watchOnly || !state.dmMode) return;
   const heatButton = event.target.closest('[data-heat-trigger]');
   if (heatButton) {
     const level = Number(heatButton.dataset.heatTrigger);
@@ -1687,6 +1756,7 @@ elements.quarterPanel.addEventListener('click', (event) => {
 });
 
 elements.urgePanel.addEventListener('click', (event) => {
+  if (watchOnly || !state.dmMode) return;
   if (event.target.closest('[data-satisfy-urge]')) {
     try {
       commit(satisfyUrge(state), 'Goblin Urge satisfied · The shared ability-check penalty is reset.');
@@ -1704,7 +1774,19 @@ elements.urgePanel.addEventListener('click', (event) => {
   }
 });
 
+elements.pursuitPanel.addEventListener('change', (event) => {
+  if (watchOnly || !state.dmMode) return;
+  const field = event.target.closest('[data-campaign-field="adventurer"]');
+  if (!field) return;
+  try {
+    commit(setAdventurer(state, field.value));
+  } catch (error) {
+    showToast(error.message);
+  }
+});
+
 elements.campaignPanel.addEventListener('change', (event) => {
+  if (watchOnly || !state.dmMode) return;
   const field = event.target.closest('[data-campaign-field]');
   if (field) {
     try {
@@ -1738,7 +1820,8 @@ elements.campaignPanel.addEventListener('change', (event) => {
   }
 });
 
-elements.campaignPanel.addEventListener('click', (event) => {
+elements.pursuitPanel.addEventListener('click', (event) => {
+  if (watchOnly || !state.dmMode) return;
   const place = event.target.closest('[data-place-adventurer]');
   if (place) {
     placeCampaignCharacter(state.campaign.adventurerId, true);
@@ -1763,10 +1846,11 @@ elements.campaignPanel.addEventListener('click', (event) => {
     return;
   }
   const pursuit = event.target.closest('[data-pursuit-delta]');
-  if (pursuit) {
-    changePursuit(Number(pursuit.dataset.pursuitDelta));
-    return;
-  }
+  if (pursuit) changePursuit(Number(pursuit.dataset.pursuitDelta));
+});
+
+elements.campaignPanel.addEventListener('click', (event) => {
+  if (watchOnly || !state.dmMode) return;
   if (event.target.closest('[data-roll-cozies]')) {
     commit(rollSpecialCozies(state), 'Three special cozies rolled.');
     return;
@@ -1933,10 +2017,9 @@ elements.worldPanel.addEventListener('click', (event) => {
     }
     const stealthButton = event.target.closest('[data-stealth-resident]');
     if (stealthButton) {
-      const actor = focusedActor();
-      const next = rollStealthCheck(state, stealthButton.dataset.stealthResident, actor?.id ?? null, Math.random, mapId);
+      const next = rollStealthCheck(state, stealthButton.dataset.stealthResident, Math.random, mapId);
       const check = next.campaign.locations[mapId].lastStealthCheck;
-      commit(next, `${check.actorName} · stealth ${check.total} vs DC ${check.dc} · ${check.success ? 'Success' : 'Failure'} · ${check.residentName} remains asleep unless you wake them.`);
+      commit(next, `Group wake check · d20 ${check.roll} + ${check.modifier} = ${check.total} vs DC ${check.dc} · ${check.success ? 'Success' : 'Failure'} · ${check.residentName} remains asleep unless you wake them.`);
       return;
     }
     const sleepButton = event.target.closest('[data-sleep-toggle]');

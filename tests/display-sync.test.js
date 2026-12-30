@@ -410,6 +410,9 @@ test('watch mode renders newer DM state, rejects stale state, and never writes o
     const mapHtml = document.querySelector('#map-container').innerHTML;
     assert.doesNotMatch(mapHtml, /data-trap-zone/);
     const quarterHtml = document.querySelector('#quarter-panel').innerHTML;
+    const pursuitHtml = document.querySelector('#pursuit-panel').innerHTML;
+    const heatHtml = document.querySelector('#heat-panel').innerHTML;
+    const campaignHtml = document.querySelector('#campaign-panel').innerHTML;
     const selectedHtml = document.querySelector('#selected-panel').innerHTML;
     const entryHtml = document.querySelector('#entry-panel').innerHTML;
     const worldHtml = document.querySelector('#location-world-panel').innerHTML;
@@ -444,11 +447,35 @@ test('watch mode renders newer DM state, rejects stale state, and never writes o
     document.querySelector('#entry-panel').dispatch('click', { target: dmTarget });
     document.querySelector('#location-world-panel').dispatch('change', { target: dmTarget });
     document.querySelector('#location-world-panel').dispatch('click', { target: dmTarget });
+    const campaignTarget = {
+      closest: (selector) => {
+        if (selector === '[data-quarter-action]' || selector === '[data-reroll-weather]') return { dataset: {} };
+        if (selector === '[data-heat-trigger]') return { dataset: { heatTrigger: '1' } };
+        if (selector === '[data-heat-interaction]') return { dataset: { heatInteraction: 'christmas-lights' } };
+        if (selector === '[data-pursuit-delta]') return { dataset: { pursuitDelta: '1' } };
+        if (selector === '[data-place-adventurer]' || selector === '[data-trigger-final-pursuit]' || selector === '[data-resolve-pursuit]') return { dataset: {} };
+        if (selector === '[data-campaign-field="adventurer"]') return { dataset: { campaignField: 'adventurer' }, value: 'shrike' };
+        if (selector === '[data-campaign-field]') return { dataset: { campaignField: 'weather' }, value: 'clear' };
+        if (selector === '[data-roll-cozies]' || selector === '[data-roll-gubbin]' || selector === '[data-roll-event]') return { dataset: { rollEvent: 'outdoor' } };
+        if (selector === '[data-satisfy-urge]' || selector === '[data-miss-urge]') return { dataset: {} };
+        return null;
+      },
+    };
+    document.querySelector('#quarter-panel').dispatch('click', { target: campaignTarget });
+    document.querySelector('#heat-panel').dispatch('click', { target: campaignTarget });
+    document.querySelector('#pursuit-panel').dispatch('change', { target: campaignTarget });
+    document.querySelector('#pursuit-panel').dispatch('click', { target: campaignTarget });
+    document.querySelector('#campaign-panel').dispatch('change', { target: campaignTarget });
+    document.querySelector('#campaign-panel').dispatch('click', { target: campaignTarget });
+    document.querySelector('#urge-panel').dispatch('click', { target: campaignTarget });
     assert.equal(document.querySelector('#token-inspector').open, false);
     assert.equal(intervals.length, 1);
     intervals[0]();
     assert.equal(document.querySelector('#map-container').innerHTML, mapHtml);
     assert.equal(document.querySelector('#quarter-panel').innerHTML, quarterHtml);
+    assert.equal(document.querySelector('#pursuit-panel').innerHTML, pursuitHtml);
+    assert.equal(document.querySelector('#heat-panel').innerHTML, heatHtml);
+    assert.equal(document.querySelector('#campaign-panel').innerHTML, campaignHtml);
     assert.equal(document.querySelector('#selected-panel').innerHTML, selectedHtml);
     assert.equal(document.querySelector('#entry-panel').innerHTML, entryHtml);
     assert.equal(document.querySelector('#location-world-panel').innerHTML, worldHtml);
@@ -536,6 +563,66 @@ test('player view hides magic until square entry then opens a found-only popup',
   });
 });
 
+test('campaign deck keeps quarter, Heat, and Pursuit controls visible and independent', async () => {
+  await withFakeBrowser({ savedState: createInitialState() }, async ({ storage, document }) => {
+    const quarter = document.querySelector('#quarter-panel');
+    const heat = document.querySelector('#heat-panel');
+    const pursuit = document.querySelector('#pursuit-panel');
+    const campaign = document.querySelector('#campaign-panel');
+    const latestState = () => JSON.parse(storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1).value).state;
+    const target = (selector, props = {}) => ({
+      closest: (candidate) => candidate === selector ? { dataset: {}, ...props } : null,
+    });
+    assert.match(quarter.innerHTML, /Two-hour structure · four consecutive quarters/);
+    assert.match(quarter.innerHTML, /90–120 min/);
+    assert.match(quarter.innerHTML, /Final threshold/);
+    assert.doesNotMatch(quarter.innerHTML, /data-heat-trigger/);
+    assert.match(heat.innerHTML, /Town Heat/);
+    assert.match(heat.innerHTML, /Unlocked is not triggered/);
+    assert.match(heat.innerHTML, /Conditions accumulate and persist/);
+    assert.equal((heat.innerHTML.match(/class="heat-symbol heat-/g) ?? []).length, 16);
+    assert.equal((heat.innerHTML.match(/class="heat-level-column heat-level-/g) ?? []).length, 3);
+    assert.match(pursuit.innerHTML, /Pursuit level \/ threshold/);
+    assert.match(pursuit.innerHTML, /2<span> \/ 8<\/span>/);
+    assert.match(pursuit.innerHTML, /Pursuit rules to run at the table/);
+    assert.match(pursuit.innerHTML, /Every 30 real-world minutes/);
+    assert.match(pursuit.innerHTML, /35\+ ft away/);
+    assert.match(pursuit.innerHTML, /full PDF mechanics/);
+    assert.doesNotMatch(campaign.innerHTML, /data-pursuit-delta|data-campaign-field="adventurer"/);
+    assert.match(campaign.innerHTML, /data-roll-cozies/);
+    assert.match(campaign.innerHTML, /data-campaign-field="weather"/);
+
+    pursuit.dispatch('click', { target: target('[data-pursuit-delta]', { dataset: { pursuitDelta: '1' } }) });
+    let next = latestState();
+    assert.equal(next.campaign.pursuitLevel, 3);
+    assert.equal(next.campaign.quarter.number, 1);
+    assert.equal(next.campaign.heat.triggered, 0);
+    pursuit.dispatch('change', { target: target('[data-campaign-field="adventurer"]', { dataset: { campaignField: 'adventurer' }, value: 'shrike' }) });
+    next = latestState();
+    assert.equal(next.campaign.adventurerId, 'shrike');
+    assert.equal(next.campaign.pursuitLevel, 3);
+    assert.match(pursuit.innerHTML, /threshold 6/);
+
+    quarter.dispatch('click', { target: target('[data-quarter-action]') });
+    next = latestState();
+    assert.ok(Number.isFinite(next.campaign.quarter.startedAt));
+    assert.equal(next.campaign.heat.unlocked, 1);
+    assert.equal(next.campaign.pursuitLevel, 3);
+    heat.dispatch('click', { target: target('[data-heat-trigger]', { dataset: { heatTrigger: '1' } }) });
+    next = latestState();
+    assert.equal(next.campaign.heat.triggered, 1);
+    assert.equal(next.campaign.quarter.number, 1);
+    assert.equal(next.campaign.pursuitLevel, 3);
+    heat.dispatch('click', { target: target('[data-heat-interaction]', { dataset: { heatInteraction: 'christmas-lights' } }) });
+    next = latestState();
+    assert.ok(next.campaign.heat.usedInteractions.includes('1:christmas-lights'));
+    assert.equal(next.campaign.heat.interactionLog[0].conditionId, 'christmas-lights');
+    assert.equal(next.campaign.pursuitLevel, 3);
+    assert.match(heat.innerHTML, /Used this quarter/);
+    assert.match(heat.innerHTML, /Recent interactions/);
+  });
+});
+
 test('world module generates special cozies with exact locations or a legitimate empty result', async () => {
   for (const [random, shouldFind] of [[0, true], [0.999999, false]]) {
     const originalRandom = Math.random;
@@ -607,7 +694,9 @@ test('clean world prose renders every building room, exact cozy square, and trap
       if (map.id === 'tavern') {
         assert.equal(roomCount, 6);
         assert.match(html, /Chapter 2 baseline content · App-defined exact placement/);
-        assert.match(html, /No NPCs currently recorded here\./);
+        assert.match(html, /Sleeping guest 1/);
+        assert.match(html, /Roll wake check · DC 15/);
+        assert.doesNotMatch(html, /No NPCs currently recorded here\./);
       }
     }
   });
@@ -633,22 +722,22 @@ test('below-map entry generates DCs and records physical goblin rolls from town'
     assert.ok(next.campaign.locations['general-store'].defenseDc >= 11 && next.campaign.locations['general-store'].defenseDc <= 22);
     assert.equal(next.campaign.locations['general-store'].unlocked, null);
     assert.match(panel.innerHTML, /DCs generated/);
-    panel.dispatch('change', { target: target('[data-entry-actor]', { value: 'town-sneako' }) });
+    panel.dispatch('change', { target: target('[data-entry-actor]', { value: 'town-sweet-baboo' }) });
     panel.dispatch('input', { target: target('[data-entry-roll]', { value: '20' }) });
     panel.dispatch('click', { target: target('[data-entry-record-roll]') });
     next = latestState();
     assert.equal(next.currentMapId, 'town');
     assert.equal(next.campaign.locations['general-store'].unlocked, true);
     assert.equal(next.campaign.locations['general-store'].lastEntryCheck.roll, 20);
-    assert.equal(next.campaign.locations['general-store'].lastEntryCheck.modifier, 7);
-    assert.equal(next.campaign.locations['general-store'].lastEntryCheck.total, 27);
+    assert.equal(next.campaign.locations['general-store'].lastEntryCheck.modifier, 2);
+    assert.equal(next.campaign.locations['general-store'].lastEntryCheck.total, 22);
     assert.equal(next.campaign.locations['general-store'].lastEntryCheck.manual, true);
 
     panel.dispatch('change', { target: target('[data-entry-map]', { value: 'tavern' }) });
     assert.match(panel.innerHTML, /DC 22/);
-    panel.dispatch('change', { target: target('[data-entry-actor]', { value: 'town-sneako' }) });
+    panel.dispatch('change', { target: target('[data-entry-actor]', { value: 'town-sweet-baboo' }) });
     panel.dispatch('change', { target: target('[data-entry-target]', { value: 'guest-1' }) });
-    panel.dispatch('input', { target: target('[data-entry-roll]', { value: '15' }) });
+    panel.dispatch('input', { target: target('[data-entry-roll]', { value: '20' }) });
     panel.dispatch('click', { target: target('[data-entry-record-roll]') });
     next = latestState();
     assert.equal(next.currentMapId, 'town');
@@ -710,6 +799,9 @@ test('below-map world uses clean room prose, optional editing, off-map NPC tools
     assert.match(panel.innerHTML, /Nervous homeowner with a wooden spoon/);
     assert.doesNotMatch(panel.innerHTML, /data-world-field=|data-world-content-field=|data-npc-notes=/);
 
+    assert.match(panel.innerHTML, /generic group d20 \+ 6/);
+    assert.match(panel.innerHTML, /No goblin is selected/);
+    assert.match(panel.innerHTML, /Roll wake check · DC 12/);
     const originalRandom = Math.random;
     try {
       Math.random = () => 0.999999;
@@ -721,7 +813,11 @@ test('below-map world uses clean room prose, optional editing, off-map NPC tools
     assert.equal(next.currentMapId, 'town');
     assert.equal(next.campaign.locations['holly-house'].lastStealthCheck.residentId, 'holly-house-resident');
     assert.equal(next.campaign.locations['holly-house'].lastStealthCheck.roll, 20);
+    assert.equal(next.campaign.locations['holly-house'].lastStealthCheck.modifier, 6);
+    assert.equal(next.campaign.locations['holly-house'].lastStealthCheck.dc, 12);
     assert.equal(next.campaign.locations['holly-house'].lastStealthCheck.success, true);
+    assert.equal('actorId' in next.campaign.locations['holly-house'].lastStealthCheck, false);
+    assert.equal('actorName' in next.campaign.locations['holly-house'].lastStealthCheck, false);
     assert.equal(next.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').sleeping, true);
     panel.dispatch('click', { target: target('[data-sleep-toggle]', { dataset: { sleepToggle: 'holly-house-resident' } }) });
     next = latestState();

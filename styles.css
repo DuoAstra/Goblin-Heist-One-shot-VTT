@@ -792,15 +792,15 @@ h3,
 }
 
 .fog-cell.player-fog {
-  fill: #070c11;
-  fill-opacity: 0.97;
-  stroke: #111c24;
+  fill: #03060a;
+  fill-opacity: 0.995;
+  stroke: #05090d;
   stroke-width: 1;
 }
 
 .fog-cell.dm-fog {
   fill: url(#fog-pattern);
-  stroke: rgba(111, 159, 146, 0.2);
+  stroke: rgba(111, 159, 146, 0.12);
   stroke-width: 1;
 }
 
@@ -4456,5 +4456,799 @@ body.watch-display .map-container {
   .cozy-location {
     max-width: none;
     text-align: left;
+  }
+}
+
+.topbar {
+  position: sticky;
+  z-index: 50;
+  top: 0;
+}
+
+.workspace {
+  grid-template-columns: minmax(220px, 260px) minmax(500px, 1fr) minmax(280px, 320px);
+  grid-template-areas:
+    "left table right"
+    "deck deck deck"
+    "tools tools tools"
+    "work work work";
+  gap: 18px;
+}
+
+.campaign-deck {
+  grid-area: deck;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(340px, 0.95fr) minmax(360px, 1fr) minmax(520px, 1.35fr);
+  align-items: stretch;
+  gap: 18px;
+}
+
+.campaign-deck > .panel-section,
+.tools-deck > .panel-section,
+.workbench > .panel-section {
+  min-width: 0;
+}
+
+.campaign-deck > .panel-section {
+  display: flex;
+}
+
+.campaign-deck > .panel-section > div {
+  width: 100%;
+}
+
+.tools-deck {
+  grid-area: tools;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(340px, 1.35fr) minmax(250px, 1fr) minmax(230px, 0.8fr) minmax(180px, 0.65fr);
+  align-items: start;
+  gap: 18px;
+}
+
+.workbench {
+  grid-area: work;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(360px, 0.75fr) minmax(0, 1.45fr);
+  align-items: start;
+  gap: 18px;
+}
+
+.location-list {
+  max-height: min(62vh, 620px);
+}
+
+.token-list {
+  max-height: min(46vh, 420px);
+}
+
+.quarter-heading,
+.pursuit-heading,
+.heat-heading {
+  align-items: flex-start;
+  margin-bottom: 14px;
+}
+
+.quarter-heading h2,
+.pursuit-heading h2,
+.heat-heading h2 {
+  font-size: 25px;
+}
+
+.quarter-track {
+  gap: 7px;
+}
+
+.quarter-track span {
+  min-width: 0;
+  padding: 10px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+}
+
+.quarter-track strong {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.quarter-track small {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.25;
+}
+
+.quarter-track em {
+  color: var(--accent-bright);
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+.quarter-track span.active {
+  background: rgba(111, 159, 146, 0.14);
+}
+
+.quarter-track span.complete strong {
+  color: var(--player);
+}
+
+.quarter-live-row {
+  margin: 14px 0 10px;
+  display: grid;
+  grid-template-columns: minmax(140px, 0.65fr) minmax(0, 1.35fr);
+  align-items: stretch;
+  gap: 10px;
+}
+
+.quarter-clock {
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.14);
+  text-align: center;
+}
+
+.quarter-clock small,
+.quarter-clock > span {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.quarter-time {
+  margin: 5px 0;
+  font-size: 43px;
+  line-height: 1;
+}
+
+.weather-roll-card {
+  height: 100%;
+  margin: 0;
+  padding: 12px;
+}
+
+.weather-roll-card small,
+.weather-roll-card p,
+.weather-effect {
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.weather-roll-card strong {
+  font-size: 19px;
+}
+
+.weather-die {
+  width: 48px;
+  height: 48px;
+  flex-basis: 48px;
+  font-size: 26px;
+}
+
+.quarter-actions {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: 8px;
+}
+
+.quarter-actions .button {
+  min-height: 44px;
+}
+
+.quarter-section .rules-note,
+.pursuit-section .rules-note,
+.heat-section .rules-note {
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.quarter-purpose {
+  margin-top: 10px;
+  padding: 9px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-left: 3px solid var(--accent);
+  background: rgba(111, 159, 146, 0.06);
+  font-size: 11px;
+}
+
+.quarter-purpose span {
+  color: var(--muted);
+  font-size: 10px;
+  text-align: right;
+}
+
+.quarter-reset-actions {
+  gap: 8px;
+}
+
+.quarter-reset-actions .button {
+  min-height: 36px;
+  padding: 8px;
+  font-size: 10px;
+}
+
+.pursuit-status {
+  padding: 6px 9px;
+  border: 1px solid rgba(85, 199, 180, 0.35);
+  border-radius: 999px;
+  color: var(--player);
+  background: rgba(85, 199, 180, 0.07);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.pursuit-status.danger {
+  color: #f0b4a9;
+  border-color: rgba(228, 111, 97, 0.45);
+  background: rgba(228, 111, 97, 0.09);
+}
+
+.pursuit-main {
+  margin-bottom: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 14px;
+}
+
+.pursuit-level > small,
+.pursuit-editor > span {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.pursuit-level > strong {
+  display: block;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 52px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.pursuit-level > strong span {
+  color: var(--muted);
+  font-size: 25px;
+}
+
+.pursuit-level > strong.threshold-reached {
+  color: var(--enemy);
+}
+
+.pursuit-meter {
+  height: 9px;
+  margin-top: 9px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+}
+
+.pursuit-meter span {
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.pursuit-meter span.active {
+  border-color: rgba(228, 111, 97, 0.55);
+  background: linear-gradient(90deg, #d7aa5b, #e46f61);
+}
+
+.pursuit-editor > div {
+  display: flex;
+  gap: 7px;
+}
+
+.pursuit-editor button {
+  width: 54px;
+  height: 44px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  color: var(--text);
+  background: rgba(111, 159, 146, 0.08);
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.pursuit-editor button:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: rgba(111, 159, 146, 0.16);
+}
+
+.pursuit-section .compact-field {
+  margin: 10px 0;
+  font-size: 11px;
+}
+
+.pursuit-section select {
+  min-height: 40px;
+  font-size: 11px;
+}
+
+.pursuit-action-callout {
+  margin: 10px 0;
+  padding: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.pursuit-action-callout.danger {
+  border-color: rgba(228, 111, 97, 0.45);
+  background: rgba(228, 111, 97, 0.06);
+}
+
+.pursuit-action-callout > strong {
+  color: #f0b4a9;
+  font-size: 13px;
+}
+
+.pursuit-action-callout p {
+  margin: 6px 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.pursuit-pdf-rules {
+  margin-top: 13px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.pursuit-pdf-rules h3 {
+  margin-bottom: 9px;
+  color: var(--accent-bright);
+  font-size: 14px;
+}
+
+.pursuit-rule-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pursuit-rule-grid p {
+  margin: 0;
+  padding: 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.018);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.pursuit-rule-grid strong {
+  margin-bottom: 4px;
+  display: block;
+  color: var(--text);
+  font-size: 11px;
+}
+
+.adventurer-mechanics {
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.adventurer-mechanics summary {
+  color: var(--accent-bright);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.adventurer-mechanics p {
+  margin: 9px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.heat-intro {
+  margin-bottom: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.heat-intro strong {
+  color: var(--text);
+}
+
+.heat-trigger-list {
+  margin-bottom: 12px;
+  gap: 8px;
+}
+
+.heat-trigger-list button {
+  min-height: 96px;
+  padding: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-align: left;
+}
+
+.heat-trigger-list button strong {
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.heat-trigger-list button small {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.heat-trigger-list button span {
+  margin-top: auto;
+  color: var(--accent-bright);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.heat-trigger-list button.triggered {
+  border-color: rgba(85, 199, 180, 0.42);
+  background: rgba(85, 199, 180, 0.08);
+}
+
+.heat-trigger-list button.triggered span {
+  color: var(--player);
+}
+
+.final-threshold-note {
+  padding: 8px 10px;
+  border-left: 3px solid var(--enemy);
+  background: rgba(228, 111, 97, 0.05);
+}
+
+.heat-level-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 10px;
+}
+
+.heat-level-column {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.heat-level-column > header {
+  margin-bottom: 7px;
+  padding-bottom: 9px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.heat-level-column > header > span {
+  width: 31px;
+  height: 31px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 31px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  color: var(--npc);
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.heat-level-column.heat-level-2 > header > span {
+  color: #e58a4f;
+}
+
+.heat-level-column.heat-level-3 > header > span {
+  color: var(--enemy);
+}
+
+.heat-level-column > header strong {
+  display: block;
+  font-size: 13px;
+}
+
+.heat-level-column > header small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.35;
+}
+
+.heat-level-column .heat-condition-list {
+  max-height: 420px;
+  padding-right: 4px;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.heat-condition {
+  padding: 10px 0;
+  grid-template-columns: 29px minmax(0, 1fr);
+  gap: 8px;
+  opacity: 0.5;
+}
+
+.heat-condition.active {
+  opacity: 1;
+}
+
+.heat-condition strong {
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.heat-condition small {
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.heat-condition button {
+  min-height: 31px;
+  padding: 6px 8px;
+  font-size: 10px;
+  line-height: 1.3;
+}
+
+.heat-symbol {
+  width: 28px;
+  height: 28px;
+  font-size: 9px;
+}
+
+.heat-footer {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.heat-inventory,
+.interaction-log {
+  margin-top: 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+.heat-inventory strong,
+.interaction-log strong {
+  color: var(--accent-bright);
+}
+
+.tools-deck .panel-section,
+.workbench .panel-section {
+  padding: 18px;
+}
+
+.tools-deck .section-heading h2,
+.workbench .section-heading h2 {
+  font-size: 22px;
+}
+
+.tools-deck .rules-note,
+.tools-deck .urge-current,
+.workbench .rules-note {
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.tools-deck .campaign-group summary {
+  font-size: 12px;
+}
+
+.tools-deck .compact-field {
+  font-size: 11px;
+}
+
+.tools-deck .timer-display {
+  font-size: 39px;
+}
+
+.tools-deck .session-display {
+  font-size: 30px;
+}
+
+.tools-deck .countdown-presets button {
+  min-height: 36px;
+  font-size: 11px;
+}
+
+.workbench .entry-manual-grid {
+  grid-template-columns: 1fr;
+}
+
+.workbench .entry-defense-summary {
+  align-items: flex-start;
+  flex-direction: column;
+}
+
+.workbench .entry-defense-summary .button {
+  width: 100%;
+}
+
+.wake-rules {
+  padding: 10px 12px;
+  border-left: 3px solid var(--npc);
+  border-radius: 0 8px 8px 0;
+  background: rgba(215, 170, 91, 0.055);
+}
+
+.wake-rules strong {
+  color: var(--npc);
+}
+
+@media (max-width: 1400px) {
+  .workspace {
+    grid-template-columns: 220px minmax(460px, 1fr) 280px;
+    gap: 14px;
+  }
+
+  .campaign-deck {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .heat-section {
+    grid-column: 1 / -1;
+  }
+
+  .tools-deck {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .workbench {
+    grid-template-columns: minmax(340px, 0.7fr) minmax(0, 1.3fr);
+    gap: 14px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-areas:
+      "table right"
+      "left left"
+      "deck deck"
+      "tools tools"
+      "work work";
+  }
+
+  .left-sidebar {
+    display: block;
+  }
+
+  .location-list {
+    max-height: none;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .workbench {
+    grid-template-columns: 1fr;
+  }
+
+  .workbench .entry-manual-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 820px) {
+  .campaign-deck {
+    grid-template-columns: 1fr;
+  }
+
+  .heat-section {
+    grid-column: auto;
+  }
+
+  .heat-level-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .heat-level-column .heat-condition-list {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+@media (max-width: 760px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "table"
+      "right"
+      "left"
+      "deck"
+      "tools"
+      "work";
+  }
+
+  .tools-deck {
+    grid-template-columns: 1fr;
+  }
+
+  .location-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .quarter-live-row,
+  .pursuit-rule-grid,
+  .heat-footer {
+    grid-template-columns: 1fr;
+  }
+
+  .quarter-track {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .heat-trigger-list {
+    grid-template-columns: 1fr;
+  }
+
+  .heat-trigger-list button {
+    min-height: 82px;
+  }
+
+  .workbench .entry-manual-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .quarter-actions,
+  .quarter-reset-actions,
+  .pursuit-main {
+    grid-template-columns: 1fr;
+  }
+
+  .quarter-purpose {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .quarter-purpose span {
+    text-align: left;
+  }
+
+  .location-list {
+    grid-template-columns: 1fr;
+  }
+
+  .tools-deck .panel-section,
+  .workbench .panel-section {
+    padding: 14px;
   }
 }

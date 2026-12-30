@@ -23,22 +23,26 @@ A dependency-free browser virtual tabletop for running the Goblin Heist campaign
 - Extra cupboards, wardrobes, linen presses, pantry drawers, and cozy baskets for blankets, pillows, snacks, and other campaign cozies
 - One hidden magic household item per building; square entry automatically opens a **You found …** popup with no take/use automation
 - Chapter 2 location generation for defenses, residents, room locks, baseline inventory, lighting, and cozy discovery
-- DM-controlled resident waking with stealth DC 10 + residents; movement and proximity never wake anyone automatically
+- Sweet Baboo, Peepers, Stubtoe, and Chunkz as the four initial goblins; Sneako and Worm remain available in the placement picker
+- Exactly three outdoor non-player tokens at the start, with most residents indoors and asleep in their beds
+- Initial and generated sleeping villagers placed on open bed squares, while explicit PDF exceptions such as taproom patrons, defense-die awakenings, and a late stable hand can remain awake
+- Generic DM wake checks with no goblin selection: d20 + 6 against DC 10 + residents, failing about one in three checks in typical 1–6-resident rooms
+- DM-controlled resident waking; movement, proximity, and wake-check results never wake anyone automatically
 - Right-click stat blocks for visible creatures, with DM HP controls synchronized to the main dashboard
-- More than 20 cats throughout town and interiors, plus scattered villagers, mastiffs, and Bodacious encounters
-- Automatic fog removal around goblins when they move or are placed on the town map
+- Cats throughout town and interiors, plus villagers, mastiffs, Bodacious, and other PDF creatures available for placement
+- Automatic fog removal around goblins when they move or are placed on the town map, with nearly opaque hidden fog
 - Town-only fog brushes; interiors reveal only rooms whose doors are open
 - A full-screen, map-only player view for movement, doors, exits, and environmental interactions
 - A watch-only Extended Display Mode that mirrors the DM tab onto a second screen in the same browser
-- Six PDF goblins with HP, AC, speed, abilities, exhaustion, and assignable gubbins
-- Weather, four selectable adventurers, pursuit thresholds, and adventurer placement
-- A simplified below-map Entry & unlocking form for generated DCs and physical d20 results
+- Six PDF goblins available with HP, AC, speed, abilities, exhaustion, and assignable gubbins
+- Dedicated, full-width Quarter, Pursuit, and Heat panels with their PDF mechanics explained in place
+- A streamlined Entry & unlocking form for generated DCs and physical d20 results
 - External lock status on town-building labels and in the location list, with Unresolved / Locked / Unlocked states
-- A prose-first below-map Location world module with room descriptions, exact-location cozies, packed contents, traps, and NPC notes
+- A prose-first Location world module with room descriptions, exact-location cozies, packed contents, traps, and NPC notes
 - Two DM-only **4 × 4-grid-square** trap zones per building, with matching trigger and improvisation notes
 - A compact, explicitly scrollable Creatures roster with non-shrinking rows and smaller icons
 - A confirmed **Reset everything** button in the top bar
-- Laptop-focused responsive grids and collapsible worldbuilding sections
+- Laptop-focused responsive regions and collapsible worldbuilding sections
 - One-click Appendix A special-cozy generation using each location’s base PDF chance, including explicit no-find results and collectible shared inventory
 - Cozy shopping list, special cozy rolls, cozy points, gubbin rolls, and indoor/outdoor events
 - Persistent 30-minute pursuit and 5-minute general-purpose countdowns alongside the quarter clock
@@ -46,13 +50,47 @@ A dependency-free browser virtual tabletop for running the Goblin Heist campaign
 - Automatic appearance, mannerism, quote, and secret notes for newly placed NPCs and creatures
 - Santa quick placement inside building interiors only; the town-map button is disabled with an explanation
 
-## Below-map DM workflow and worldbuilding
+## DM layout and campaign deck
 
-The map column contains two DM-only areas directly below the map. Player view and watch-only Extended Display Mode hide both.
+The DM workspace is organized into four responsive regions rather than a narrow sidebar:
+
+1. **Map row** — Locations, the map/table, and the selected creature, roster, and placement controls.
+2. **Campaign deck** — full-width **Adventure quarters**, **Adventurer Pursuit**, and **Environmental Heat** panels.
+3. **Tools row** — campaign setup and random tables, Goblin Urge, pursuit countdown, and the general-purpose timer.
+4. **Location workbench** — Entry & unlocking beside Location world on wide screens, stacking on smaller screens.
+
+Player view and watch-only Extended Display Mode hide every DM-only region.
+
+### Adventure quarters
+
+The four consecutive 30-minute quarters divide the two-hour adventure. Each transition rolls a new d4 weather condition, unlocks the next Heat threshold, and offers—but does not automatically trigger—that Heat level. The DM can clearly read and re-roll weather, restart the current quarter timer, or reset all quarters after confirmation.
+
+| Quarter | Time | Heat threshold unlocked | Purpose |
+| --- | --- | --- | --- |
+| 1 | 0–30 min | Heat 1 | Initial suspicion |
+| 2 | 30–60 min | Heat 2 | Town mobilisation |
+| 3 | 60–90 min | Heat 3 | Full environmental chaos |
+| 4 | 90–120 min | Final pursuit threshold | Adventurer pursuit |
+
+Unlocking a threshold is not a trigger. The DM or existing gameplay determines whether the goblins generated enough Heat to activate it.
+
+### Adventurer Pursuit
+
+Pursuit starts at 2. The panel shows the selected adventurer’s base threshold and the lower Quarter 4 threshold without auto-alerting the adventurer. Its in-panel reference retains the existing mechanics: Pursuit rises every 30 real-world minutes, after combat, when a noticing villager alerts the adventurer, and after failed outdoor group stealth. It falls when tracks are covered with Survival, after 10 real-world minutes indoors unnoticed, and when the goblins split into separately tracked groups. At 0 the trail is lost until renewed attention.
+
+The final chase always uses the town map and preserves every triggered Heat condition. The panel includes confrontation adjustments, thrown-item and group-Stealth chase guidance, adventurer placement, and the selected adventurer’s full special mechanics. It does not replace those mechanics with the Heat system.
+
+### Environmental Heat
+
+Heat is persistent and cumulative: Heat 2 retains Heat 1, and Heat 3 retains both earlier levels. The three large level columns list all conditions, trigger controls, interactions, improvised loot, and logs. Conditions create opportunities—stealing spud guns, hiding behind barricades, riding reindeer, or using fireworks as distractions—rather than merely adding penalties.
+
+## Location workbench and worldbuilding
+
+The workbench contains two DM-only areas. Player view and watch-only Extended Display Mode hide both.
 
 ### Entry & unlocking
 
-Use the **Below-map location** selector to inspect any building without leaving the town map:
+Use the **Below-map location** selector in the workbench to inspect any building without leaving the town map:
 
 1. Select **Generate DC(s)**. This uses the existing Chapter 2 defense formula and also generates residents and any separate tavern-room defenses.
 2. Select the goblin rolling at the table and the external door or room target. The goblin’s entry modifier is shown in the selector.
@@ -60,7 +98,7 @@ Use the **Below-map location** selector to inspect any building without leaving 
 
 The app adds the goblin’s existing entry modifier and compares the total with DC. Meeting or beating DC succeeds. A successful room roll unlocks and opens that room automatically. Read-only status pills summarize every external and room lock, DC, and open door.
 
-The map’s existing click-to-attempt entry path remains available. The below-map form is the streamlined workflow when using physical dice.
+The map’s existing click-to-attempt entry path remains available. The workbench form is the streamlined workflow when using physical dice.
 
 ### Location world & NPCs
 
@@ -74,7 +112,7 @@ Every building starts with deterministic, AI-authored DM content rather than an 
 
 Cozy entries labeled **Chapter 2 baseline content** identify PDF-backed items; every precise furniture, room, and square placement is separately labeled **App-defined exact placement** so invented coordinates are not mistaken for canonical PDF content. **Generate special cozy** rolls once per location using its base Chapter 2 chance and the Appendix A special-cozy table. The button records both success and failure: a failed roll explicitly says **No special cozy this time**. A found item shows its exact location and can be collected into the shared campaign inventory.
 
-Sleeping residents have **Stealth d20** and DM-controlled wake actions directly on their world cards. These actions work while the DM is inspecting a building from town, without changing the current map. Stealth never wakes a resident automatically. Town creature cards are informational and do not offer invalid resident-stealth actions.
+Sleeping residents have a **Roll wake check · DC …** button and DM-controlled wake actions directly on their world cards. No goblin is selected: the app rolls d20 + 6 against the location DC of 10 + residents. Across typical rooms with 1–6 residents, 39 of 120 possible rolls fail, a 32.5% failure rate. These actions work while the DM is inspecting a building from town, without changing the current map. A failed or successful check is recorded but never wakes a resident automatically. Town creature cards are informational and do not offer invalid resident-wake checks.
 
 Existing text remains editable, but there are no custom-add, generate-and-append, or remove controls for clutter or traps. Executable chaos hooks and the former advanced location-rules panel have been removed; these prompts are DM narrative aids, not automated rules. Newly invented placement and prose are **app-defined DM aids, not PDF rules**.
 
@@ -82,11 +120,11 @@ Each trap card names its **T1** or **T2** zone and exact grid columns and rows. 
 
 ### Reset and roster
 
-**Reset everything** in the top bar asks for confirmation, then restores maps, tokens, HP, doors, fog, locks, campaign progress, timers, magic, world text, and NPC notes to the prepopulated initial baseline. The Creatures roster uses compact 26px icons, non-shrinking rows, a contained scrollbar, and a maximum height so long rosters remain usable on a laptop.
+**Reset everything** in the top bar asks for confirmation, then restores maps, tokens, HP, doors, fog, locks, campaign progress, timers, magic, world text, and NPC notes to the prepopulated initial baseline. New games and this reset start with Sweet Baboo, Peepers, Stubtoe, and Chunkz, three outdoor non-player tokens, and initial indoor humans asleep on beds. Existing version 9 saves are not automatically migrated or reset, so their current tokens, positions, and sleep states remain intact. The Creatures roster uses compact 26px icons, non-shrinking rows, a contained scrollbar, and a maximum height so long rosters remain usable on a laptop.
 
 ## Chapter 2 locations, locks, and cozies
 
-The DM generates a location when the goblins first interact with it. Generation is persistent and places the resulting resident tokens on the correct map without removing custom creatures. External and room locks have **Unresolved**, **Locked**, and **Unlocked** states. Entry rolls use d20 + the selected goblin’s entry modifier, or the first goblin when none is selected. Locking or resetting a room closes its door and restores its fog.
+The DM generates a location when the goblins first interact with it. Generation is persistent and places the resulting resident tokens on the correct map without removing custom creatures. Generated sleeping villagers use open bed squares and avoid occupied cells, doors, exits, and household-magic squares. Explicit PDF awake exceptions remain awake. External and room locks have **Unresolved**, **Locked**, and **Unlocked** states. Entry rolls use d20 + the selected goblin’s entry modifier, or the first goblin when none is selected. Locking or resetting a room closes its door and restores its fog.
 
 | Location | Chapter 2 defenses and residents | Cozy discovery |
 | --- | --- | --- |
@@ -105,7 +143,7 @@ Each building has one ordinary-looking furniture square containing a magic house
 
 Found items persist across quarter transitions. Reset quarters makes them hidden again, and Reset everything restores the complete initial baseline.
 
-Residents never wake because of movement or proximity. With a goblin selected on the current map, the DM uses **Stealth d20** beside a sleeping resident in **Location world**. The app rolls d20 plus that goblin’s stealth modifier against the location DC of 10 + residents, even while the DM is inspecting the building from another map. The result is recorded, but the resident stays asleep until the DM explicitly wakes them. Defense-die rules can initially mark residents awake, and the DM can also change sleep directly. Right-clicking a visible token opens its stat block; DM HP and sleep controls there update the same token shown in the main dashboard.
+Residents never wake because of movement or proximity. The DM uses **Roll wake check · DC …** beside a sleeping resident in **Location world**; no goblin or actor is selected. The app rolls d20 + 6 against the location DC of 10 + residents, even while the DM is inspecting the building from another map. In typical 1–6-resident rooms, 39 of 120 possible rolls fail (32.5%). The result is recorded, but the resident stays asleep until the DM explicitly wakes them. Initial and generated sleeping villagers occupy open bed squares. Defense-die awakenings, Barman and taproom patrons, and a late stable hand remain intentional PDF-driven awake exceptions, and the DM can change sleep directly. Right-clicking a visible token opens its stat block; DM HP and sleep controls there update the same token shown in the main dashboard.
 
 ## Heat interactions
 
@@ -121,16 +159,16 @@ Loot and distraction effects are recorded in the DM panel. Distractions can redu
 
 | Action | Control |
 | --- | --- |
-| Begin or transition a quarter | Use the Adventure quarters button; transitions also occur automatically |
+| Begin or transition a quarter | Use Begin/Advance Quarter in Adventure quarters; transitions also occur automatically |
 | Re-roll weather | Use Re-roll weather d4; the timer, Heat, and pursuit do not change |
 | Restart or reset quarters | Use Restart Qn timer for the current 30 minutes, or Reset quarters for a confirmed return to Quarter 1 |
-| Trigger Heat | Use Trigger Heat in the Quarter panel after its threshold is unlocked |
+| Trigger Heat | Use Trigger Heat in the full-width Environmental Heat panel after its threshold is unlocked |
 | Interact with the environment | Click a triggered town marker or its DM-panel interaction button |
 | Select a creature | Click its map token or DM roster row; scroll the compact Creatures list as needed |
 | Open a stat block | Right-click a visible map token or DM roster row |
 | Modify HP or sleep | Use the stat block or main DM dashboard controls; both update the same token |
-| Roll resident stealth | Select a goblin, then use Stealth d20 beside a sleeping resident in Location world |
-| Wake or put a resident to sleep | Use the DM sleep toggle; movement and stealth rolls never wake residents automatically |
+| Roll a resident wake check | Use Roll wake check · DC … beside a sleeping resident in Location world; no goblin is selected |
+| Wake or put a resident to sleep | Use the DM sleep toggle; movement and wake-check results never wake residents automatically |
 | Move a creature | Select it, then click an open square; arrow keys also work |
 | Reveal town fog | Move a goblin; surrounding squares are revealed automatically |
 | Inspect another location without leaving town | Use Below-map location in Entry & unlocking or Location world |
@@ -149,8 +187,8 @@ Loot and distraction effects are recorded in the DM panel. Distractions can redu
 | Satisfy an Urge | Use Satisfy urge in the Goblin Urge panel to reset its penalty |
 | Place a goblin, villager, or PDF creature | Open Place goblins, villagers & creatures in the DM panel |
 | Place Santa | Use the same picker inside a building; Santa cannot be placed on the town map |
-| Place the adventurer | Choose an adventurer in Campaign, then Place on this map |
-| Resolve the final chase | Use Resolve confrontation in Campaign after the town pursuit begins |
+| Place the adventurer | Choose an adventurer in Adventurer Pursuit, then Place on this map |
+| Resolve the final chase | Use Resolve confrontation in Adventurer Pursuit after the town pursuit begins |
 
 The small DM button in the corner provides a touch-friendly way to leave the local player preview. Player view otherwise contains only the map and temporary status messages. The button is hidden in watch-only Extended Display Mode.
 
@@ -189,20 +227,20 @@ The production app is written to `dist/` as static files. `vercel.json` configur
 
 ## Save data and scope
 
-Version 9 game state is stored under `goblin-heist-vtt:v9` in browser local storage. Extended Display Mode publishes revisioned snapshots under `goblin-heist-vtt:display-sync`; watch-only tabs read these snapshots but never write either key. Versions 1–8 are migrated sequentially where possible, restoring built-in resident/ambient roles and adding Chapter 2, prepopulated world, trap-area, and NPC-note fields without discarding custom tokens, nonempty DM writing, or campaign progress. Version 9 removes obsolete executable-hook state and gives previously discovered cozies deterministic exact locations. Missing prompts are added without duplicating existing prompt names. Legacy revealed/taken/used magic states migrate to the simpler found state.
+Version 9 game state is stored under `goblin-heist-vtt:v9` in browser local storage. Extended Display Mode publishes revisioned snapshots under `goblin-heist-vtt:display-sync`; watch-only tabs read these snapshots but never write either key. Versions 1–8 are migrated sequentially where possible, restoring built-in resident/ambient roles and adding Chapter 2, prepopulated world, trap-area, and NPC-note fields without discarding custom tokens, nonempty DM writing, or campaign progress. Version 9 removes obsolete executable-hook state and gives previously discovered cozies deterministic exact locations. Missing prompts are added without duplicating existing prompt names. Legacy revealed/taken/used magic states migrate to the simpler found state. Loading a save preserves its current tokens, positions, and sleep states; historical wake checks drop obsolete goblin actor labels without changing their numeric results. The new four-goblin starting lineup applies only to new games and **Reset everything**.
 
-Obsolete shopkeeper, Whisker, and fixed-family placements that contradict Chapter 2 are removed during migration. Town tokens and fog are scaled to the 30 × 20 grid without leaving gaps in fully hidden maps. Found magic, generated defenses and residents, room locks, physical and automatic entry checks, stealth checks, cozy discovery and exact locations, inventory, world descriptions, contents, trap areas, NPC notes, pursuit, and interaction logs persist in the save. Reset quarters clears transient quarter, weather, Heat, pursuit, Urge, household magic, and improvised-loot state while preserving maps and cozy/location progress. Reset everything restores the original prepopulated Little Humbleton setup.
+Obsolete shopkeeper, Whisker, and fixed-family placements that contradict Chapter 2 are removed during migration. Town tokens and fog are scaled to the 30 × 20 grid without leaving gaps in fully hidden maps. Found magic, generated defenses and residents, room locks, physical and automatic entry checks, stealth checks, cozy discovery and exact locations, inventory, world descriptions, contents, trap areas, NPC notes, pursuit, and interaction logs persist in the save. Reset quarters clears transient quarter, weather, Heat, pursuit, Urge, household magic, and improvised-loot state while preserving maps and cozy/location progress. Reset everything restores the current prepopulated Little Humbleton setup, including the four initial goblins, three outdoor non-player tokens, and sleeping initial residents on beds.
 
 This is a local tabletop prototype, not a networked Owlbear Rodeo replacement. Player view and watch-only mode are not security boundaries. Extended Display Mode is the single same-browser, same-computer exception to the local-only scope. Real-time shared sessions across devices, authenticated DM/player permissions, remote map uploads, and remotely synchronized timers require a backend.
 
 ## Project structure
 
-- `src/data.js` — PDF characters, weather, Heat conditions, Urges, grids, maps, portals, doors, location rules, NPC prompts, room prose, exact cozy placements, and deterministic world/trap content
-- `src/model.js` — pure movement, vision, quarters, Heat, pursuit, Urges, physical entry checks, prepopulated worlds, cozy placement, save migration, and timer rules
+- `src/data.js` — PDF characters, the four-goblin starting lineup, weather, Heat conditions, Urges, grids, maps, beds, portals, doors, location rules, NPC prompts, room prose, exact cozy placements, and deterministic world/trap content
+- `src/model.js` — pure movement, vision, quarters, Heat, pursuit, Urges, physical entry checks, generic wake checks, bed placement, prepopulated worlds, cozy placement, save migration, and timer rules
 - `src/room-images.js` — gritty interior artwork with worn floorboards, stained plaster, dark furniture, cozy storage, windows, and household-item furniture aligned to map coordinates
-- `src/app.js` — SVG rendering, DM-only trap zones, simplified entry and world panels, found dialogs, compact roster, and browser interactions
+- `src/app.js` — SVG rendering, responsive map/tools/workbench regions, dedicated Quarter/Pursuit/Heat deck, DM-only trap zones, simplified entry and world panels, found dialogs, compact roster, and browser interactions
 - `src/display-sync.js` — revisioned same-browser display publishing, requests, and storage fallback
 - `assets/maps/` — supplied Little Humbleton town artwork
-- `tests/model.test.js` — Node test suite for campaign rules, room prose, exact cozy locations, content, trap areas, migrations, and map data
-- `tests/display-sync.test.js` — fake-browser prose/editing, cozy-generation, off-map NPC, physical-roll, found-popup, reset, display synchronization, and watch-only regression tests
+- `tests/model.test.js` — Node test suite for campaign rules, generic wake-check odds, starting lineup, bed placement, room prose, exact cozy locations, content, trap areas, migrations, and map data
+- `tests/display-sync.test.js` — fake-browser layout/deck, prose/editing, cozy-generation, off-map NPC, physical-roll, found-popup, reset, display synchronization, and watch-only regression tests
 - `scripts/` — loopback development server, syntax checks, and static build
