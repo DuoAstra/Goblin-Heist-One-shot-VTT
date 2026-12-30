@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DISPLAY_SYNC_KEY, createDisplayBridge, readDisplayEnvelope } from '../src/display-sync.js';
-import { MAPS, WEATHER } from '../src/data.js';
-import { addToken, createInitialState, navigate, rollLocation, setRoomLock } from '../src/model.js';
+import { LOCATION_COZIES, MAPS, WEATHER } from '../src/data.js';
+import { addToken, createInitialState, rollLocation } from '../src/model.js';
 
 class FakeStorage {
   constructor(initial = {}) {
@@ -325,7 +325,7 @@ let browserSequence = 0;
 
 async function withFakeBrowser({ search = '', savedState = null, channel = null }, run) {
   const storage = new FakeStorage();
-  if (savedState) storage.setItem('goblin-heist-vtt:v7', JSON.stringify(savedState));
+  if (savedState) storage.setItem('goblin-heist-vtt:v9', JSON.stringify(savedState));
   storage.writes = [];
   const document = new FakeDocument();
   const window = new FakeElement();
@@ -373,7 +373,7 @@ test('DM header opens the player display and normal commits publish snapshots', 
     assert.match(features, /popup/);
 
     document.querySelector('#view-toggle').dispatch('click');
-    assert.ok(storage.writes.some((write) => write.key === 'goblin-heist-vtt:v7'));
+    assert.ok(storage.writes.some((write) => write.key === 'goblin-heist-vtt:v9'));
     const syncWrite = storage.writes.find((write) => write.key === DISPLAY_SYNC_KEY);
     assert.ok(syncWrite);
     assert.equal(JSON.parse(syncWrite.value).state.dmMode, false);
@@ -408,9 +408,9 @@ test('watch mode renders newer DM state, rejects stale state, and never writes o
     assert.equal(document.querySelector('#map-title').textContent, interior.name);
 
     const mapHtml = document.querySelector('#map-container').innerHTML;
+    assert.doesNotMatch(mapHtml, /data-trap-zone/);
     const quarterHtml = document.querySelector('#quarter-panel').innerHTML;
     const selectedHtml = document.querySelector('#selected-panel').innerHTML;
-    const locationHtml = document.querySelector('#location-panel').innerHTML;
     const entryHtml = document.querySelector('#entry-panel').innerHTML;
     const worldHtml = document.querySelector('#location-world-panel').innerHTML;
     const tokenTarget = { dataset: { tokenId: token.id } };
@@ -427,21 +427,14 @@ test('watch mode renders newer DM state, rejects stale state, and never writes o
     document.dispatch('keydown', { key: 'v', target });
     document.querySelector('#view-toggle').dispatch('click');
     document.querySelector('#map-container').dispatch('contextmenu', { target });
-    const locationTarget = {
-      closest: (selector) => {
-        if (selector === '[data-cozy-category]') return { value: 'food' };
-        if (selector === '[data-roll-cozy]') return { dataset: {} };
-        if (selector === '[data-location-field]') return { dataset: { locationField: 'unlocked' }, value: 'false' };
-        return null;
-      },
-    };
-    document.querySelector('#location-panel').dispatch('change', { target: locationTarget });
-    document.querySelector('#location-panel').dispatch('click', { target: locationTarget });
     const dmTarget = {
       closest: (selector) => {
         if (selector === '[data-entry-map]') return { value: 'holly-house' };
-        if (selector === '[data-entry-override]') return { dataset: { value: 'true' } };
-        if (selector === '[data-world-generate]') return { dataset: {} };
+        if (selector === '[data-entry-record-roll]') return { dataset: {} };
+        if (selector === '[data-generate-special-cozy]') return { dataset: {} };
+        if (selector === '[data-world-edit-toggle]') return { dataset: {} };
+        if (selector === '[data-stealth-resident]') return { dataset: { stealthResident: 'holly-house-resident' } };
+        if (selector === '[data-sleep-toggle]') return { dataset: { sleepToggle: 'holly-house-resident' } };
         if (selector === '[data-world-field]') return { dataset: { worldField: 'description' }, value: 'Changed' };
         if (selector === '[data-npc-notes]') return { dataset: { npcNotes: 'holly-house-resident' }, value: 'Changed' };
         return null;
@@ -457,7 +450,6 @@ test('watch mode renders newer DM state, rejects stale state, and never writes o
     assert.equal(document.querySelector('#map-container').innerHTML, mapHtml);
     assert.equal(document.querySelector('#quarter-panel').innerHTML, quarterHtml);
     assert.equal(document.querySelector('#selected-panel').innerHTML, selectedHtml);
-    assert.equal(document.querySelector('#location-panel').innerHTML, locationHtml);
     assert.equal(document.querySelector('#entry-panel').innerHTML, entryHtml);
     assert.equal(document.querySelector('#location-world-panel').innerHTML, worldHtml);
     assert.equal(storage.writes.length, 0);
@@ -508,7 +500,7 @@ test('right-click stat blocks share HP changes with the DM dashboard', async () 
   });
 });
 
-test('player view hides magic until square entry then reveals take and use controls', async () => {
+test('player view hides magic until square entry then opens a found-only popup', async () => {
   const saved = createInitialState();
   saved.currentMapId = 'holly-house';
   saved.dmMode = false;
@@ -517,144 +509,279 @@ test('player view hides magic until square entry then reveals take and use contr
   const player = saved.maps['holly-house'].tokens.find((token) => token.kind === 'player');
   await withFakeBrowser({ savedState: saved }, async ({ storage, document }) => {
     assert.doesNotMatch(document.querySelector('#map-container').innerHTML, /data-magic-id/);
+    assert.doesNotMatch(document.querySelector('#map-container').innerHTML, /data-trap-zone/);
     const tokenTarget = { closest: (selector) => selector === '[data-token-id]' ? { dataset: { tokenId: player.id } } : null };
     document.querySelector('#map-container').dispatch('click', { target: tokenTarget });
     const cellTarget = { closest: (selector) => selector === '[data-cell]' ? { dataset: { cell: `${item.x},${item.y}` } } : null };
     document.querySelector('#map-container').dispatch('click', { target: cellTarget });
-    let syncWrite = storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1);
-    let next = JSON.parse(syncWrite.value).state;
-    assert.equal(next.campaign.magicItems['holly-house'].status, 'revealed');
+    const syncWrite = storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1);
+    const next = JSON.parse(syncWrite.value).state;
+    assert.deepEqual(next.campaign.magicItems['holly-house'], { status: 'found', foundBy: player.id });
     assert.equal(next.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').sleeping, true);
+    assert.deepEqual(next.campaign.inventory, saved.campaign.inventory);
+    assert.equal(next.campaign.pursuitLevel, saved.campaign.pursuitLevel);
     assert.match(document.querySelector('#map-container').innerHTML, /data-magic-id/);
+    assert.equal(document.querySelector('#magic-item-dialog').open, true);
+    assert.equal(document.querySelector('#magic-item-title').textContent, 'You found …');
+    assert.match(document.querySelector('#magic-item-content').innerHTML, new RegExp(item.name));
+    assert.match(document.querySelector('#magic-item-content').innerHTML, /Continue/);
+    assert.doesNotMatch(document.querySelector('#magic-item-content').innerHTML, /Take item|Use item|data-magic-action|run wild/i);
+    const closeTarget = { closest: (selector) => selector === '[data-magic-dialog-close]' ? { dataset: {} } : null };
+    document.querySelector('#magic-item-content').dispatch('click', { target: closeTarget });
+    assert.equal(document.querySelector('#magic-item-dialog').open, false);
     const magicTarget = { closest: (selector) => selector === '[data-magic-id]' ? { dataset: { magicId: 'holly-house' } } : null };
     document.querySelector('#map-container').dispatch('click', { target: magicTarget });
     assert.equal(document.querySelector('#magic-item-dialog').open, true);
-    assert.match(document.querySelector('#magic-item-content').innerHTML, new RegExp(item.name));
-    const actionTarget = (action) => ({ closest: (selector) => selector === '[data-magic-action]' ? { dataset: { magicAction: action } } : null });
-    document.querySelector('#magic-item-content').dispatch('click', { target: actionTarget('take') });
-    syncWrite = storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1);
-    next = JSON.parse(syncWrite.value).state;
-    assert.equal(next.campaign.magicItems['holly-house'].status, 'taken');
-    assert.ok(next.campaign.inventory.includes(item.name));
-    assert.match(document.querySelector('#magic-item-content').innerHTML, /Use item/);
-    document.querySelector('#magic-item-content').dispatch('click', { target: actionTarget('use') });
-    syncWrite = storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1);
-    next = JSON.parse(syncWrite.value).state;
-    assert.equal(next.campaign.magicItems['holly-house'].status, 'used');
-    assert.equal(document.querySelector('#magic-item-dialog').open, false);
+    assert.equal(document.querySelector('#magic-item-title').textContent, 'You found …');
   });
 });
 
-test('advanced dashboard rolls Chapter 2 cozy contents', async () => {
-  const high = () => 0.999999;
-  let saved = rollLocation(navigate(createInitialState(), 'tavern'), 'tavern', high);
-  saved = setRoomLock(saved, 'guest-1', false, 1);
-  await withFakeBrowser({ savedState: saved }, async ({ storage, document }) => {
-    const panel = document.querySelector('#location-panel');
-    const latestState = () => JSON.parse(storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1).value).state;
+test('world module generates special cozies with exact locations or a legitimate empty result', async () => {
+  for (const [random, shouldFind] of [[0, true], [0.999999, false]]) {
+    const originalRandom = Math.random;
+    try {
+      await withFakeBrowser({ savedState: createInitialState() }, async ({ storage, document }) => {
+        const panel = document.querySelector('#location-world-panel');
+        const latestState = () => JSON.parse(storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1).value).state;
+        const target = (selector, props = {}) => ({
+          closest: (candidate) => candidate === selector ? { dataset: {}, ...props } : null,
+        });
+        panel.dispatch('change', { target: target('[data-entry-map]', { value: 'holly-house' }) });
+        assert.match(panel.innerHTML, /Generate special cozy · 25%/);
+        assert.match(panel.innerHTML, /Appendix A/);
+        assert.doesNotMatch(panel.innerHTML, /Advanced location rules|data-world-trigger-hook|data-world-rearm-hook|data-roll-cozy|data-cozy-category/);
+        Math.random = () => random;
+        panel.dispatch('click', { target: target('[data-generate-special-cozy]') });
+        const next = latestState();
+        const discovery = next.campaign.locations['holly-house'].cozyDiscovery;
+        assert.equal(next.currentMapId, 'town');
+        assert.equal(discovery.category, 'general');
+        assert.equal(discovery.kind, 'special');
+        assert.equal(discovery.chance, 25);
+        assert.equal(discovery.success, shouldFind);
+        assert.match(panel.innerHTML, /Cozy roll recorded/);
+        assert.equal('hooks' in next.campaign.locations['holly-house'].world, false);
+        if (shouldFind) {
+          assert.equal(discovery.items.length, 1);
+          const item = discovery.items[0];
+          assert.equal(item.special, true);
+          assert.ok(item.location.label);
+          assert.ok(Number.isInteger(item.location.x) && Number.isInteger(item.location.y));
+          assert.match(panel.innerHTML, /Cozy found/);
+          assert.ok(panel.innerHTML.includes(`square ${item.location.x + 1}, ${item.location.y + 1}`));
+          panel.dispatch('click', { target: target('[data-collect-cozy]', { dataset: { collectCozy: '0' } }) });
+          assert.ok(latestState().campaign.inventory.includes(item.name));
+          assert.equal(latestState().campaign.locations['holly-house'].cozyDiscovery.items[0].collected, true);
+        } else {
+          assert.deepEqual(discovery.items, []);
+          assert.match(panel.innerHTML, /No special cozy this time/);
+          assert.doesNotMatch(panel.innerHTML, /data-collect-cozy/);
+        }
+        assert.ok(storage.writes.some((write) => write.key === 'goblin-heist-vtt:v9'));
+      });
+    } finally {
+      Math.random = originalRandom;
+    }
+  }
+});
+
+test('clean world prose renders every building room, exact cozy square, and trap list', async () => {
+  await withFakeBrowser({ savedState: createInitialState() }, async ({ document }) => {
+    const panel = document.querySelector('#location-world-panel');
     const target = (selector, props = {}) => ({
       closest: (candidate) => candidate === selector ? { dataset: {}, ...props } : null,
     });
-    assert.match(panel.innerHTML, /Advanced location rules/);
-    assert.match(panel.innerHTML, /Appendix A/);
-    assert.match(panel.innerHTML, /app-defined DM aids/);
-    panel.dispatch('change', { target: target('[data-cozy-category]', { value: 'food' }) });
-    assert.match(panel.innerHTML, /Roll d100 contents · 75%/);
-    panel.dispatch('change', { target: target('[data-cozy-kind]', { value: 'ordinary' }) });
-    panel.dispatch('click', { target: target('[data-roll-cozy]') });
-    let next = latestState();
-    assert.equal(next.campaign.locations.tavern.cozyDiscovery.category, 'food');
-    assert.equal(next.campaign.locations.tavern.cozyDiscovery.chance, 75);
-    assert.equal(next.campaign.locations.tavern.cozyDiscovery.kind, 'ordinary');
-    assert.ok(storage.writes.some((write) => write.key === 'goblin-heist-vtt:v7'));
+    for (const map of MAPS.filter((candidate) => candidate.parent)) {
+      panel.dispatch('change', { target: target('[data-entry-map]', { value: map.id }) });
+      const html = panel.innerHTML;
+      const roomCount = 1 + map.doorRooms.length;
+      assert.ok(html.includes(`${map.name} · rooms, cozies & NPCs`), map.id);
+      assert.match(html, /Clean prose view/, map.id);
+      assert.equal((html.match(/class="room-prose-card"/g) ?? []).length, roomCount, map.id);
+      assert.equal((html.match(/class="cozy-prose-item"/g) ?? []).length, LOCATION_COZIES[map.id].length, map.id);
+      assert.equal((html.match(/prose-object trap/g) ?? []).length, 2, map.id);
+      for (const cozy of LOCATION_COZIES[map.id]) {
+        assert.ok(html.includes(`square ${cozy.x + 1}, ${cozy.y + 1}`), `${map.id}/${cozy.name}`);
+      }
+      assert.doesNotMatch(html, /Advanced location rules|data-world-trigger-hook|data-world-rearm-hook|data-world-field=|data-npc-notes=/, map.id);
+      if (map.id === 'tavern') {
+        assert.equal(roomCount, 6);
+        assert.match(html, /Chapter 2 baseline content · App-defined exact placement/);
+        assert.match(html, /No NPCs currently recorded here\./);
+      }
+    }
   });
 });
 
-test('below-map entry workflow unlocks a selected building directly from town', async () => {
+test('below-map entry generates DCs and records physical goblin rolls from town', async () => {
   const high = () => 0.999999;
-  let saved = rollLocation(createInitialState(), 'tavern', high);
-  saved = setRoomLock(saved, 'guest-1', false, 1, 'tavern');
+  const saved = rollLocation(createInitialState(), 'tavern', high);
   await withFakeBrowser({ savedState: saved }, async ({ storage, document }) => {
     const panel = document.querySelector('#entry-panel');
     const latestState = () => JSON.parse(storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1).value).state;
     const target = (selector, props = {}) => ({
       closest: (candidate) => candidate === selector ? { dataset: {}, ...props } : null,
     });
-    assert.match(panel.innerHTML, /Select a building above to unlock it from here/);
-    panel.dispatch('change', { target: target('[data-entry-map]', { value: 'tavern' }) });
-    assert.match(panel.innerHTML, /Entry & unlocking/);
-    assert.match(panel.innerHTML, /Roll defenses/);
-    assert.match(panel.innerHTML, /DC 1/);
-    panel.dispatch('click', { target: target('[data-entry-override]', { dataset: { value: 'false' } }) });
-    assert.equal(latestState().campaign.locations.tavern.unlocked, false);
-    panel.dispatch('click', { target: target('[data-entry-override]', { dataset: { value: '' } }) });
-    assert.equal(latestState().campaign.locations.tavern.unlocked, null);
-    panel.dispatch('click', { target: target('[data-entry-room-attempt]', { dataset: { entryRoomAttempt: 'guest-1' } }) });
+    assert.match(panel.innerHTML, /Select a building to record its unlocks from here/);
+    panel.dispatch('change', { target: target('[data-entry-map]', { value: 'general-store' }) });
+    assert.match(panel.innerHTML, /Generate DC\(s\)/);
+    assert.match(panel.innerHTML, /Real-life d20 result/);
+    assert.match(panel.innerHTML, /Record roll/);
+    assert.doesNotMatch(panel.innerHTML, /data-entry-override|data-entry-attempt|data-entry-room-attempt|Roll entry d20/);
+    panel.dispatch('click', { target: target('[data-entry-roll-location]') });
     let next = latestState();
+    assert.ok(next.campaign.locations['general-store'].defenseDc >= 11 && next.campaign.locations['general-store'].defenseDc <= 22);
+    assert.equal(next.campaign.locations['general-store'].unlocked, null);
+    assert.match(panel.innerHTML, /DCs generated/);
+    panel.dispatch('change', { target: target('[data-entry-actor]', { value: 'town-sneako' }) });
+    panel.dispatch('input', { target: target('[data-entry-roll]', { value: '20' }) });
+    panel.dispatch('click', { target: target('[data-entry-record-roll]') });
+    next = latestState();
     assert.equal(next.currentMapId, 'town');
+    assert.equal(next.campaign.locations['general-store'].unlocked, true);
+    assert.equal(next.campaign.locations['general-store'].lastEntryCheck.roll, 20);
+    assert.equal(next.campaign.locations['general-store'].lastEntryCheck.modifier, 7);
+    assert.equal(next.campaign.locations['general-store'].lastEntryCheck.total, 27);
+    assert.equal(next.campaign.locations['general-store'].lastEntryCheck.manual, true);
+
+    panel.dispatch('change', { target: target('[data-entry-map]', { value: 'tavern' }) });
+    assert.match(panel.innerHTML, /DC 22/);
+    panel.dispatch('change', { target: target('[data-entry-actor]', { value: 'town-sneako' }) });
+    panel.dispatch('change', { target: target('[data-entry-target]', { value: 'guest-1' }) });
+    panel.dispatch('input', { target: target('[data-entry-roll]', { value: '15' }) });
+    panel.dispatch('click', { target: target('[data-entry-record-roll]') });
+    next = latestState();
+    assert.equal(next.currentMapId, 'town');
+    assert.equal(next.campaign.locations.tavern.lastEntryCheck.total, 22);
+    assert.equal(next.campaign.locations.tavern.lastEntryCheck.dc, 22);
     assert.equal(next.campaign.locations.tavern.lastEntryCheck.success, true);
-    assert.equal(next.campaign.locations.tavern.lastEntryCheck.dc, 1);
+    assert.equal(next.campaign.locations.tavern.roomLocks['guest-1'].unlocked, true);
     assert.equal(next.maps.tavern.doors['guest-1'], true);
-    panel.dispatch('click', { target: target('[data-entry-room-override]', { dataset: { entryRoomOverride: 'guest-1', value: 'false' } }) });
-    next = latestState();
-    assert.equal(next.campaign.locations.tavern.roomLocks['guest-1'].unlocked, false);
-    assert.equal(next.maps.tavern.doors['guest-1'], false);
-    assert.equal(next.maps.tavern.fog.includes('0,0'), true);
-    panel.dispatch('click', { target: target('[data-entry-override]', { dataset: { value: 'true' } }) });
-    assert.equal(latestState().campaign.locations.tavern.unlocked, true);
-    panel.dispatch('click', { target: target('[data-entry-open-map]', { dataset: { entryOpenMap: 'tavern' } }) });
-    assert.equal(latestState().currentMapId, 'tavern');
-    panel.dispatch('click', { target: target('[data-entry-reset-location]') });
-    next = latestState();
-    assert.equal(next.campaign.locations.tavern.defenseDc, null);
-    assert.equal(next.maps.tavern.doors['guest-1'], false);
-    assert.ok(storage.writes.some((write) => write.key === 'goblin-heist-vtt:v7'));
+    assert.ok(storage.writes.some((write) => write.key === 'goblin-heist-vtt:v9'));
   });
 });
 
-test('below-map world module generates and edits contents, NPC notes, and chaos from town', async () => {
-  await withFakeBrowser({ savedState: createInitialState() }, async ({ storage, document }) => {
+test('below-map world uses clean room prose, optional editing, off-map NPC tools, and DM-only trap zones', async () => {
+  const saved = createInitialState();
+  await withFakeBrowser({ savedState: saved }, async ({ storage, document }) => {
     const panel = document.querySelector('#location-world-panel');
     const latestState = () => JSON.parse(storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1).value).state;
     const target = (selector, props = {}) => ({
       closest: (candidate) => candidate === selector ? { dataset: {}, ...props } : null,
     });
     assert.match(panel.innerHTML, /Village locations/);
+    assert.match(panel.innerHTML, /NPCs & creatures in town/);
+    assert.doesNotMatch(panel.innerHTML, /data-stealth-resident/);
     panel.dispatch('change', { target: target('[data-entry-map]', { value: 'holly-house' }) });
-    assert.match(panel.innerHTML, /Holly House · world & NPCs/);
-    assert.match(panel.innerHTML, /Read-aloud description/);
-    assert.match(panel.innerHTML, /NPCs & residents/);
-    panel.dispatch('click', { target: target('[data-world-generate]') });
-    let next = latestState();
-    assert.equal(next.currentMapId, 'town');
-    assert.ok(next.campaign.locations['holly-house'].world.contents.length >= 8);
-    assert.ok(next.campaign.locations['holly-house'].world.hooks.length >= 2);
-    assert.ok(next.maps['holly-house'].tokens.filter((token) => token.kind !== 'player').every((token) => token.notes.length > 0));
+    assert.match(panel.innerHTML, /Holly House · rooms, cozies & NPCs/);
+    assert.match(panel.innerHTML, /Clean prose view/);
+    assert.match(panel.innerHTML, /Cozies & exact locations/);
+    assert.match(panel.innerHTML, /Linen press · Main area · square 7, 2/);
+    assert.match(panel.innerHTML, /Rooms, items & NPCs · 2 spaces/);
+    assert.match(panel.innerHTML, /hearth pops and the kettle mutters/);
+    assert.match(panel.innerHTML, /Booby traps · 2/);
+    assert.match(panel.innerHTML, /4 × 4 grid squares/);
+    assert.match(panel.innerHTML, /T1 · 4×4 grid squares/);
+    assert.doesNotMatch(panel.innerHTML, /Advanced location rules|Prepopulated app-defined DM aids|notes prepopulated|data-world-add-hook|data-world-remove-hook|data-world-trigger-hook|data-world-rearm-hook/);
+    assert.doesNotMatch(panel.innerHTML, /data-world-field=|data-world-content-field=|data-npc-notes=/);
+
+    panel.dispatch('click', { target: target('[data-world-edit-toggle]') });
+    assert.match(panel.innerHTML, /Editing text/);
+    assert.match(panel.innerHTML, /data-world-field="description"/);
+    assert.match(panel.innerHTML, /data-world-content-field=/);
+    assert.match(panel.innerHTML, /data-npc-notes=/);
     panel.dispatch('change', { target: target('[data-world-field]', { dataset: { worldField: 'description' }, value: 'My haunted pantry' }) });
     assert.equal(latestState().campaign.locations['holly-house'].world.description, 'My haunted pantry');
-    const contentCount = latestState().campaign.locations['holly-house'].world.contents.length;
-    panel.dispatch('click', { target: target('[data-world-add-content]') });
-    next = latestState();
-    assert.equal(next.campaign.locations['holly-house'].world.contents.length, contentCount + 1);
-    const content = next.campaign.locations['holly-house'].world.contents.at(-1);
-    panel.dispatch('change', { target: target('[data-world-content-field]', { dataset: { worldContentField: 'detail', contentId: content.id }, value: 'A cursed ladle' }) });
-    assert.equal(latestState().campaign.locations['holly-house'].world.contents.at(-1).detail, 'A cursed ladle');
+    assert.equal(latestState().currentMapId, 'town');
+    const content = latestState().campaign.locations['holly-house'].world.contents.find((item) => item.area);
+    assert.ok(content);
+    panel.dispatch('change', { target: target('[data-world-content-field]', { dataset: { worldContentField: 'detail', contentId: content.id }, value: 'A clearly described squeaky board' }) });
+    const edited = latestState().campaign.locations['holly-house'].world.contents.find((item) => item.id === content.id);
+    assert.equal(edited.detail, 'A clearly described squeaky board');
+    assert.deepEqual(edited.area, content.area);
+    assert.equal(edited.area.width, 4);
+    assert.equal(edited.area.height, 4);
     panel.dispatch('change', { target: target('[data-npc-notes]', { dataset: { npcNotes: 'holly-house-resident' }, value: 'Nervous homeowner with a wooden spoon' }) });
     assert.equal(latestState().maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').notes, 'Nervous homeowner with a wooden spoon');
-    const hook = latestState().campaign.locations['holly-house'].world.hooks[0];
-    const pursuit = latestState().campaign.pursuitLevel;
-    panel.dispatch('click', { target: target('[data-world-trigger-hook]', { dataset: { worldTriggerHook: hook.id } }) });
+    assert.equal(latestState().currentMapId, 'town');
+    panel.dispatch('click', { target: target('[data-world-edit-toggle]') });
+    assert.match(panel.innerHTML, /Clean prose view/);
+    assert.match(panel.innerHTML, /My haunted pantry/);
+    assert.match(panel.innerHTML, /Nervous homeowner with a wooden spoon/);
+    assert.doesNotMatch(panel.innerHTML, /data-world-field=|data-world-content-field=|data-npc-notes=/);
+
+    const originalRandom = Math.random;
+    try {
+      Math.random = () => 0.999999;
+      panel.dispatch('click', { target: target('[data-stealth-resident]', { dataset: { stealthResident: 'holly-house-resident' } }) });
+    } finally {
+      Math.random = originalRandom;
+    }
+    let next = latestState();
+    assert.equal(next.currentMapId, 'town');
+    assert.equal(next.campaign.locations['holly-house'].lastStealthCheck.residentId, 'holly-house-resident');
+    assert.equal(next.campaign.locations['holly-house'].lastStealthCheck.roll, 20);
+    assert.equal(next.campaign.locations['holly-house'].lastStealthCheck.success, true);
+    assert.equal(next.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').sleeping, true);
+    panel.dispatch('click', { target: target('[data-sleep-toggle]', { dataset: { sleepToggle: 'holly-house-resident' } }) });
     next = latestState();
-    assert.equal(next.campaign.locations['holly-house'].world.hooks[0].triggered, true);
-    assert.equal(next.campaign.pursuitLevel, pursuit);
-    assert.equal(next.campaign.heat.interactionLog[0].conditionId, `world:holly-house:${hook.id}`);
-    panel.dispatch('click', { target: target('[data-world-rearm-hook]', { dataset: { worldRearmHook: hook.id } }) });
-    assert.equal(latestState().campaign.locations['holly-house'].world.hooks[0].armed, true);
-    assert.equal(latestState().campaign.locations['holly-house'].world.hooks[0].triggered, false);
-    panel.dispatch('click', { target: target('[data-world-remove-content]', { dataset: { worldRemoveContent: content.id } }) });
-    assert.equal(latestState().campaign.locations['holly-house'].world.contents.length, contentCount);
+    assert.equal(next.currentMapId, 'town');
+    assert.equal(next.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').sleeping, false);
+
+    const magic = MAPS.find((map) => map.id === 'holly-house').magicItem;
+    panel.dispatch('click', { target: target('[data-world-open-magic]', { dataset: { worldOpenMagic: 'holly-house' } }) });
+    assert.equal(document.querySelector('#magic-item-dialog').open, true);
+    assert.equal(document.querySelector('#magic-item-title').textContent, `${magic.name} · DM preview`);
+    assert.match(document.querySelector('#magic-item-content').innerHTML, /Hidden from players · DM preview only/);
+    assert.equal(latestState().currentMapId, 'town');
+    document.querySelector('#magic-item-content').dispatch('click', { target: target('[data-magic-dialog-close]') });
+    assert.equal(document.querySelector('#magic-item-dialog').open, false);
+
     panel.dispatch('click', { target: target('[data-world-open-map]', { dataset: { worldOpenMap: 'holly-house' } }) });
     assert.equal(latestState().currentMapId, 'holly-house');
-    assert.ok(storage.writes.some((write) => write.key === 'goblin-heist-vtt:v7'));
+    let mapHtml = document.querySelector('#map-container').innerHTML;
+    assert.equal((mapHtml.match(/data-trap-zone=/g) ?? []).length, 2);
+    assert.match(mapHtml, /width="320" height="320"/);
+    assert.ok(mapHtml.includes('>T1</text>'));
+    assert.ok(mapHtml.includes('>T2</text>'));
+    document.querySelector('#view-toggle').dispatch('click');
+    assert.equal(latestState().dmMode, false);
+    mapHtml = document.querySelector('#map-container').innerHTML;
+    assert.doesNotMatch(mapHtml, /data-trap-zone/);
+    document.querySelector('#player-exit').dispatch('click');
+    assert.equal(latestState().dmMode, true);
+    assert.equal((document.querySelector('#map-container').innerHTML.match(/data-trap-zone=/g) ?? []).length, 2);
+    assert.equal('hooks' in latestState().campaign.locations['holly-house'].world, false);
+    assert.ok(storage.writes.some((write) => write.key === 'goblin-heist-vtt:v9'));
+  });
+});
+
+test('top-bar reset everything restores campaign state and the prepopulated baseline', async () => {
+  const saved = createInitialState();
+  saved.currentMapId = 'holly-house';
+  saved.campaign.pursuitLevel = 9;
+  saved.campaign.locations['holly-house'].world.description = 'Experimental description';
+  saved.campaign.locations['holly-house'].world.contents = [];
+  saved.campaign.magicItems['holly-house'] = { status: 'found', foundBy: 'holly-house-stubtoe' };
+  saved.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').notes = 'Experimental NPC';
+  saved.maps['holly-house'].tokens[0].hp = 1;
+  saved.timer.elapsedSeconds = 42;
+  await withFakeBrowser({ savedState: saved }, async ({ storage, document }) => {
+    const latestState = () => JSON.parse(storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1).value).state;
+    document.querySelector('#reset-everything').dispatch('click');
+    assert.equal(document.querySelector('#reset-dialog').open, true);
+    document.querySelector('#reset-confirm').dispatch('click');
+    const next = latestState();
+    assert.equal(document.querySelector('#reset-dialog').open, false);
+    assert.equal(next.version, 9);
+    assert.equal(next.currentMapId, 'town');
+    assert.equal(next.campaign.pursuitLevel, 2);
+    assert.equal(next.timer.elapsedSeconds, 0);
+    assert.deepEqual(next.campaign.magicItems['holly-house'], { status: 'hidden', foundBy: null });
+    assert.ok(next.campaign.locations['holly-house'].world.contents.length >= 8);
+    assert.notEqual(next.campaign.locations['holly-house'].world.description, 'Experimental description');
+    assert.match(next.maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').notes, /Appearance:/);
+    assert.equal(next.maps['holly-house'].tokens[0].hp, next.maps['holly-house'].tokens[0].maxHp);
+    assert.ok(storage.writes.some((write) => write.key === 'goblin-heist-vtt:v9'));
   });
 });

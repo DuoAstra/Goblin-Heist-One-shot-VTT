@@ -21,6 +21,7 @@
         </div>
         <div class="header-actions">
           <span class="save-status" id="save-status"><span class="status-dot" aria-hidden="true"></span>Saved in this browser</span>
+          <button class="reset-everything" id="reset-everything" type="button" title="Reset maps, campaign progress, timers, and prepopulated world content">Reset everything</button>
           <button class="open-display" id="open-display" type="button" title="Open a watch-only player view for an extended screen">Extended display</button>
           <button class="view-toggle" id="view-toggle" type="button" aria-pressed="true" title="Switch to player view (V)">
             <span class="view-toggle-dot" aria-hidden="true"></span>
@@ -137,10 +138,6 @@
 
           <section class="panel-section location-world-panel dm-only" id="location-world-panel" aria-label="Location world and DM prompts"></section>
 
-          <details class="panel-section location-rules-section dm-only">
-            <summary>Advanced location rules, cozy, magic &amp; resident controls</summary>
-            <div id="location-panel"></div>
-          </details>
         </section>
 
         <aside class="sidebar right-sidebar dm-only">
@@ -168,7 +165,6 @@
               <div class="character-templates" id="character-templates"></div>
             </details>
             <button class="button primary full-width" id="add-token-open" type="button">Add custom creature</button>
-            <button class="button quiet full-width" id="reset-session" type="button">Reset campaign</button>
           </section>
         </aside>
       </main>
@@ -245,7 +241,7 @@
           <h2 id="reset-title">Reset the campaign?</h2>
         </div>
       </div>
-      <p>This restores every map, goblin, door, fog square, campaign rule, cozy checklist, and timer to its original state.</p>
+      <p>This restores every map, goblin, door, fog square, campaign rule, cozy checklist, timer, and prepopulated location and NPC prompt to its original state. This cannot be undone.</p>
       <div class="modal-actions">
         <button class="button secondary" id="reset-cancel" type="button">Keep my campaign</button>
         <button class="button danger" id="reset-confirm" type="button">Reset everything</button>

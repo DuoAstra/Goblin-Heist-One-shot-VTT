@@ -126,20 +126,33 @@ export const WORLD_CONTENT_PROMPTS = Object.freeze([
   { name: 'Hearthside stocking avalanche', detail: 'Stockings overflow with sweets, coal, small tools, and folded notes.', chaos: 'Every stocking empties at once and the coal rolls toward the door.', tags: ['chimney-house', 'holly-house'] },
 ]);
 
-export const WORLD_CHAOS_PROMPTS = Object.freeze([
-  { name: 'The house clears its throat', trigger: 'A floorboard creaks or a goblin says “it’s empty.”', effect: 'Every cupboard rattles, a dog howls outside, and something drops down the chimney.', tags: ['all'] },
-  { name: 'Festive object rebellion', trigger: 'Someone touches the wrong decoration.', effect: 'Lights flash, bells ring, and the decorations rearrange themselves into a rude word.', tags: ['all'] },
-  { name: 'Indoor weather', trigger: 'A window rattles or the fire pops.', effect: 'A tiny personalized blizzard swirls around the goblins while the residents pretend not to notice.', tags: ['all'] },
-  { name: 'Furniture ambush', trigger: 'The party crosses the room at speed.', effect: 'Chairs scoot, a rug bunches up, and a cupboard door swings open at an inconvenient moment.', tags: ['house'] },
-  { name: 'The residents compare notes', trigger: 'Two residents hear the same suspicious noise.', effect: 'They whisper loudly, point at entirely the wrong objects, and accidentally reveal a useful secret.', tags: ['all'] },
-  { name: 'A pet chooses violence', trigger: 'A cat or mastiff takes offense.', effect: 'The pet knocks over exactly one important object and then looks deeply satisfied.', tags: ['all'] },
-  { name: 'Last orders, first chaos', trigger: 'The barman reaches for a tankard.', effect: 'Every tankard foams over, the floor becomes slippery, and the fireplace applauds with sparks.', tags: ['tavern'] },
-  { name: 'Inventory comes alive', trigger: 'A goblin picks up adventuring gear.', effect: 'The gear rearranges itself into a Rube Goldberg machine with one final confusing step.', tags: ['store'] },
-  { name: 'Stampede adjacent', trigger: 'An animal hears a crash.', effect: 'Hooves, claws, and one pig create a moving obstacle course with room to improvise.', tags: ['stable'] },
-  { name: 'Sparks and soot', trigger: 'The forge bellows.', effect: 'A soot cloud blooms while harmless sparks write a brief message on the wall.', tags: ['smithy'] },
-  { name: 'Moonwell hiccup', trigger: 'Something is dropped into the well.', effect: 'The water hiccups upward, exchanging two objects and soaking one nearby sleeve.', tags: ['shrine'] },
-  { name: 'Chimney applause', trigger: 'Someone laughs beside the hearth.', effect: 'The chimney applauds with soot, stockings drop from nowhere, and the fire changes color.', tags: ['chimney-house'] },
+export const WORLD_TRAP_PROMPTS = Object.freeze([
+  { name: 'The opinionated floorboard', detail: 'A pale, worn board sits slightly proud of its neighbours beside the main walking route.', chaos: 'Weight triggers a long wooden shriek. A careful goblin can step around it, wedge it quietly, or use the noise as a distraction.', trapType: 'Squeaky floorboards', tags: ['all'] },
+  { name: 'Dangerously balanced crockery', detail: 'A tall stack of cups, plates, and a gravy boat leans beneath a shelf with one foot on a folded cloth.', chaos: 'A bump starts a crashing avalanche. The falling cloth can be pulled early, or the stack can be topped with something ridiculous.', trapType: 'Dangerously balanced', tags: ['all'] },
+  { name: 'Christmas bell tripwire', detail: 'Almost invisible thread crosses the route at ankle height, tied to three bells and a cracked ornament.', chaos: 'Crossing the thread rings every bell and drops the ornament. It can be spotted, cut, redirected, or used to summon someone elsewhere.', trapType: 'Booby trap', tags: ['all'] },
+  { name: 'Jack-in-the-box sentry', detail: 'A painted box sits beneath a chair with its crank connected to a loop of string.', chaos: 'Pulling the string launches the clown and a confetti blast. The spring can be jammed or the clown aimed at a convenient distraction.', trapType: 'Booby trap', tags: ['house'] },
+  { name: 'Overloaded pot rack', detail: 'Copper pans hang from one bent hook directly above a narrow passage, with a ladle resting against the release latch.', chaos: 'The latch drops the pans in a noisy percussion solo. A goblin can catch the ladle, block the hook, or start the clang deliberately.', trapType: 'Dangerously balanced', tags: ['house', 'tavern'] },
+  { name: 'Flour-bag alarm', detail: 'A paper bag of flour balances on a shelf above a string attached to the door latch.', chaos: 'Opening the latch releases a white powder cloud and a loud wooden clatter. The bag can be removed or swapped for something less messy.', trapType: 'Booby trap', tags: ['house', 'tavern', 'store'] },
+  { name: 'The third-step complaint', detail: 'One stair tread is darker than the rest and shifts under even a small amount of weight.', chaos: 'The tread groans loudly and tips a few degrees without dropping anyone. It can be avoided, braced, or made to sing on command.', trapType: 'Squeaky floorboards', tags: ['house'] },
+  { name: 'Barrel on a broken chock', detail: 'A small barrel rests on a split wedge at the top of a gentle floor slope.', chaos: 'A touch sends it rolling through the room. The wedge can be replaced, the barrel steered, or its path used to scatter pursuers.', trapType: 'Dangerously balanced', tags: ['tavern', 'stable', 'store'] },
+  { name: 'Toy-box snap lid', detail: 'A heavy wooden lid is propped open by a notched stick tied to a length of red ribbon.', chaos: 'Pulling the ribbon drops the lid with a bang and releases winding toys. The prop can be secured or replaced with a feather duster.', trapType: 'Booby trap', tags: ['house'] },
+  { name: 'Forge spark snare', detail: 'A soot-black wire runs from the door to a bellows resting beside a tray of cold metal scraps.', chaos: 'The bellows coughs soot and harmless sparks across the threshold. The wire can be cut or the bellows aimed for a smoky escape.', trapType: 'Booby trap', tags: ['smithy'] },
+  { name: 'Moonwell offering cord', detail: 'A silver thread circles the well and disappears beneath a stack of carefully balanced offering cups.', chaos: 'Breaking the thread topples the cups and makes the well hiccup sparkling water. It can be rerouted to exchange two small objects.', trapType: 'Booby trap', tags: ['shrine'] },
+  { name: 'Root-cellar creak', detail: 'Roots have lifted one cellar board, leaving a dark gap that flexes whenever the house settles.', chaos: 'The board shrieks and rattles every loose root nearby. It can be stepped over, packed with cloth, or used to mimic a much larger creature.', trapType: 'Squeaky floorboards', tags: ['burrow-house', 'chimney-house', 'holly-house', 'frost-house', 'lantern-house'] },
 ]);
+
+export const WORLD_TRAP_AREAS = Object.freeze({
+  tavern: [{ x: 0, y: 3, width: 4, height: 4 }, { x: 8, y: 3, width: 4, height: 4 }],
+  'general-store': [{ x: 0, y: 3, width: 4, height: 4 }, { x: 8, y: 0, width: 4, height: 4 }],
+  stable: [{ x: 0, y: 0, width: 4, height: 4 }, { x: 8, y: 3, width: 4, height: 4 }],
+  smithy: [{ x: 0, y: 3, width: 4, height: 4 }, { x: 8, y: 0, width: 4, height: 4 }],
+  shrine: [{ x: 0, y: 3, width: 4, height: 4 }, { x: 8, y: 3, width: 4, height: 4 }],
+  'holly-house': [{ x: 0, y: 0, width: 4, height: 4 }, { x: 8, y: 3, width: 4, height: 4 }],
+  'frost-house': [{ x: 0, y: 3, width: 4, height: 4 }, { x: 8, y: 0, width: 4, height: 4 }],
+  'lantern-house': [{ x: 0, y: 0, width: 4, height: 4 }, { x: 8, y: 3, width: 4, height: 4 }],
+  'burrow-house': [{ x: 0, y: 3, width: 4, height: 4 }, { x: 8, y: 3, width: 4, height: 4 }],
+  'chimney-house': [{ x: 0, y: 3, width: 4, height: 4 }, { x: 8, y: 0, width: 4, height: 4 }],
+});
 
 export const WORLD_ATMOSPHERE_PROMPTS = Object.freeze([
   'Somewhere out of sight, a floorboard ticks like it is counting footsteps.',
@@ -161,6 +174,13 @@ export const NPC_WORLD_PROMPTS = Object.freeze([
   { appearance: 'Rosy cheeks and a suspiciously innocent expression', mannerism: 'watches everyone over the rim of a mug', quote: 'No, I saw nothing. Why do you ask?', secret: 'They saw everything and will dramatically recount it if provoked.' },
 ]);
 
+export function npcWorldNotes(mapId, tokenId) {
+  const key = `${mapId}:${tokenId}`;
+  const hash = Array.from(key).reduce((total, character) => ((total * 31) + character.codePointAt(0)) >>> 0, 7);
+  const prompt = NPC_WORLD_PROMPTS[hash % NPC_WORLD_PROMPTS.length];
+  return `Appearance: ${prompt.appearance}\nMannerism: ${prompt.mannerism}\nQuote: “${prompt.quote}”\nSecret: ${prompt.secret}`;
+}
+
 export const LOCATION_WORLD_DESCRIPTIONS = Object.freeze({
   town: 'Snow softens Little Humbleton’s edges while chimney smoke stitches the roofs to the sky. Behind the quiet shutters, curtains twitch, dogs listen, and every warm window promises both shelter and witnesses.',
   tavern: 'The Hooting Owlbear Inn smells of ale, woodsmoke, and something rich bubbling beyond the kitchen door. The taproom is warm and crowded; upstairs, five doors hold five different kinds of trouble.',
@@ -173,6 +193,122 @@ export const LOCATION_WORLD_DESCRIPTIONS = Object.freeze({
   'lantern-house': 'A lantern throws long amber shapes across the front room while the bedroom stays resolutely dark. Coats, cups, and comfortable clutter offer countless places for something small to disappear.',
   'burrow-house': 'The low beams make the house feel half burrow, half hiding place. Roots creep around the cellar door, food chests sit within reach, and something in the corner is definitely breathing.',
   'chimney-house': 'The great hearth dominates the room with crackle, smoke, and warm light. Stockings bulge, the upstairs bedroom creaks, and every soot mark looks like it could stand up and walk away.',
+});
+
+export const ROOM_WORLD_DESCRIPTIONS = Object.freeze({
+  tavern: {
+    main: 'The taproom presses close around the bar, where tankards, wet boots, and low conversations share the same warm air. The kitchen and pantry crowd the walls, while the cellar breathes cold beneath the floor.',
+    'guest-1': 'Guest room one is barely wide enough for its narrow bed, a chamber pot, and one carefully folded blanket. The door sticks, and the wall carries every sound from the taproom.',
+    'guest-2': 'Guest room two holds a lopsided bed and a window latched against the snow. A guest’s boots sit beneath it, pointing toward the door as if ready to leave.',
+    'guest-3': 'Guest room three smells of lavender and woodsmoke. A quilt is tucked with military precision, and something small is hidden beneath the pillow.',
+    'guest-4': 'The largest guest room contains a broad bed, a crowded luggage rack, and just enough floor space for goblins to make a catastrophic decision.',
+    'owners-room': 'The owner’s bedroom overlooks the inn from behind a solid door. A wide bed, a strongbox, and a row of carefully labelled keys suggest someone sleeps lightly here.',
+  },
+  'general-store': {
+    main: 'Shelves climb toward the rafters, packed with winter coats, rope, cookware, and adventuring gear. The great wooden sled waits near the door while three cats supervise from useless vantage points.',
+    stockroom: 'The stockroom is a narrow mountain of boxed supplies, spare blankets, and inventory nobody has counted since autumn. The door does not quite sit flush with its frame.',
+  },
+  stable: {
+    main: 'Animal breath curls beneath the rafters and straw shifts under restless hooves. Horse blankets, feed, and Bodacious’s exceptionally warm pigpen make the stable feel warmer than it has any right to be.',
+    'tack-room': 'The tack room smells of leather, horse sweat, and old apples. Reins hang in tangled loops beside a blanket press and drawers that never quite close.',
+  },
+  smithy: {
+    main: 'The forge throws orange light across soot-black walls and a supper table crowded with ordinary family life. Tools, firewood, snacks, and a toy chest all sit uncomfortably close to the sparks.',
+    'back-room': 'The back bedroom is quiet enough to hear the forge tick as it cools. A narrow bed, a linen cupboard, and a window full of snow make it a poor place for a noisy goblin.',
+  },
+  shrine: {
+    main: 'Blue moonwell light moves over beds, offerings, and the family supper table. Every reflective surface seems to hold a face slightly later than the person standing before it.',
+    sanctum: 'The sleeping sanctum is arranged around the family shrine, with clean bedding and candles burned down to cautious stubs. The moonwell’s hum is louder behind the door.',
+  },
+  'holly-house': {
+    main: 'Holly shadows tremble on the plaster while the hearth pops and the kettle mutters to itself. The table, chest, wardrobe, and snack drawers leave just enough room for trouble.',
+    bedroom: 'The bedroom is narrow, neat, and deceptively quiet. A bed fills one wall, a rug hides the floorboards, and the wooden door muffles every sound from the hearth.',
+  },
+  'frost-house': {
+    main: 'Frost feathers the window frames although the hearth is burning. A draft moves across the table and blanket chest, carrying the smell of snow and old smoke.',
+    bedroom: 'The bedroom holds its warmth behind a closed door. Thick bedding, a heavy rug, and a window coated in ice make every small sound feel intimate.',
+  },
+  'lantern-house': {
+    main: 'A lantern stretches amber shapes across the front room, turning coats into watchers and the bench into a convenient ambush. Cupboards and pantry shelves crowd the walls.',
+    bedroom: 'The bedroom stays resolutely dark beyond the lantern light. The bed is deep, the wardrobe is full, and the floorboards announce every careful step.',
+  },
+  'burrow-house': {
+    main: 'Low beams make the house feel half burrow, half hiding place. Roots creep around the walls while the table, bed, and food chest crowd the warm central space.',
+    'root-cellar': 'The root cellar smells of earth, potatoes, and something sweetly rotting. Roots lift the floorboards and narrow shelves disappear into the dark.',
+  },
+  'chimney-house': {
+    main: 'The great hearth dominates the room with crackle, smoke, and amber light. Stockings bulge, the toy chest overflows, and every soot mark looks ready to stand up.',
+    bedroom: 'The upstairs bedroom creaks above the hearth. A broad bed, a crowded wardrobe, and a linen press offer numerous places for something small to disappear.',
+  },
+});
+
+function cozy(name, x, y, location, note, requiredId = null, source = 'App-defined exact placement') {
+  return { name, x, y, location, note, requiredId, source };
+}
+
+export const LOCATION_COZIES = Object.freeze({
+  tavern: [
+    cozy('Stuffed owlbear toy', 0, 3, 'Bar mantle', 'A lopsided owlbear with one button eye and excellent strategic value.', 'stuffed-toy', 'Chapter 2 baseline'),
+    cozy('Hot water bottles', 6, 3, 'Linen press', 'Wrapped in towels and still faintly warm.', null, 'Chapter 2 baseline'),
+    cozy('Pillows', 6, 3, 'Linen press', 'Guest pillows stacked beneath the hot water bottles.', 'pillows'),
+    cozy('Blankets & bedding', 11, 6, 'Blanket basket', 'Spare bedding for guests, goblins, and emergency burrows.', 'blankets', 'Chapter 2 baseline'),
+    cozy('Drinks & kitchen supplies', 3, 3, 'Pantry cupboard', 'The inn’s fully stocked kitchen and drink store.', null, 'Chapter 2 baseline'),
+  ],
+  'general-store': [
+    cozy('Blankets & winter gear', 1, 4, 'Blanket drawers', 'Wool layers and cold-weather supplies from the shop stock.', 'blankets'),
+    cozy('Pillows', 11, 6, 'Pillow basket', 'A basket of squashed but serviceable pillows.', 'pillows'),
+    cozy('Chocolate & snacks', 8, 5, 'Snack pantry', 'Sweets and travel food behind the counter.', 'chocolate'),
+    cozy('New stuffed toy', 7, 1, 'Cozy cupboard', 'A small wooden animal with a freshly painted smile.', 'stuffed-toy'),
+    cozy('Large wooden sled', 2, 5, 'Sled', 'Built to carry four goblins at 40 ft per round over snow.', null, 'Chapter 2 baseline'),
+  ],
+  stable: [
+    cozy('Horse blankets', 9, 2, 'Blanket press', 'Clean horse blankets folded beneath the tack.', 'blankets', 'Chapter 2 baseline'),
+    cozy('Pillows', 1, 5, 'Cozy basket', 'Stable pillows that smell faintly of hay.', 'pillows'),
+    cozy('Apples and carrots', 3, 1, 'Feed cupboard', 'Animal feed that also makes an excellent goblin snack.', null, 'Chapter 2 baseline'),
+    cozy('Bodacious’s warm blanket', 10, 6, 'Blanket beside the pigpen', 'Exceptionally warm, enormously sturdy, and currently under a pig.', null, 'Chapter 2 baseline'),
+  ],
+  smithy: [
+    cozy('Blankets', 5, 1, 'Linen cupboard', 'One blanket per two residents, folded beside the forge.', 'blankets'),
+    cozy('Pillows', 11, 6, 'Blanket basket', 'One pillow per resident, with soot in the seams.', 'pillows'),
+    cozy('Chocolate', 1, 3, 'Snack cupboard', 'A precious bar hidden behind the supper things.', 'chocolate'),
+    cozy('New stuffed toy', 6, 5, 'Toy chest', 'A small toy waiting beneath the firewood and spare tools.', 'stuffed-toy'),
+  ],
+  shrine: [
+    cozy('Blankets', 1, 3, 'Linen press', 'Clean bedding stacked beside the moonwell.', 'blankets'),
+    cozy('Pillows', 11, 6, 'Pillow basket', 'Soft pillows embroidered with tiny moons.', 'pillows'),
+    cozy('Chocolate', 1, 6, 'Snack pantry', 'An offering that is probably meant for the living.', 'chocolate'),
+    cozy('New stuffed toy', 9, 3, 'Cozy cupboard', 'A carved animal tucked among the shrine offerings.', 'stuffed-toy'),
+  ],
+  'holly-house': [
+    cozy('Blankets', 6, 1, 'Linen press', 'One blanket per two residents, close to the hearth.', 'blankets'),
+    cozy('Pillows', 4, 1, 'Wardrobe', 'One pillow per resident, stacked above the winter coats.', 'pillows'),
+    cozy('Chocolate', 9, 6, 'Snack drawers', 'A bar of chocolate behind the biscuits.', 'chocolate'),
+    cozy('New stuffed toy', 5, 6, 'Chest', 'A stuffed woodland creature at the bottom of the chest.', 'stuffed-toy'),
+  ],
+  'frost-house': [
+    cozy('Blankets', 5, 6, 'Blanket chest', 'Thick blankets intended for the cold front room.', 'blankets'),
+    cozy('Pillows', 6, 1, 'Linen press', 'One pillow per resident, folded against the draft.', 'pillows'),
+    cozy('Chocolate', 1, 4, 'Snack cupboard', 'Something sweet beside the hearth.', 'chocolate'),
+    cozy('New stuffed toy', 9, 6, 'Cozy drawers', 'A small toy wrapped in a clean sock.', 'stuffed-toy'),
+  ],
+  'lantern-house': [
+    cozy('Blankets', 1, 4, 'Linen drawers', 'Warm blankets within reach of the lantern.', 'blankets'),
+    cozy('Pillows', 6, 1, 'Cozy cupboard', 'One pillow per resident, stacked with the spare quilts.', 'pillows'),
+    cozy('Chocolate', 9, 6, 'Snack pantry', 'A bar hidden behind the tea.', 'chocolate'),
+    cozy('New stuffed toy', 4, 1, 'Wardrobe', 'A stuffed toy hanging from a coat sleeve.', 'stuffed-toy'),
+  ],
+  'burrow-house': [
+    cozy('Blankets', 6, 1, 'Linen press', 'One blanket per two residents, protected from the roots.', 'blankets'),
+    cozy('Pillows', 4, 5, 'Cozy basket', 'One pillow per resident in a low basket.', 'pillows'),
+    cozy('Chocolate', 8, 5, 'Food chest', 'A sweet treasure among the preserved food.', 'chocolate'),
+    cozy('New stuffed toy', 0, 4, 'Root cellar toy nook', 'A small toy tucked between two extremely judgemental roots.', 'stuffed-toy'),
+  ],
+  'chimney-house': [
+    cozy('Blankets', 8, 1, 'Linen press', 'One blanket per two residents, warmed by the great hearth.', 'blankets'),
+    cozy('Pillows', 1, 1, 'Wardrobe', 'One pillow per resident above the shoes.', 'pillows'),
+    cozy('Chocolate', 9, 6, 'Snack drawers', 'Chocolate hidden at the back of the snack drawer.', 'chocolate'),
+    cozy('New stuffed toy', 1, 6, 'Toy chest', 'A new stuffed toy beneath a landslide of older toys.', 'stuffed-toy'),
+  ],
 });
 
 export const GUBBINS = Object.freeze([
@@ -308,7 +444,7 @@ function resident(mapId, id, name, x, y, options = {}) {
     stealth: options.stealth ?? 0,
     entry: options.entry ?? 0,
     ability: options.ability ?? 'Villager',
-    notes: options.notes ?? '',
+    notes: options.notes ?? npcWorldNotes(mapId, `${mapId}-${id}`),
     exhaustion: 0,
     sleeping: options.sleeping ?? true,
     gubbinId: null,
@@ -345,8 +481,8 @@ function roundRug(x, y, radius, color, accent) {
   return { type: 'circle', x, y, radius, color, accent };
 }
 
-function magic(id, name, symbol, x, y, art, interactionLabel, result, effect = 'improvise', lootName = null) {
-  return { id, name, symbol, x, y, art, interactionLabel, result, effect, lootName };
+function magic(id, name, symbol, x, y, art, result) {
+  return { id, name, symbol, x, y, art, result };
 }
 
 const defaultExit = [{ target: 'town', name: 'Little Humbleton', label: 'Exit', x: 5, y: 7, width: 2, height: 1 }];
@@ -461,7 +597,7 @@ export const MAPS = Object.freeze([
       rect(9, 5, 2, 1, '#4b382b', 'Cellar'),
     ],
     rugs: [rug(4, 6, 4, 1, '#4c4648', '#776d6a')],
-    magicItem: magic('neverempty-tankard', 'Neverempty Tankard', 'NT', 2, 3, 'barrel', 'Take the Neverempty Tankard', 'The tankard refills itself and floods the taproom with foam · Pursuit decreases by 1.', 'distraction'),
+    magicItem: magic('neverempty-tankard', 'Neverempty Tankard', 'NT', 2, 3, 'barrel', 'The tankard refills itself and floods the taproom with foam · A ready-made distraction.'),
     furniture: [
       rect(3, 3, 2, 1, '#4b3b2d', 'Pantry cupboard'), rect(6, 3, 2, 1, '#4b3b2d', 'Linen press'),
       rect(9, 3, 2, 1, '#4b3b2d', 'Cozy basket'), rect(2, 5, 2, 1, '#4b3b2d', 'Drawers'),
@@ -492,7 +628,7 @@ export const MAPS = Object.freeze([
       rect(9, 0, 3, 1, '#77705d', 'Stock'), rect(2, 5, 4, 1, '#8a6440', 'Sled'), circle(7, 5, 0.45, '#333b3b', 'Wheel'), circle(7, 6, 0.45, '#333b3b', 'Wheel'),
     ],
     rugs: [rug(4, 4, 2, 1, '#414b48', '#6f7d75')],
-    magicItem: magic('cupboard-of-holding', 'Cupboard of Holding', 'CH', 2, 1, 'books', 'Take the Cupboard of Holding', 'The cupboard disgorges a week of groceries and one indignant goose.', 'loot', 'Cupboard of Holding'),
+    magicItem: magic('cupboard-of-holding', 'Cupboard of Holding', 'CH', 2, 1, 'books', 'The cupboard disgorges a week of groceries and one indignant goose.'),
     furniture: [
       rect(7, 1, 2, 1, '#493a2c', 'Cozy cupboard'), rect(1, 4, 2, 1, '#493a2c', 'Blanket drawers'),
       rect(8, 5, 2, 1, '#493a2c', 'Snack pantry'), circle(11, 6, 0.35, '#554432', 'Pillow basket'),
@@ -525,7 +661,7 @@ export const MAPS = Object.freeze([
       rect(4, 4, 2, 2, '#67503a', 'Pigpen'), rect(8, 4, 3, 1, '#8a6440', 'Hay'), circle(10, 6, 0.55, '#d7aa5b', 'Blanket'),
     ],
     rugs: [rug(6, 4, 2, 2, '#514838', '#7d7057')],
-    magicItem: magic('self-saddling-harness', 'Self-saddling Harness', 'SH', 1, 1, 'tools', 'Take the Self-saddling Harness', 'The harness saddles the nearest goblin · Forward is now negotiable.', 'ride', 'Self-saddling harness'),
+    magicItem: magic('self-saddling-harness', 'Self-saddling Harness', 'SH', 1, 1, 'tools', 'The harness saddles the nearest goblin · Forward is now negotiable.'),
     furniture: [
       rect(3, 1, 1, 2, '#493a2c', 'Feed cupboard'), rect(9, 2, 2, 1, '#493a2c', 'Blanket press'),
       rect(1, 5, 2, 1, '#493a2c', 'Cozy basket'), rect(9, 6, 2, 1, '#493a2c', 'Tack drawers'),
@@ -552,7 +688,7 @@ export const MAPS = Object.freeze([
       rect(1, 1, 4, 1, '#76583b', 'Tools'), rect(6, 5, 2, 1, '#67503a', 'Toy chest'), rect(1, 5, 2, 1, '#67503a', 'Firewood'), circle(2, 6, 0.3, '#b8a98a', 'Pet bowl'),
     ],
     rugs: [rug(3, 5, 2, 1, '#414844', '#6f7870')],
-    magicItem: magic('soot-bellows', 'Soot Bellows', 'SB', 8, 2, 'forge', 'Take the Soot Bellows', 'The bellows blasts soot across the room · Pursuit decreases by 1.', 'distraction'),
+    magicItem: magic('soot-bellows', 'Soot Bellows', 'SB', 8, 2, 'forge', 'The bellows blasts soot across the room · Excellent cover, terrible curtains.'),
     furniture: [
       rect(5, 1, 2, 1, '#443830', 'Linen cupboard'), rect(9, 4, 2, 1, '#443830', 'Cozy drawers'),
       rect(1, 3, 2, 1, '#443830', 'Snack cupboard'), circle(11, 6, 0.35, '#514237', 'Blanket basket'),
@@ -575,7 +711,7 @@ export const MAPS = Object.freeze([
       rect(4, 0, 4, 1, '#77705d', 'Family shrine'), circle(3, 5, 0.6, '#8a6440', 'Supper table'), circle(5, 5, 0.18, '#d7c58a', ''), circle(7, 5, 0.18, '#d7c58a', ''),
     ],
     rugs: [roundRug(6, 4, 1.35, '#34434a', '#657d82')],
-    magicItem: magic('moonwell-ladle', 'Moonwell Ladle', 'ML', 6, 4, 'moonwell', 'Take the Moonwell Ladle', 'The ladle fills with liquid starlight and several unexpected peas.', 'loot', 'Moonwell ladle'),
+    magicItem: magic('moonwell-ladle', 'Moonwell Ladle', 'ML', 6, 4, 'moonwell', 'The ladle fills with liquid starlight and several unexpected peas.'),
     furniture: [
       rect(1, 3, 2, 1, '#383b3d', 'Linen press'), rect(9, 3, 2, 1, '#383b3d', 'Cozy cupboard'),
       rect(1, 6, 2, 1, '#383b3d', 'Snack pantry'), circle(11, 6, 0.35, '#45434a', 'Pillow basket'),
@@ -595,7 +731,7 @@ export const MAPS = Object.freeze([
     doorRooms: [{ id: 'bedroom', name: 'Bedroom', x: 0, y: 0, width: 4, height: 3, door: { x: 2, y: 3 }, open: false }],
     features: [rect(0, 0, 3, 1, '#77705d', 'Bed'), circle(6, 4, 0.7, '#8a6440', 'Table'), rect(9, 1, 2, 2, '#a74f38', 'Hearth'), rect(5, 6, 2, 1, '#6f4d35', 'Chest')],
     rugs: [rug(5, 5, 2, 1, '#414b43', '#6f7d6c'), roundRug(2, 2, 0.65, '#4c424d', '#776b78')],
-    magicItem: magic('hearth-kettle', 'Screaming Hearth Kettle', 'HK', 9, 2, 'fire', 'Take the Screaming Hearth Kettle', 'The kettle screams a pitch only dogs and goblins can hear · Pursuit decreases by 1.', 'distraction'),
+    magicItem: magic('hearth-kettle', 'Screaming Hearth Kettle', 'HK', 9, 2, 'fire', 'The kettle screams a pitch only dogs and goblins can hear · Every dog in the village answers.'),
     furniture: [
       rect(4, 1, 2, 1, '#40352c', 'Wardrobe'), rect(6, 1, 2, 1, '#40352c', 'Linen press'),
       rect(1, 4, 2, 1, '#40352c', 'Cozy cupboard'), rect(9, 6, 2, 1, '#40352c', 'Snack drawers'),
@@ -612,7 +748,7 @@ export const MAPS = Object.freeze([
     doorRooms: [{ id: 'bedroom', name: 'Bedroom', x: 8, y: 0, width: 4, height: 3, door: { x: 9, y: 3 }, open: false }],
     features: [rect(9, 0, 3, 1, '#77705d', 'Bed'), circle(4, 4, 0.7, '#8a6440', 'Table'), rect(1, 1, 2, 2, '#a74f38', 'Hearth'), rect(5, 6, 2, 1, '#6f4d35', 'Blanket chest')],
     rugs: [rug(4, 5, 2, 1, '#3e4a54', '#687b88'), roundRug(10, 2, 0.65, '#49434f', '#746b7b')],
-    magicItem: magic('warm-blanket-chest', 'Warm Blanket Chest', 'WB', 5, 5, 'blanket', 'Take the Warm Blanket Chest', 'The blankets wrap the party in a warm, impenetrable burrow.', 'cover'),
+    magicItem: magic('warm-blanket-chest', 'Warm Blanket Chest', 'WB', 5, 5, 'blanket', 'The blankets wrap the party in a warm, impenetrable burrow.'),
     furniture: [
       rect(4, 1, 2, 1, '#383536', 'Wardrobe'), rect(6, 1, 2, 1, '#383536', 'Linen press'),
       rect(1, 4, 2, 1, '#383536', 'Snack cupboard'), rect(9, 6, 2, 1, '#383536', 'Cozy drawers'),
@@ -632,7 +768,7 @@ export const MAPS = Object.freeze([
     doorRooms: [{ id: 'bedroom', name: 'Bedroom', x: 0, y: 0, width: 4, height: 3, door: { x: 2, y: 3 }, open: false }],
     features: [rect(0, 0, 3, 1, '#77705d', 'Bed'), circle(6, 4, 0.65, '#8a6440', 'Table'), circle(9, 2, 0.25, '#d7c58a', 'Lantern'), rect(8, 5, 3, 1, '#6f4d35', 'Bench')],
     rugs: [rug(5, 5, 2, 1, '#514838', '#7d7057'), roundRug(2, 2, 0.65, '#424b40', '#6c7864')],
-    magicItem: magic('shadow-lantern', 'Shadow Lantern', 'SL', 9, 2, 'lantern', 'Take the Shadow Lantern', 'The lantern casts six goblin shadows in seven directions · Pursuit decreases by 1.', 'distraction'),
+    magicItem: magic('shadow-lantern', 'Shadow Lantern', 'SL', 9, 2, 'lantern', 'The lantern casts six goblin shadows in seven directions · Nobody can tell which shadow to chase.'),
     furniture: [
       rect(4, 1, 2, 1, '#40362b', 'Wardrobe'), rect(6, 1, 2, 1, '#40362b', 'Cozy cupboard'),
       rect(1, 4, 2, 1, '#40362b', 'Linen drawers'), rect(9, 6, 2, 1, '#40362b', 'Snack pantry'),
@@ -652,7 +788,7 @@ export const MAPS = Object.freeze([
     doorRooms: [{ id: 'root-cellar', name: 'Root cellar', x: 0, y: 4, width: 3, height: 3, door: { x: 3, y: 5 }, open: false }],
     features: [rect(0, 4, 3, 1, '#67503a', 'Roots'), circle(6, 3, 0.7, '#8a6440', 'Table'), rect(8, 1, 3, 2, '#77705d', 'Bed'), rect(8, 5, 2, 1, '#6f4d35', 'Food chest')],
     rugs: [rug(5, 4, 2, 1, '#4b4136', '#756552'), roundRug(9, 3, 0.65, '#414b40', '#687660')],
-    magicItem: magic('bottomless-food-chest', 'Bottomless Food Chest', 'BF', 8, 5, 'roots', 'Take the Bottomless Food Chest', 'The chest produces a seven-course meal and one sentient pudding.', 'loot', 'Bottomless food chest'),
+    magicItem: magic('bottomless-food-chest', 'Bottomless Food Chest', 'BF', 8, 5, 'roots', 'The chest produces a seven-course meal and one sentient pudding.'),
     furniture: [
       rect(4, 1, 2, 1, '#3d332a', 'Food cupboard'), rect(6, 1, 2, 1, '#3d332a', 'Linen press'),
       rect(4, 5, 2, 1, '#3d332a', 'Cozy basket'), rect(10, 6, 2, 1, '#3d332a', 'Snack drawers'),
@@ -672,7 +808,7 @@ export const MAPS = Object.freeze([
     doorRooms: [{ id: 'bedroom', name: 'Bedroom', x: 4, y: 0, width: 4, height: 3, door: { x: 5, y: 3 }, open: false }],
     features: [rect(4, 0, 3, 1, '#77705d', 'Bed'), rect(9, 1, 2, 3, '#a74f38', 'Large hearth'), circle(3, 4, 0.7, '#8a6440', 'Table'), rect(1, 6, 3, 1, '#6f4d35', 'Toy chest')],
     rugs: [rug(3, 5, 2, 1, '#4d3d38', '#765f56'), roundRug(5, 2, 0.65, '#414b45', '#68766b')],
-    magicItem: magic('smoke-cupboard', 'Smoke Cupboard', 'SC', 10, 2, 'fire', 'Take the Smoke Cupboard', 'The cupboard exhales a dense smoke bank · Excellent cover, terrible curtains.', 'cover'),
+    magicItem: magic('smoke-cupboard', 'Smoke Cupboard', 'SC', 10, 2, 'fire', 'The cupboard exhales a dense smoke bank · Excellent cover, terrible curtains.'),
     furniture: [
       rect(1, 1, 2, 1, '#3d302b', 'Wardrobe'), rect(8, 1, 2, 1, '#3d302b', 'Linen press'),
       rect(1, 4, 2, 1, '#3d302b', 'Cozy cupboard'), rect(9, 6, 2, 1, '#3d302b', 'Snack drawers'),
