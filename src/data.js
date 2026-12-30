@@ -145,16 +145,16 @@ export const WORLD_TRAP_PROMPTS = Object.freeze([
 ]);
 
 export const WORLD_TRAP_AREAS = Object.freeze({
-  tavern: [{ x: 0, y: 3, width: 4, height: 4 }, { x: 8, y: 3, width: 4, height: 4 }],
-  'general-store': [{ x: 0, y: 3, width: 4, height: 4 }, { x: 8, y: 0, width: 4, height: 4 }],
-  stable: [{ x: 0, y: 0, width: 4, height: 4 }, { x: 8, y: 3, width: 4, height: 4 }],
-  smithy: [{ x: 0, y: 3, width: 4, height: 4 }, { x: 8, y: 0, width: 4, height: 4 }],
-  shrine: [{ x: 0, y: 3, width: 4, height: 4 }, { x: 8, y: 3, width: 4, height: 4 }],
-  'holly-house': [{ x: 0, y: 0, width: 4, height: 4 }, { x: 8, y: 3, width: 4, height: 4 }],
-  'frost-house': [{ x: 0, y: 3, width: 4, height: 4 }, { x: 8, y: 0, width: 4, height: 4 }],
-  'lantern-house': [{ x: 0, y: 0, width: 4, height: 4 }, { x: 8, y: 3, width: 4, height: 4 }],
-  'burrow-house': [{ x: 0, y: 3, width: 4, height: 4 }, { x: 8, y: 3, width: 4, height: 4 }],
-  'chimney-house': [{ x: 0, y: 3, width: 4, height: 4 }, { x: 8, y: 0, width: 4, height: 4 }],
+  tavern: [{ x: 1, y: 4, width: 2, height: 2 }, { x: 9, y: 4, width: 2, height: 2 }],
+  'general-store': [{ x: 1, y: 4, width: 2, height: 2 }, { x: 9, y: 1, width: 2, height: 2 }],
+  stable: [{ x: 1, y: 1, width: 2, height: 2 }, { x: 9, y: 4, width: 2, height: 2 }],
+  smithy: [{ x: 1, y: 4, width: 2, height: 2 }, { x: 9, y: 1, width: 2, height: 2 }],
+  shrine: [{ x: 1, y: 4, width: 2, height: 2 }, { x: 9, y: 4, width: 2, height: 2 }],
+  'holly-house': [{ x: 1, y: 1, width: 2, height: 2 }, { x: 9, y: 4, width: 2, height: 2 }],
+  'frost-house': [{ x: 1, y: 4, width: 2, height: 2 }, { x: 9, y: 1, width: 2, height: 2 }],
+  'lantern-house': [{ x: 1, y: 1, width: 2, height: 2 }, { x: 9, y: 4, width: 2, height: 2 }],
+  'burrow-house': [{ x: 1, y: 4, width: 2, height: 2 }, { x: 9, y: 4, width: 2, height: 2 }],
+  'chimney-house': [{ x: 1, y: 4, width: 2, height: 2 }, { x: 9, y: 1, width: 2, height: 2 }],
 });
 
 export const WORLD_ATMOSPHERE_PROMPTS = Object.freeze([

@@ -21,6 +21,8 @@
         </div>
         <div class="header-actions">
           <span class="save-status" id="save-status"><span class="status-dot" aria-hidden="true"></span>Saved in this browser</span>
+          <button class="header-tool" id="quick-start-open" type="button" title="Open the one-page DM quick start">Quick start</button>
+          <button class="header-tool" id="view-mode-toggle" type="button" title="Switch between Streamlined and Full DM modes">Mode: Streamlined</button>
           <button class="reset-everything" id="reset-everything" type="button" title="Reset maps, campaign progress, quarter clocks, and prepopulated world content">Reset everything</button>
           <button class="open-display" id="open-display" type="button" title="Open a watch-only player view for an extended screen">Extended display</button>
           <button class="view-toggle" id="view-toggle" type="button" aria-pressed="true" title="Switch to player view (V)">
@@ -227,6 +229,62 @@
         <button class="icon-button" id="token-inspector-close" type="button" aria-label="Close stat block">×</button>
       </div>
       <div id="token-inspector-content"></div>
+    </dialog>
+
+    <dialog class="modal quick-start-dialog" id="quick-start-dialog" aria-labelledby="quick-start-title">
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">One-page DM reference</p>
+          <h2 id="quick-start-title">Run the cozy heist</h2>
+        </div>
+        <button class="icon-button" id="quick-start-close" type="button" aria-label="Close quick start">×</button>
+      </div>
+      <div class="quick-start-content">
+        <p class="module-guide"><strong>Goal:</strong> steal enough cozies to earn Big Boss’s cave before time runs out. The fun is the terrible plan, the funny complication, and the escape—not bookkeeping.</p>
+        <ol class="quick-start-steps">
+          <li>Assign goblins and give each one gubbin. Roll three special cozies.</li>
+          <li>Choose a building and let players explain their plan.</li>
+          <li>Call for one entry or Stealth check when the outcome matters.</li>
+          <li>Describe success or failure plus one funny complication. Fail forward.</li>
+          <li>Mark collected cozies and let players choose their next move.</li>
+          <li>Increase Pursuit for noise, combat, witnesses, and passing time.</li>
+          <li>Award Heat scale for visible misbehavior; use the new terrain as an opportunity.</li>
+          <li>At the Pursuit threshold or time limit, run the final confrontation or chase.</li>
+          <li>Score the heist and read Big Boss’s outcome.</li>
+        </ol>
+        <div class="quick-start-grid">
+          <section>
+            <h3>Checks and combat</h3>
+            <p>Roll d20 + modifier against the DC. Meeting it succeeds. Right-click a token for its stat block and 20-segment HP scale. Use −5/−1 for damage and +1/+5 for healing. Goblins heal with food; escape matters more than winning a long fight.</p>
+          </section>
+          <section>
+            <h3>Pursuit and Urges</h3>
+            <p>Pursuit starts at 2. Increase it for loud trouble and decrease it for clever hiding or covering tracks. In Streamlined Mode, draw an Urge only when a scene needs a prompt; there is no automatic timer or penalty.</p>
+          </section>
+          <section>
+            <h3>Maps and traps</h3>
+            <p>Select a creature, then click a square. Generate building DCs in Entry &amp; unlocking. DM trap overlays cover at most 2 × 2 squares and never trigger from movement alone. Players and watch-only displays cannot see them.</p>
+          </section>
+          <section>
+            <h3>Scoring and endings</h3>
+            <p>Choose Streamlined scoring for staple items plus bonuses, or PDF Cozy Points. At retreat, the PDF calls for a final Perception check at DC 8 + Pursuit. Decide the time-limit rule before starting and tell the players.</p>
+          </section>
+        </div>
+        <section class="quick-start-heat">
+          <h3>Heat thresholds · scale resets each quarter; triggered conditions remain</h3>
+          <table>
+            <thead><tr><th>Quarter</th><th>Heat 1</th><th>Heat 2</th><th>Heat 3</th></tr></thead>
+            <tbody>
+              <tr><td>1</td><td>9</td><td>—</td><td>—</td></tr>
+              <tr><td>2</td><td>6 if not active</td><td>9</td><td>—</td></tr>
+              <tr><td>3</td><td>3</td><td>6</td><td>9</td></tr>
+              <tr><td>4</td><td>2</td><td>4</td><td>6</td></tr>
+            </tbody>
+          </table>
+          <p>Reaching a threshold triggers every eligible missing level, including catch-up levels. Heat 1 brings lights and witnesses; Heat 2 brings barricades and patrols; Heat 3 brings artillery, searchlights, fireworks, reindeer, and crowds.</p>
+        </section>
+        <p class="rules-note">Streamlined Mode hides optional bookkeeping. Full Mode restores every tool. Switching views does not reset the campaign, change tokens, or alter Heat. Scoring is chosen separately in Campaign tools.</p>
+      </div>
     </dialog>
 
     <dialog class="modal small-modal" id="reset-dialog" aria-labelledby="reset-title">

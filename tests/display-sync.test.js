@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DISPLAY_SYNC_KEY, createDisplayBridge, readDisplayEnvelope } from '../src/display-sync.js';
-import { HEAT_CONDITIONS, LOCATION_COZIES, MAPS, WEATHER } from '../src/data.js';
+import { HEAT_CONDITIONS, LOCATION_COZIES, MAPS, REQUIRED_COZIES, WEATHER } from '../src/data.js';
 import { addToken, createInitialState, rollLocation } from '../src/model.js';
 
 class FakeStorage {
@@ -323,9 +323,10 @@ class FakeBrowserChannel extends FakeEventTarget {
 
 let browserSequence = 0;
 
-async function withFakeBrowser({ search = '', savedState = null, channel = null }, run) {
+async function withFakeBrowser({ search = '', savedState = null, channel = null, viewMode = null }, run) {
   const storage = new FakeStorage();
   if (savedState) storage.setItem('goblin-heist-vtt:v9', JSON.stringify(savedState));
+  if (viewMode) storage.setItem('goblin-heist-vtt:view-mode', viewMode);
   storage.writes = [];
   const document = new FakeDocument();
   const window = new FakeElement();
@@ -429,6 +430,8 @@ test('watch mode renders newer DM state, rejects stale state, and never writes o
     document.querySelector('#map-container').dispatch('keydown', { target, key: 'ArrowRight' });
     document.dispatch('keydown', { key: 'v', target });
     document.querySelector('#view-toggle').dispatch('click');
+    document.querySelector('#view-mode-toggle').dispatch('click');
+    document.querySelector('#quick-start-open').dispatch('click');
     document.querySelector('#map-container').dispatch('contextmenu', { target });
     const dmTarget = {
       closest: (selector) => {
@@ -457,6 +460,8 @@ test('watch mode renders newer DM state, rejects stale state, and never writes o
         if (selector === '[data-campaign-field="adventurer"]') return { dataset: { campaignField: 'adventurer' }, value: 'shrike' };
         if (selector === '[data-campaign-field]') return { dataset: { campaignField: 'weather' }, value: 'clear' };
         if (selector === '[data-roll-cozies]' || selector === '[data-roll-gubbin]' || selector === '[data-roll-event]') return { dataset: { rollEvent: 'outdoor' } };
+        if (selector === '[data-cozy-scoring-mode]') return { dataset: {}, value: 'streamlined' };
+        if (selector === '[data-draw-urge]') return { dataset: {} };
         if (selector === '[data-satisfy-urge]' || selector === '[data-miss-urge]') return { dataset: {} };
         return null;
       },
@@ -469,6 +474,8 @@ test('watch mode renders newer DM state, rejects stale state, and never writes o
     document.querySelector('#campaign-panel').dispatch('click', { target: campaignTarget });
     document.querySelector('#urge-panel').dispatch('click', { target: campaignTarget });
     assert.equal(document.querySelector('#token-inspector').open, false);
+    assert.equal(document.querySelector('#quick-start-dialog').open, false);
+    assert.equal(storage.getItem('goblin-heist-vtt:view-mode'), null);
     assert.equal(intervals.length, 1);
     intervals[0]();
     assert.equal(document.querySelector('#map-container').innerHTML, mapHtml);
@@ -583,6 +590,96 @@ test('player view hides magic until square entry then opens a found-only popup',
     document.querySelector('#map-container').dispatch('click', { target: magicTarget });
     assert.equal(document.querySelector('#magic-item-dialog').open, true);
     assert.equal(document.querySelector('#magic-item-title').textContent, 'You found …');
+  });
+});
+
+test('new games default to Streamlined while existing saves retain Full Mode and PDF scoring', async () => {
+  await withFakeBrowser({}, async ({ document, storage }) => {
+    assert.equal(document.body.classList.contains('streamlined-mode'), true);
+    assert.equal(document.body.classList.contains('full-mode'), false);
+    assert.equal(storage.getItem('goblin-heist-vtt:view-mode'), 'streamlined');
+    assert.equal(document.querySelector('#view-mode-toggle').textContent, 'Mode: Streamlined');
+    const campaign = document.querySelector('#campaign-panel');
+    assert.match(campaign.innerHTML, /data-cozy-scoring-mode/);
+    assert.match(campaign.innerHTML, /value="streamlined" selected/);
+    assert.doesNotMatch(campaign.innerHTML, /data-cozy-points/);
+    assert.match(campaign.innerHTML, /campaign-group full-mode-only/);
+    const urge = document.querySelector('#urge-panel');
+    assert.match(urge.innerHTML, /data-draw-urge/);
+    assert.doesNotMatch(urge.innerHTML, /data-satisfy-urge|data-miss-urge|id="urge-next"/);
+    const originalRandom = Math.random;
+    try {
+      Math.random = () => 0.999999;
+      urge.dispatch('click', { target: { closest: (selector) => selector === '[data-draw-urge]' ? { dataset: {} } : null } });
+    } finally {
+      Math.random = originalRandom;
+    }
+    assert.match(urge.innerHTML, /d6 6 · Attention/);
+    assert.equal(storage.writes.filter((write) => write.key === 'goblin-heist-vtt:v9').length, 0, 'manual Urge does not write campaign state');
+    document.querySelector('#quick-start-open').dispatch('click');
+    assert.equal(document.querySelector('#quick-start-dialog').open, true);
+    document.querySelector('#quick-start-close').dispatch('click');
+    assert.equal(document.querySelector('#quick-start-dialog').open, false);
+    document.querySelector('#view-toggle').dispatch('click');
+    const saved = JSON.parse(storage.writes.filter((write) => write.key === 'goblin-heist-vtt:v9').at(-1).value);
+    assert.equal(saved.campaign.cozy.scoringMode, 'streamlined');
+  });
+  await withFakeBrowser({ savedState: createInitialState() }, async ({ document, storage }) => {
+    assert.equal(document.body.classList.contains('full-mode'), true);
+    assert.equal(storage.getItem('goblin-heist-vtt:view-mode'), 'full');
+    assert.match(document.querySelector('#campaign-panel').innerHTML, /data-cozy-points/);
+    assert.match(document.querySelector('#urge-panel').innerHTML, /data-satisfy-urge/);
+    const campaignWrites = storage.writes.filter((write) => write.key === 'goblin-heist-vtt:v9').length;
+    document.querySelector('#view-mode-toggle').dispatch('click');
+    assert.equal(document.body.classList.contains('streamlined-mode'), true);
+    assert.equal(storage.getItem('goblin-heist-vtt:view-mode'), 'streamlined');
+    assert.equal(storage.writes.filter((write) => write.key === 'goblin-heist-vtt:v9').length, campaignWrites, 'mode switch does not write campaign state');
+    assert.match(document.querySelector('#campaign-panel').innerHTML, /data-cozy-points/, 'scoring is independent of view mode');
+  });
+});
+
+test('Streamlined Mode skips automatic Urges and optional editors but keeps 2×2 trap overlays', async () => {
+  const saved = createInitialState();
+  saved.currentMapId = 'holly-house';
+  saved.campaign.urge.nextRollAt = 0;
+  saved.campaign.urge.penalty = 3;
+  await withFakeBrowser({ savedState: saved, viewMode: 'streamlined' }, async ({ storage, document, intervals }) => {
+    const campaignWrites = () => storage.writes.filter((write) => write.key === 'goblin-heist-vtt:v9').length;
+    const initialWrites = campaignWrites();
+    const mapHtml = document.querySelector('#map-container').innerHTML;
+    assert.equal((mapHtml.match(/data-trap-zone=/g) ?? []).length, 2);
+    assert.match(mapHtml, /width="160" height="160"/);
+    const world = document.querySelector('#location-world-panel');
+    assert.doesNotMatch(world.innerHTML, /data-world-edit-toggle/);
+    assert.match(world.innerHTML, /at most 2 × 2 grid squares/);
+    intervals[0]();
+    assert.equal(campaignWrites(), initialWrites, 'automatic Urge schedule is paused');
+    const campaign = document.querySelector('#campaign-panel');
+    campaign.dispatch('click', { target: { closest: (selector) => selector === '[data-roll-gubbin]' ? { dataset: {} } : null } });
+    world.dispatch('click', { target: { closest: (selector) => selector === '[data-world-edit-toggle]' ? { dataset: {} } : null } });
+    assert.equal(campaignWrites(), initialWrites, 'hidden optional actions cannot mutate campaign state');
+    assert.doesNotMatch(world.innerHTML, /data-world-field=/);
+  });
+});
+
+test('scoring selection is saved independently from the display mode', async () => {
+  const saved = createInitialState();
+  saved.campaign.cozy.scoringMode = 'streamlined';
+  for (const item of REQUIRED_COZIES) saved.campaign.cozy.required[item.id] = true;
+  saved.campaign.inventory = ['Blankets', 'Pillows', 'Chocolate', 'New stuffed toy', 'Hot chocolate', 'Red mug', 'Nightlight'];
+  await withFakeBrowser({ savedState: saved, viewMode: 'streamlined' }, async ({ storage, document }) => {
+    const panel = document.querySelector('#campaign-panel');
+    const latestState = () => JSON.parse(storage.writes.filter((write) => write.key === 'goblin-heist-vtt:v9').at(-1).value);
+    assert.match(panel.innerHTML, /4\/4 staple cozies · 3 bonus cozies/);
+    assert.match(panel.innerHTML, /Great success · Required list complete \+ 3 bonus cozies/);
+    assert.doesNotMatch(panel.innerHTML, /data-cozy-points/);
+    panel.dispatch('change', { target: { closest: (selector) => selector === '[data-cozy-scoring-mode]' ? { dataset: {}, value: 'pdf' } : null } });
+    assert.equal(latestState().campaign.cozy.scoringMode, 'pdf');
+    assert.equal(document.body.classList.contains('streamlined-mode'), true);
+    assert.match(panel.innerHTML, /data-cozy-points/);
+    panel.dispatch('change', { target: { closest: (selector) => selector === '[data-cozy-points]' ? { dataset: {}, value: '27' } : null } });
+    assert.equal(latestState().campaign.cozy.points, 27);
+    assert.match(panel.innerHTML, /Great success · 27 or more cozy points/);
   });
 });
 
@@ -865,8 +962,8 @@ test('below-map world uses clean room prose, optional editing, off-map NPC tools
     assert.match(panel.innerHTML, /Rooms, items & NPCs · 2 spaces/);
     assert.match(panel.innerHTML, /hearth pops and the kettle mutters/);
     assert.match(panel.innerHTML, /Booby traps · 2/);
-    assert.match(panel.innerHTML, /4 × 4 grid squares/);
-    assert.match(panel.innerHTML, /T1 · 4×4 grid squares/);
+    assert.match(panel.innerHTML, /at most 2 × 2 grid squares/);
+    assert.match(panel.innerHTML, /T1 · 2 × 2 grid squares/);
     assert.doesNotMatch(panel.innerHTML, /Advanced location rules|Prepopulated app-defined DM aids|notes prepopulated|data-world-add-hook|data-world-remove-hook|data-world-trigger-hook|data-world-rearm-hook/);
     assert.doesNotMatch(panel.innerHTML, /data-world-field=|data-world-content-field=|data-npc-notes=/);
 
@@ -884,8 +981,8 @@ test('below-map world uses clean room prose, optional editing, off-map NPC tools
     const edited = latestState().campaign.locations['holly-house'].world.contents.find((item) => item.id === content.id);
     assert.equal(edited.detail, 'A clearly described squeaky board');
     assert.deepEqual(edited.area, content.area);
-    assert.equal(edited.area.width, 4);
-    assert.equal(edited.area.height, 4);
+    assert.equal(edited.area.width, 2);
+    assert.equal(edited.area.height, 2);
     panel.dispatch('change', { target: target('[data-npc-notes]', { dataset: { npcNotes: 'holly-house-resident' }, value: 'Nervous homeowner with a wooden spoon' }) });
     assert.equal(latestState().maps['holly-house'].tokens.find((token) => token.id === 'holly-house-resident').notes, 'Nervous homeowner with a wooden spoon');
     assert.equal(latestState().currentMapId, 'town');
@@ -933,7 +1030,7 @@ test('below-map world uses clean room prose, optional editing, off-map NPC tools
     assert.equal(latestState().currentMapId, 'holly-house');
     let mapHtml = document.querySelector('#map-container').innerHTML;
     assert.equal((mapHtml.match(/data-trap-zone=/g) ?? []).length, 2);
-    assert.match(mapHtml, /width="320" height="320"/);
+    assert.match(mapHtml, /width="160" height="160"/);
     assert.ok(mapHtml.includes('>T1</text>'));
     assert.ok(mapHtml.includes('>T2</text>'));
     document.querySelector('#view-toggle').dispatch('click');

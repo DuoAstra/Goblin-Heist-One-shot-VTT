@@ -113,7 +113,7 @@ function roomIdForArea(map, area) {
 
 function initialWorld(map) {
   const mapIndex = Math.max(0, MAPS.findIndex((candidate) => candidate.id === map.id));
-  const defaultAreas = [{ x: 0, y: 3, width: 4, height: 4 }, { x: 8, y: 3, width: 4, height: 4 }];
+  const defaultAreas = [{ x: 1, y: 4, width: 2, height: 2 }, { x: 9, y: 4, width: 2, height: 2 }];
   const areas = WORLD_TRAP_AREAS[map.id] ?? defaultAreas;
   const traps = promptsForMap(WORLD_TRAP_PROMPTS, map, areas.length).map((prompt, index) => {
     const area = { ...areas[index] };
@@ -190,6 +190,7 @@ function initialCampaign() {
       required: Object.fromEntries(REQUIRED_COZIES.map((item) => [item.id, false])),
       specialCozies: [null, null, null],
       points: 0,
+      scoringMode: 'pdf',
     },
     locations: Object.fromEntries(MAPS.filter((map) => map.parent).map((map) => [map.id, initialLocation(map)])),
     magicItems: Object.fromEntries(MAPS.filter((map) => map.parent).map((map) => [map.id, { status: 'hidden', foundBy: null }])),
@@ -1301,16 +1302,47 @@ export function setCozyPoints(state, points) {
   return updateCampaign(state, { cozy: { ...state.campaign.cozy, points } });
 }
 
+export function setScoringMode(state, scoringMode) {
+  if (!['streamlined', 'pdf'].includes(scoringMode)) throw new Error('Choose streamlined or PDF scoring.');
+  return updateCampaign(state, { cozy: { ...state.campaign.cozy, scoringMode } });
+}
+
+export function streamlinedCozyProgress(state) {
+  const requiredCount = REQUIRED_COZIES.filter((item) => state.campaign.cozy.required[item.id]).length;
+  const requiredNames = new Set(REQUIRED_COZIES.map((item) => item.name));
+  const bonusCount = state.campaign.inventory.filter((name) => !requiredNames.has(name)).length;
+  return {
+    requiredCount,
+    requiredTotal: REQUIRED_COZIES.length,
+    bonusCount,
+    requiredComplete: requiredCount === REQUIRED_COZIES.length,
+  };
+}
+
 export function cozyOutcome(state) {
   if (state.campaign.forcedOutcome === 'failure') {
     return 'Failure · The adventure time limit has passed.';
   }
-  const points = state.campaign.cozy.points;
-  const outcome = points < 21
-    ? 'Failure · Fewer than 21 cozy points.'
-    : points <= 26
-      ? 'Success · 21–26 cozy points.'
-      : 'Great success · 27 or more cozy points!';
+  let outcome;
+  if (state.campaign.cozy.scoringMode === 'streamlined') {
+    const progress = streamlinedCozyProgress(state);
+    if (!progress.requiredComplete) {
+      outcome = state.campaign.quarter?.completed
+        ? `Failure · ${progress.requiredCount}/${progress.requiredTotal} staple cozies collected.`
+        : `In progress · ${progress.requiredCount}/${progress.requiredTotal} staple cozies · ${progress.bonusCount} bonus.`;
+    } else if (progress.bonusCount >= 3) {
+      outcome = `Great success · Required list complete + ${progress.bonusCount} bonus cozies!`;
+    } else {
+      outcome = `Success · Required list complete${progress.bonusCount ? ` + ${progress.bonusCount} bonus ${progress.bonusCount === 1 ? 'cozy' : 'cozies'}` : ''}.`;
+    }
+  } else {
+    const points = state.campaign.cozy.points;
+    outcome = points < 21
+      ? 'Failure · Fewer than 21 cozy points.'
+      : points <= 26
+        ? 'Success · 21–26 cozy points.'
+        : 'Great success · 27 or more cozy points!';
+  }
   return state.campaign.quarter?.completed ? `Adventure complete · ${outcome}` : outcome;
 }
 
@@ -1500,9 +1532,14 @@ function normalizeCozyDiscovery(discovery, map) {
 
 function normalizeTrapArea(area, map) {
   if (!area || !['x', 'y', 'width', 'height'].every((field) => Number.isInteger(area[field]))) return null;
-  if (area.width !== 4 || area.height !== 4 || area.x < 0 || area.y < 0) return null;
-  if (area.x + area.width > map.grid.columns || area.y + area.height > map.grid.rows) return null;
-  return { x: area.x, y: area.y, width: 4, height: 4 };
+  if (area.x < 0 || area.y < 0 || area.width < 1 || area.height < 1) return null;
+  const width = Math.min(2, area.width);
+  const height = Math.min(2, area.height);
+  const offsetX = Math.floor((area.width - width) / 2);
+  const offsetY = Math.floor((area.height - height) / 2);
+  const x = Math.max(0, Math.min(map.grid.columns - width, area.x + offsetX));
+  const y = Math.max(0, Math.min(map.grid.rows - height, area.y + offsetY));
+  return { x, y, width, height };
 }
 
 function normalizeWorld(world, map, fallback) {
@@ -1572,6 +1609,7 @@ function normalizeCampaign(campaign, fallback) {
         return Number.isInteger(value) && value >= 1 && value <= 20 ? value : null;
       }),
       points: Number.isInteger(cozy.points) ? Math.max(0, Math.min(999, cozy.points)) : 0,
+      scoringMode: cozy.scoringMode === 'streamlined' ? 'streamlined' : 'pdf',
     },
     locations,
     magicItems: normalizeMagicItems(campaign, fallback),

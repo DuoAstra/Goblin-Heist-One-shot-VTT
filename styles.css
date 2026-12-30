@@ -303,6 +303,10 @@ h3,
   color: var(--text);
 }
 
+body.streamlined-mode .full-mode-only {
+  display: none !important;
+}
+
 .map-module-guide {
   max-width: 780px;
   margin: 8px 0 0;
@@ -3799,6 +3803,89 @@ body.player-view {
   }
 }
 
+.quick-start-dialog {
+  width: min(900px, calc(100vw - 32px));
+  max-height: 90vh;
+  padding: 22px;
+}
+
+.quick-start-content {
+  max-height: calc(90vh - 90px);
+  padding-right: 4px;
+  overflow-y: auto;
+}
+
+.quick-start-steps {
+  margin: 12px 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 5px;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.quick-start-grid {
+  margin: 14px 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.quick-start-grid section,
+.quick-start-heat {
+  padding: 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.quick-start-grid h3,
+.quick-start-heat h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.quick-start-grid p,
+.quick-start-heat p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.quick-start-heat {
+  margin-bottom: 12px;
+}
+
+.quick-start-heat table {
+  width: 100%;
+  margin: 8px 0 10px;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.quick-start-heat th,
+.quick-start-heat td {
+  padding: 5px 7px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.quick-start-heat th {
+  color: var(--accent-bright);
+}
+
+.cozy-progress {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--accent-bright);
+  background: rgba(111, 159, 146, 0.06);
+  font-size: 12px;
+  font-weight: 750;
+}
+
 .token-inspector {
   width: min(680px, calc(100vw - 32px));
   padding: 22px;
@@ -3950,6 +4037,21 @@ body.watch-display .map-container {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
+}
+
+.header-tool {
+  padding: 9px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  color: var(--accent-bright);
+  background: rgba(111, 159, 146, 0.07);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.header-tool:hover {
+  border-color: var(--accent);
+  background: rgba(111, 159, 146, 0.14);
 }
 
 .reset-everything {
@@ -5505,6 +5607,14 @@ body.watch-display .map-container {
   }
 
   .location-list {
+    grid-template-columns: 1fr;
+  }
+
+  .quick-start-dialog {
+    padding: 16px;
+  }
+
+  .quick-start-grid {
     grid-template-columns: 1fr;
   }
 
