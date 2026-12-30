@@ -3,6 +3,7 @@ import {
   GOBLIN_URGES,
   GUBBINS,
   HEAT_CONDITIONS,
+  HEAT_TRIGGER_THRESHOLDS,
   LOCATION_COZIES,
   LOCATION_WORLD_DESCRIPTIONS,
   MAPS,
@@ -10,6 +11,7 @@ import {
   REQUIRED_COZIES,
   SPECIAL_COZY_OPTIONS,
   SPECIAL_EVENTS,
+  WAKE_CHECK_MODIFIER,
   WEATHER,
   WORLD_ATMOSPHERE_PROMPTS,
   WORLD_CONTENT_PROMPTS,
@@ -175,6 +177,7 @@ function initialCampaign() {
     heat: {
       unlocked: 1,
       triggered: 0,
+      scale: 0,
       finalThresholdUnlocked: false,
       adventurerAlerted: false,
       chaseActive: false,
@@ -211,15 +214,6 @@ export function createInitialState() {
     nextTokenId: 100,
     maps,
     campaign: initialCampaign(),
-    timer: { elapsedSeconds: 0, running: false, startedAt: null },
-    countdown: {
-      durationSeconds: 300,
-      remainingSeconds: 300,
-      running: false,
-      startedAt: null,
-      label: '5 minutes',
-      effect: 'none',
-    },
   };
 }
 
@@ -301,6 +295,32 @@ export function triggerHeat(state, level) {
     throw new Error('That Heat threshold is not unlocked or cannot be triggered yet.');
   }
   return updateCampaign(state, { heat: { ...heat, triggered: level } });
+}
+
+export function heatTriggerThreshold(state, level) {
+  if (!Number.isInteger(level) || level < 1 || level > 3) return null;
+  return HEAT_TRIGGER_THRESHOLDS[state.campaign.quarter.number]?.[level - 1] ?? null;
+}
+
+function applyHeatScaleTriggers(state) {
+  let next = state;
+  for (let level = 1; level <= 3; level += 1) {
+    const threshold = heatTriggerThreshold(next, level);
+    if (!Number.isInteger(threshold) || next.campaign.heat.scale < threshold) continue;
+    if (level === next.campaign.heat.triggered + 1 && level <= next.campaign.heat.unlocked) {
+      next = triggerHeat(next, level);
+    }
+  }
+  return next;
+}
+
+export function adjustHeatScale(state, delta) {
+  if (!Number.isInteger(delta)) throw new Error('Heat scale changes must be whole numbers.');
+  if (state.campaign.quarter.completed) throw new Error('The adventure is complete.');
+  const scale = Math.max(0, Math.min(99, state.campaign.heat.scale + delta));
+  if (scale === state.campaign.heat.scale) return state;
+  const next = updateCampaign(state, { heat: { ...state.campaign.heat, scale } });
+  return applyHeatScaleTriggers(next);
 }
 
 export function heatInteractionKey(state, conditionId) {
@@ -397,6 +417,7 @@ export function resetQuarters(state) {
     heat: {
       unlocked: 1,
       triggered: 0,
+      scale: 0,
       finalThresholdUnlocked: false,
       adventurerAlerted: false,
       chaseActive: false,
@@ -417,6 +438,7 @@ export function beginQuarter(state, number = state.campaign.quarter.number, rand
   const weather = weatherRoll === 1 ? 'clear' : weatherRoll === 4 ? 'blizzard' : 'snowing';
   const heat = {
     ...state.campaign.heat,
+    scale: 0,
     unlocked: Math.max(state.campaign.heat.unlocked, Math.min(3, number)),
     finalThresholdUnlocked: state.campaign.heat.finalThresholdUnlocked || number === 4,
   };
@@ -628,31 +650,29 @@ export function setTokenSleep(state, tokenId, sleeping, mapId = state.currentMap
   });
 }
 
-export function rollStealthCheck(state, residentId, actorId = null, random = Math.random, mapId = state.currentMapId) {
+export function locationStealthDc(state, mapId = state.currentMapId) {
+  const map = state.maps[mapId];
+  const location = state.campaign.locations[mapId];
+  const residents = location?.residents ?? map.tokens.filter((token) => token.role === 'resident').length;
+  return 10 + Math.max(0, Math.min(99, residents));
+}
+
+export function rollStealthCheck(state, residentId, random = Math.random, mapId = state.currentMapId) {
   const definition = getMapDefinition(mapId);
   const map = state.maps[mapId];
   if (!definition.parent) throw new Error('Resident stealth checks are available inside buildings.');
   const resident = map.tokens.find((token) => token.id === residentId && token.kind !== 'player');
   if (!resident) throw new Error('That resident is not on this map.');
   if (!resident.sleeping) throw new Error(`${resident.name} is already awake.`);
-  const actors = mapId === state.currentMapId ? map.tokens : [...(state.maps[state.currentMapId]?.tokens ?? []), ...map.tokens];
-  const actor = actorId
-    ? actors.find((token) => token.id === actorId && token.kind === 'player')
-    : actors.find((token) => token.kind === 'player');
-  if (!actor) throw new Error('Select a goblin for the stealth check.');
   const location = state.campaign.locations[mapId];
-  const residents = location?.residents ?? map.tokens.filter((token) => token.kind !== 'player' && token.sleeping).length;
-  const dc = 10 + Math.max(0, Math.min(99, residents));
-  const modifier = Number.isInteger(actor.stealth) ? actor.stealth : getCharacterTemplate(actor.templateId)?.stealth ?? 0;
+  const dc = locationStealthDc(state, mapId);
   const roll = Math.floor(random() * 20) + 1;
-  const total = roll + modifier;
+  const total = roll + WAKE_CHECK_MODIFIER;
   const lastStealthCheck = {
-    actorId: actor.id,
     residentId: resident.id,
-    actorName: actor.name,
     residentName: resident.name,
     roll,
-    modifier,
+    modifier: WAKE_CHECK_MODIFIER,
     total,
     dc,
     success: total >= dc,
@@ -972,6 +992,7 @@ function residentDetails(name, options = {}) {
   return {
     name,
     kind: 'npc',
+    templateId: 'villager',
     maxHp: 11,
     color: '#d7aa5b',
     ac: 12,
@@ -984,13 +1005,48 @@ function residentDetails(name, options = {}) {
   };
 }
 
+function openBedCell(definition, tokens, roomId = null) {
+  const occupied = new Set(tokens.map((token) => cellKey(token.x, token.y)));
+  const room = definition.doorRooms.find((candidate) => candidate.id === roomId);
+  const blocked = new Set([
+    ...definition.doorRooms.map((candidate) => cellKey(candidate.door.x, candidate.door.y)),
+    ...(definition.magicItem ? [cellKey(definition.magicItem.x, definition.magicItem.y)] : []),
+  ]);
+  for (const exit of definition.exits) {
+    for (let y = exit.y; y < exit.y + exit.height; y += 1) {
+      for (let x = exit.x; x < exit.x + exit.width; x += 1) blocked.add(cellKey(x, y));
+    }
+  }
+  for (const feature of definition.features) {
+    if (feature.type !== 'rect' || !/bed/i.test(feature.label)) continue;
+    for (let y = feature.y; y < feature.y + feature.height; y += 1) {
+      for (let x = feature.x; x < feature.x + feature.width; x += 1) {
+        if (room && (x < room.x || x >= room.x + room.width || y < room.y || y >= room.y + room.height)) continue;
+        const key = cellKey(x, y);
+        if (!occupied.has(key) && !blocked.has(key)) return { x, y };
+      }
+    }
+  }
+  return null;
+}
+
 function replaceResidents(state, mapId, residents) {
   const currentMapId = state.currentMapId;
   const map = state.maps[mapId];
+  const definition = getMapDefinition(mapId);
   let next = updateMap(state, mapId, { tokens: map.tokens.filter((token) => token.role !== 'resident') });
   if (currentMapId !== mapId) next = { ...next, currentMapId: mapId };
   for (const resident of residents) {
-    next = addToken(next, { ...resident, role: 'resident', includeRooms: Boolean(resident.roomId), roomId: resident.roomId ?? null }).state;
+    const position = resident.sleeping && resident.templateId === 'villager'
+      ? openBedCell(definition, next.maps[mapId].tokens, resident.roomId ?? null)
+      : null;
+    next = addToken(next, {
+      ...resident,
+      ...(position ? { position } : {}),
+      role: 'resident',
+      includeRooms: Boolean(resident.roomId || position),
+      roomId: resident.roomId ?? null,
+    }).state;
   }
   return currentMapId === mapId ? next : { ...next, currentMapId };
 }
@@ -1057,7 +1113,7 @@ export function rollLocation(state, mapId = state.currentMapId, random = Math.ra
     }));
     for (let index = 0; index < animalCount; index += 1) {
       residents.push(residentDetails(`Horse or mule ${index + 1}`, {
-        maxHp: 13, color: '#b8a98a', speed: 50, stealth: 0, ability: 'Stable horse or mule', sleeping: false,
+        templateId: null, maxHp: 13, color: '#b8a98a', speed: 50, stealth: 0, ability: 'Stable horse or mule', sleeping: false,
       }));
     }
     if (stableHand) residents.push(residentDetails('Stable hand', { sleeping: false, ability: 'Villager · Working late · Brightly lit stable' }));
@@ -1274,111 +1330,6 @@ export function rollSpecialEvent(state, indoor, random = Math.random) {
   });
 }
 
-export function elapsedSeconds(timer, now = Date.now()) {
-  const base = Number.isFinite(timer.elapsedSeconds) ? Math.max(0, timer.elapsedSeconds) : 0;
-  if (!timer.running || !Number.isFinite(timer.startedAt)) {
-    return Math.floor(base);
-  }
-  return Math.floor(base + Math.max(0, now - timer.startedAt) / 1000);
-}
-
-export function startTimer(state, now = Date.now()) {
-  if (state.timer.running) return state;
-  return { ...state, timer: { elapsedSeconds: elapsedSeconds(state.timer, now), running: true, startedAt: now } };
-}
-
-export function pauseTimer(state, now = Date.now()) {
-  if (!state.timer.running) return state;
-  return { ...state, timer: { elapsedSeconds: elapsedSeconds(state.timer, now), running: false, startedAt: null } };
-}
-
-export function resetTimer(state) {
-  return { ...state, timer: { elapsedSeconds: 0, running: false, startedAt: null } };
-}
-
-export function countdownRemaining(countdown, now = Date.now()) {
-  const base = Number.isFinite(countdown.remainingSeconds) ? Math.max(0, countdown.remainingSeconds) : 0;
-  if (!countdown.running || !Number.isFinite(countdown.startedAt)) {
-    return Math.floor(base);
-  }
-  return Math.max(0, Math.floor(base) - Math.floor(Math.max(0, now - countdown.startedAt) / 1000));
-}
-
-function countdownLabel(seconds) {
-  if (seconds >= 3600 && seconds % 3600 === 0) return `${seconds / 3600} hour${seconds === 3600 ? '' : 's'}`;
-  return `${Math.floor(seconds / 60)} minutes`;
-}
-
-export function setCountdownPreset(state, seconds) {
-  if (!Number.isInteger(seconds) || seconds < 60 || seconds > 7200) {
-    throw new Error('Countdowns must be between 1 minute and 2 hours.');
-  }
-  return {
-    ...state,
-    countdown: {
-      durationSeconds: seconds,
-      remainingSeconds: seconds,
-      running: false,
-      startedAt: null,
-      label: countdownLabel(seconds),
-      effect: seconds === 1800 ? 'pursuit' : 'none',
-    },
-  };
-}
-
-export function startCountdown(state, now = Date.now()) {
-  if (state.countdown.running) return state;
-  const remaining = countdownRemaining(state.countdown, now);
-  return {
-    ...state,
-    countdown: {
-      ...state.countdown,
-      remainingSeconds: remaining === 0 ? state.countdown.durationSeconds : remaining,
-      running: true,
-      startedAt: now,
-    },
-  };
-}
-
-export function pauseCountdown(state, now = Date.now()) {
-  if (!state.countdown.running) return state;
-  return {
-    ...state,
-    countdown: {
-      ...state.countdown,
-      remainingSeconds: countdownRemaining(state.countdown, now),
-      running: false,
-      startedAt: null,
-    },
-  };
-}
-
-export function resetCountdown(state) {
-  return {
-    ...state,
-    countdown: {
-      ...state.countdown,
-      remainingSeconds: state.countdown.durationSeconds,
-      running: false,
-      startedAt: null,
-    },
-  };
-}
-
-export function advanceCountdown(state, now = Date.now()) {
-  if (!state.countdown.running || countdownRemaining(state.countdown, now) > 0) {
-    return state;
-  }
-  let next = {
-    ...state,
-    countdown: { ...state.countdown, remainingSeconds: 0, running: false, startedAt: null },
-  };
-  if (state.countdown.effect === 'pursuit') {
-    next = adjustPursuit(next, 1);
-  }
-  return next;
-}
-
 function normalizeToken(token, mapId) {
   if (!token || typeof token.id !== 'string' || !token.id || !TOKEN_KINDS.has(token.kind) || !isValidCell(token.x, token.y, mapId)) {
     return null;
@@ -1428,32 +1379,6 @@ function normalizeTokens(tokens, fallback, mapId) {
   return normalized;
 }
 
-function normalizeTimer(timer) {
-  return {
-    elapsedSeconds: Number.isFinite(timer?.elapsedSeconds) ? Math.max(0, timer.elapsedSeconds) : 0,
-    running: timer?.running === true && Number.isFinite(timer.startedAt),
-    startedAt: timer?.running === true && Number.isFinite(timer.startedAt) ? timer.startedAt : null,
-  };
-}
-
-function normalizeCountdown(countdown, fallback) {
-  const durationSeconds = Number.isInteger(countdown?.durationSeconds) && countdown.durationSeconds >= 60 && countdown.durationSeconds <= 7200
-    ? countdown.durationSeconds
-    : fallback.durationSeconds;
-  const remainingSeconds = Number.isFinite(countdown?.remainingSeconds)
-    ? Math.max(0, Math.min(durationSeconds, countdown.remainingSeconds))
-    : durationSeconds;
-  const running = countdown?.running === true && Number.isFinite(countdown.startedAt) && remainingSeconds > 0;
-  return {
-    durationSeconds,
-    remainingSeconds,
-    running,
-    startedAt: running ? countdown.startedAt : null,
-    label: typeof countdown?.label === 'string' ? countdown.label.slice(0, 40) : fallback.label,
-    effect: ['none', 'pursuit'].includes(countdown?.effect) ? countdown.effect : fallback.effect,
-  };
-}
-
 function normalizeQuarter(quarter, fallback) {
   const number = Number.isInteger(quarter?.number) && quarter.number >= 1 && quarter.number <= 4 ? quarter.number : fallback.number;
   const completed = quarter?.completed === true;
@@ -1469,9 +1394,11 @@ function normalizeQuarter(quarter, fallback) {
 function normalizeHeat(heat, fallback) {
   const unlocked = Number.isInteger(heat?.unlocked) ? Math.max(1, Math.min(3, heat.unlocked)) : fallback.unlocked;
   const triggered = Number.isInteger(heat?.triggered) ? Math.max(0, Math.min(unlocked, heat.triggered)) : 0;
+  const scale = Number.isInteger(heat?.scale) ? Math.max(0, Math.min(99, heat.scale)) : fallback.scale;
   return {
     unlocked,
     triggered,
+    scale,
     finalThresholdUnlocked: heat?.finalThresholdUnlocked === true,
     adventurerAlerted: heat?.adventurerAlerted === true,
     chaseActive: heat?.chaseActive === true,
@@ -1508,14 +1435,12 @@ function normalizeUrge(urge, fallback) {
 }
 
 function normalizeStealthCheck(check) {
-  if (!check || typeof check.actorId !== 'string' || typeof check.residentId !== 'string' || !Number.isInteger(check.roll) || check.roll < 1 || check.roll > 20 || !Number.isInteger(check.modifier)) return null;
-  const modifier = Math.max(-5, Math.min(20, check.modifier));
+  if (!check || typeof check.residentId !== 'string' || !Number.isInteger(check.roll) || check.roll < 1 || check.roll > 20) return null;
+  const modifier = Number.isInteger(check.modifier) ? Math.max(-5, Math.min(20, check.modifier)) : WAKE_CHECK_MODIFIER;
   const total = check.roll + modifier;
   const dc = Number.isInteger(check.dc) ? Math.max(10, Math.min(109, check.dc)) : 10;
   return {
-    actorId: check.actorId.slice(0, 80),
     residentId: check.residentId.slice(0, 80),
-    actorName: String(check.actorName ?? 'Goblin').slice(0, 40),
     residentName: String(check.residentName ?? 'Resident').slice(0, 40),
     roll: check.roll,
     modifier,
@@ -1670,7 +1595,6 @@ function migrateVersion2(value) {
       urge: initial.campaign.urge,
       inventory: initial.campaign.inventory,
     },
-    countdown: value.countdown?.durationSeconds === 10800 ? initial.countdown : value.countdown,
   };
 }
 
@@ -1867,7 +1791,6 @@ function migrateLegacyState(value) {
   const migrated = createInitialState();
   migrated.dmMode = typeof value.dmMode === 'boolean' ? value.dmMode : true;
   migrated.nextTokenId = Number.isInteger(value.nextTokenId) ? value.nextTokenId : 100;
-  migrated.timer = normalizeTimer(value.timer);
   if (getMapDefinition(value.currentMapId)) migrated.currentMapId = value.currentMapId;
   for (const mapId of ['town', 'tavern', 'smithy', 'shrine']) {
     const saved = value.maps?.[mapId];
@@ -1941,7 +1864,5 @@ export function normalizeState(value) {
     nextTokenId,
     maps,
     campaign,
-    timer: normalizeTimer(value.timer),
-    countdown: normalizeCountdown(value.countdown, initial.countdown),
   };
 }
