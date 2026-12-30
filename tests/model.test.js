@@ -178,6 +178,34 @@ test('DM workflow sits under the map and optional campaign tools start collapsed
   assert.match(css, /\.heat-level-grid\s*\{[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/s);
 });
 
+test('module headings carry concise DM table guidance and combat map styling', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  assert.equal((html.match(/class="module-guide(?: [^"]*)?"/g) ?? []).length, 5);
+  for (const guide of [
+    'Choose where the goblins go next',
+    'Select a creature to move it',
+    'Introduce a campaign character',
+    'Set the weather, track the cozy shopping list',
+  ]) assert.ok(html.includes(guide), guide);
+  for (const guide of [
+    'Select a goblin and click a square to move',
+    'Run the next 30 minutes',
+    'Track how close the adventurer',
+    'Make the town react',
+    'Every five minutes, describe the urge',
+    'Choose a building, generate its PDF DCs',
+    'Use this as your room reference',
+    'Tick off items as the goblins collect them',
+    'Use this as the creature’s combat reference',
+  ]) assert.ok(app.includes(guide), guide);
+  assert.match(css, /\.module-guide\s*\{[^}]*font-size: 11px;/s);
+  assert.match(css, /\.inspector-hp-segments\s*\{[^}]*grid-template-columns: repeat\(20, minmax\(0, 1fr\)\);/s);
+  assert.match(css, /\.heat-terrain-layer,/);
+  assert.match(css, /\.heat-art-beam\s*\{/);
+});
+
 test('hidden fog is nearly opaque in both DM and player views', () => {
   const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');

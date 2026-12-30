@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DISPLAY_SYNC_KEY, createDisplayBridge, readDisplayEnvelope } from '../src/display-sync.js';
-import { LOCATION_COZIES, MAPS, WEATHER } from '../src/data.js';
+import { HEAT_CONDITIONS, LOCATION_COZIES, MAPS, WEATHER } from '../src/data.js';
 import { addToken, createInitialState, rollLocation } from '../src/model.js';
 
 class FakeStorage {
@@ -498,32 +498,55 @@ test('watch mode applies storage fallback snapshots without saving them back', a
   });
 });
 
-test('right-click stat blocks share HP changes with the DM dashboard', async () => {
+test('right-click stat blocks provide a live combat HP scale and synchronize damage', async () => {
   const saved = createInitialState();
   const token = saved.maps.town.tokens.find((item) => item.kind === 'player');
   const cat = saved.maps.town.tokens.find((item) => item.templateId === 'cat');
+  cat.hp = 0;
   await withFakeBrowser({ savedState: saved }, async ({ storage, document }) => {
+    const content = document.querySelector('#token-inspector-content');
+    const assertScale = (creature, hp) => {
+      const html = content.innerHTML;
+      assert.ok(html.includes('data-inspector-hp-scale role="meter"'));
+      assert.ok(html.includes(`aria-valuemin="0" aria-valuemax="${creature.maxHp}" aria-valuenow="${hp}"`));
+      assert.ok(html.includes(`aria-valuetext="${hp} of ${creature.maxHp} HP"`));
+      assert.ok(html.includes(`inspector-hp-number">${hp}<small> / ${creature.maxHp} HP</small>`));
+      assert.equal((html.match(/class="inspector-hp-segment(?: active)?"/g) ?? []).length, 20);
+      assert.equal((html.match(/class="inspector-hp-segment active"/g) ?? []).length, Math.ceil((hp / creature.maxHp) * 20));
+    };
     const tokenTarget = { closest: (selector) => selector === '[data-token-id]' ? { dataset: { tokenId: token.id } } : null };
     document.querySelector('#map-container').dispatch('contextmenu', { target: tokenTarget });
     const inspector = document.querySelector('#token-inspector');
     assert.equal(inspector.open, true);
-    assert.match(document.querySelector('#token-inspector-content').innerHTML, new RegExp(token.name));
-    assert.match(document.querySelector('#token-inspector-content').innerHTML, /Stealth/);
+    assert.match(content.innerHTML, new RegExp(token.name));
+    assert.match(content.innerHTML, /Stealth/);
+    assert.match(content.innerHTML, /HP scale/);
+    assert.match(content.innerHTML, /25%/);
+    assert.match(content.innerHTML, /75%/);
+    assertScale(token, token.hp);
     const hpTarget = {
       closest: (selector) => selector === '[data-inspector-hp-delta]'
         ? { dataset: { inspectorHpDelta: '-1', tokenId: token.id } }
         : null,
     };
-    document.querySelector('#token-inspector-content').dispatch('click', { target: hpTarget });
+    content.dispatch('click', { target: hpTarget });
     const syncWrite = storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1);
     const next = JSON.parse(syncWrite.value).state;
     assert.equal(next.maps.town.tokens.find((item) => item.id === token.id).hp, token.hp - 1);
     assert.match(document.querySelector('#selected-panel').innerHTML, new RegExp(`${token.hp - 1} / ${token.maxHp}`));
-    assert.match(document.querySelector('#token-inspector-content').innerHTML, new RegExp(`${token.hp - 1} / ${token.maxHp}`));
+    assertScale(token, token.hp - 1);
     const catTarget = { closest: (selector) => selector === '[data-token-id]' ? { dataset: { tokenId: cat.id } } : null };
     document.querySelector('#map-container').dispatch('contextmenu', { target: catTarget });
-    assert.match(document.querySelector('#token-inspector-content').innerHTML, new RegExp(cat.name));
-    assert.match(document.querySelector('#token-inspector-content').innerHTML, /Cat/);
+    assert.match(content.innerHTML, new RegExp(cat.name));
+    assert.match(content.innerHTML, /Cat/);
+    assert.match(content.innerHTML, /inspector-hp-scale low/);
+    assert.match(content.innerHTML, /0 HP · no hit points remaining/);
+    assertScale(cat, 0);
+    const rosterTarget = { closest: (selector) => selector === '[data-select-token]' ? { dataset: { selectToken: token.id } } : null };
+    document.querySelector('#token-list').dispatch('contextmenu', { target: rosterTarget });
+    assert.equal(inspector.open, true);
+    assert.match(content.innerHTML, new RegExp(token.name));
+    assertScale(token, token.hp - 1);
   });
 });
 
@@ -574,14 +597,18 @@ test('campaign deck keeps quarter, Heat, and Pursuit controls visible and indepe
       closest: (candidate) => candidate === selector ? { dataset: {}, ...props } : null,
     });
     assert.match(quarter.innerHTML, /Two-hour structure · four consecutive quarters/);
+    assert.match(quarter.innerHTML, /Run the next 30 minutes/);
     assert.match(quarter.innerHTML, /90–120 min/);
     assert.match(quarter.innerHTML, /Final threshold/);
     assert.doesNotMatch(quarter.innerHTML, /data-heat-trigger/);
     assert.match(heat.innerHTML, /Town Heat/);
-    assert.match(heat.innerHTML, /Unlocked is not triggered/);
-    assert.match(heat.innerHTML, /Conditions accumulate and persist/);
+    assert.match(heat.innerHTML, /Make the town react/);
+    assert.match(heat.innerHTML, /transforms the map/);
+    assert.match(heat.innerHTML, /triggered conditions remain/);
+    assert.equal((heat.innerHTML.match(/On the town map:/g) ?? []).length, 3);
     assert.equal((heat.innerHTML.match(/class="heat-symbol heat-/g) ?? []).length, 16);
     assert.equal((heat.innerHTML.match(/class="heat-level-column heat-level-/g) ?? []).length, 3);
+    assert.match(pursuit.innerHTML, /Track how close the adventurer/);
     assert.match(pursuit.innerHTML, /Pursuit level \/ threshold/);
     assert.match(pursuit.innerHTML, /2<span> \/ 8<\/span>/);
     assert.match(pursuit.innerHTML, /Pursuit rules to run at the table/);
@@ -589,6 +616,7 @@ test('campaign deck keeps quarter, Heat, and Pursuit controls visible and indepe
     assert.match(pursuit.innerHTML, /35\+ ft away/);
     assert.match(pursuit.innerHTML, /full PDF mechanics/);
     assert.doesNotMatch(campaign.innerHTML, /data-pursuit-delta|data-campaign-field="adventurer"/);
+    assert.match(campaign.innerHTML, /Tick off items as the goblins collect them/);
     assert.match(campaign.innerHTML, /data-roll-cozies/);
     assert.match(campaign.innerHTML, /data-campaign-field="weather"/);
 
@@ -635,6 +663,55 @@ test('campaign deck keeps quarter, Heat, and Pursuit controls visible and indepe
     assert.match(heat.innerHTML, /H1 · 6/);
     assert.match(heat.innerHTML, /H2 · 9/);
     assert.match(heat.innerHTML, /Active · persistent/);
+  });
+});
+
+test('each Heat level materially transforms town artwork while preserving fog order', async () => {
+  for (const level of [1, 2, 3]) {
+    const saved = createInitialState();
+    saved.campaign.quarter.number = level;
+    saved.campaign.heat.unlocked = level;
+    saved.campaign.heat.triggered = level;
+    await withFakeBrowser({ savedState: saved }, async ({ document }) => {
+      const html = document.querySelector('#map-container').innerHTML;
+      const active = HEAT_CONDITIONS.filter((condition) => condition.level <= level);
+      const expectedArt = active.reduce((total, condition) => total + condition.positions.length, 0);
+      assert.equal((html.match(/data-heat-terrain="/g) ?? []).length, expectedArt, `Heat ${level} artwork positions`);
+      assert.equal((html.match(/data-heat-id="/g) ?? []).length, expectedArt, `Heat ${level} interaction markers`);
+      assert.equal((html.match(/class="heat-terrain-layer/g) ?? []).length, 1);
+      for (const condition of HEAT_CONDITIONS) {
+        assert.equal(html.includes(`data-heat-terrain="${condition.id}"`), condition.level <= level, `Heat ${level}/${condition.id}`);
+      }
+      assert.ok(html.includes(`heat-ambience-${level}`));
+      assert.ok(html.includes(`heat-level-${level}`));
+      assert.ok(html.indexOf('heat-terrain-layer') > html.indexOf('fog-layer'), 'DM artwork stays visible above fog');
+      assert.match(document.querySelector('#map-description').textContent, new RegExp(`Heat ${level} changes the map`));
+      assert.match(document.querySelector('#map-module-guide').textContent, /Select a goblin and click a square to move/);
+      assert.match(document.querySelector('#heat-panel').innerHTML, /On the town map:/);
+      if (level === 1) {
+        assert.ok(html.includes('heat-art-glow'));
+        assert.ok(html.includes('heat-art-light'));
+      } else if (level === 2) {
+        assert.ok(html.includes('heat-art-beam'));
+        assert.ok(html.includes('heat-art-dark'));
+      } else {
+        assert.ok(html.includes('heat-art-searchlights'));
+        assert.ok(html.includes('heat-art-fireworks'));
+        assert.ok(html.includes('heat-art-smoke'));
+      }
+    });
+  }
+  const playerSaved = createInitialState();
+  playerSaved.dmMode = false;
+  playerSaved.campaign.quarter.number = 3;
+  playerSaved.campaign.heat.unlocked = 3;
+  playerSaved.campaign.heat.triggered = 3;
+  await withFakeBrowser({ savedState: playerSaved }, async ({ document }) => {
+    const html = document.querySelector('#map-container').innerHTML;
+    const expectedArt = HEAT_CONDITIONS.reduce((total, condition) => total + condition.positions.length, 0);
+    assert.equal((html.match(/data-heat-terrain="/g) ?? []).length, expectedArt);
+    assert.equal((html.match(/class="heat-terrain-layer/g) ?? []).length, 1);
+    assert.ok(html.indexOf('heat-terrain-layer') < html.indexOf('fog-layer'), 'player artwork remains underneath fog');
   });
 });
 
@@ -699,6 +776,7 @@ test('clean world prose renders every building room, exact cozy square, and trap
       const roomCount = 1 + map.doorRooms.length;
       assert.ok(html.includes(`${map.name} · rooms, cozies & NPCs`), map.id);
       assert.match(html, /Clean prose view/, map.id);
+      assert.match(html, /Use this as your room reference/, map.id);
       assert.equal((html.match(/class="room-prose-card"/g) ?? []).length, roomCount, map.id);
       assert.equal((html.match(/class="cozy-prose-item"/g) ?? []).length, LOCATION_COZIES[map.id].length, map.id);
       assert.equal((html.match(/prose-object trap/g) ?? []).length, 2, map.id);
@@ -708,7 +786,9 @@ test('clean world prose renders every building room, exact cozy square, and trap
       assert.doesNotMatch(html, /Advanced location rules|data-world-trigger-hook|data-world-rearm-hook|data-world-field=|data-npc-notes=/, map.id);
       if (map.id === 'tavern') {
         assert.equal(roomCount, 6);
-        assert.match(html, /Chapter 2 baseline content · App-defined exact placement/);
+        assert.match(html, /PDF cozy · DM-chosen exact square/);
+        assert.match(html, /DM-chosen exact square/);
+        assert.doesNotMatch(html, /App-defined/);
         assert.match(html, /Sleeping guest 1/);
         assert.match(html, /Roll wake check · DC 15/);
         assert.doesNotMatch(html, /No NPCs currently recorded here\./);
@@ -727,6 +807,7 @@ test('below-map entry generates DCs and records physical goblin rolls from town'
       closest: (candidate) => candidate === selector ? { dataset: {}, ...props } : null,
     });
     assert.match(panel.innerHTML, /Select a building to record its unlocks from here/);
+    assert.match(panel.innerHTML, /Choose a building, generate its PDF DCs/);
     panel.dispatch('change', { target: target('[data-entry-map]', { value: 'general-store' }) });
     assert.match(panel.innerHTML, /Generate DC\(s\)/);
     assert.match(panel.innerHTML, /Real-life d20 result/);
@@ -814,8 +895,8 @@ test('below-map world uses clean room prose, optional editing, off-map NPC tools
     assert.match(panel.innerHTML, /Nervous homeowner with a wooden spoon/);
     assert.doesNotMatch(panel.innerHTML, /data-world-field=|data-world-content-field=|data-npc-notes=/);
 
-    assert.match(panel.innerHTML, /generic group d20 \+ 6/);
-    assert.match(panel.innerHTML, /No goblin is selected/);
+    assert.match(panel.innerHTML, /Add 6 to the d20/);
+    assert.match(panel.innerHTML, /No goblin is chosen/);
     assert.match(panel.innerHTML, /Roll wake check · DC 12/);
     const originalRandom = Math.random;
     try {

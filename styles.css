@@ -288,6 +288,36 @@ h3,
   margin-bottom: 8px;
 }
 
+.module-guide {
+  margin: -6px 0 12px;
+  padding: 7px 9px;
+  border-left: 2px solid rgba(111, 159, 146, 0.48);
+  border-radius: 0 6px 6px 0;
+  color: var(--muted);
+  background: rgba(111, 159, 146, 0.045);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.module-guide strong {
+  color: var(--text);
+}
+
+.map-module-guide {
+  max-width: 780px;
+  margin: 8px 0 0;
+}
+
+.section-heading.compact + .module-guide {
+  margin-top: -2px;
+}
+
+.selected-heading + .module-guide,
+.empty-selection .module-guide,
+summary + .module-guide {
+  margin: 9px 0 11px;
+}
+
 .section-heading h2,
 .modal-header h2 {
   margin: 0;
@@ -2332,6 +2362,94 @@ body.player-view {
   gap: 5px;
 }
 
+.heat-terrain-layer,
+.heat-ambience,
+.heat-terrain {
+  pointer-events: none;
+}
+
+.heat-ambience-1 {
+  fill: #ffc56b;
+  opacity: 0.035;
+}
+
+.heat-ambience-2 {
+  fill: #d8894d;
+  opacity: 0.045;
+}
+
+.heat-ambience-3 {
+  fill: #8f3f46;
+  opacity: 0.055;
+}
+
+.heat-terrain * {
+  vector-effect: non-scaling-stroke;
+}
+
+.heat-terrain-1 {
+  color: #ffd37a;
+}
+
+.heat-terrain-2 {
+  color: #e8a85d;
+}
+
+.heat-terrain-3 {
+  color: #ff7b6e;
+}
+
+.heat-art-stroke {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.heat-art-fill {
+  fill: currentColor;
+}
+
+.heat-art-light {
+  fill: #fff3c4;
+}
+
+.heat-art-dark {
+  fill: #1c2728;
+  stroke: rgba(255, 243, 196, 0.32);
+  stroke-width: 0.8;
+}
+
+.heat-art-accent {
+  fill: #e46f61;
+}
+
+.heat-art-glow {
+  fill: currentColor;
+  opacity: 0.13;
+}
+
+.heat-art-beam {
+  fill: #fff1b8;
+  opacity: 0.2;
+}
+
+.heat-art-smoke {
+  fill: #c7c0d9;
+  opacity: 0.35;
+}
+
+.heat-map-effect {
+  margin: 7px 0 9px;
+  padding: 7px 8px;
+  border-left: 2px solid currentColor;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.025);
+  font-size: 10px;
+  line-height: 1.45;
+}
+
 .heat-marker-layer {
   pointer-events: none;
 }
@@ -3682,12 +3800,85 @@ body.player-view {
 }
 
 .token-inspector {
+  width: min(680px, calc(100vw - 32px));
   padding: 22px;
 }
 
-.inspector-hp-track {
-  height: 9px;
-  margin-bottom: 12px;
+.inspector-hp-block {
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.16);
+}
+
+.inspector-hp-block .hp-label-row {
+  margin-bottom: 10px;
+  align-items: flex-end;
+}
+
+.inspector-hp-number {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  color: var(--player);
+  font-size: 34px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.inspector-hp-number small {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.inspector-hp-segments {
+  height: 24px;
+  display: grid;
+  grid-template-columns: repeat(20, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.inspector-hp-segment {
+  min-width: 0;
+  border: 1px solid rgba(183, 210, 197, 0.13);
+  border-radius: 2px;
+  background: rgba(183, 210, 197, 0.07);
+}
+
+.inspector-hp-segment.active {
+  border-color: rgba(85, 199, 180, 0.7);
+  background: var(--player);
+  box-shadow: 0 0 7px rgba(85, 199, 180, 0.18);
+}
+
+.inspector-hp-scale.low .inspector-hp-segment.active {
+  border-color: rgba(228, 111, 97, 0.75);
+  background: var(--enemy);
+  box-shadow: 0 0 7px rgba(228, 111, 97, 0.2);
+}
+
+.inspector-hp-ticks {
+  margin-top: 6px;
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+.inspector-hp-status {
+  margin: 9px 0 0;
+  color: var(--player);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.inspector-hp-status.low {
+  color: var(--enemy);
 }
 
 .inspector-stat-grid {
@@ -5315,6 +5506,20 @@ body.watch-display .map-container {
 
   .location-list {
     grid-template-columns: 1fr;
+  }
+
+  .token-inspector {
+    padding: 16px;
+  }
+
+  .inspector-hp-segments {
+    height: 20px;
+    gap: 2px;
+  }
+
+  .inspector-stat-grid,
+  .inspector-hp-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .tools-deck .panel-section,

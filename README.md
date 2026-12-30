@@ -8,7 +8,7 @@ A dependency-free browser virtual tabletop for running the Goblin Heist campaign
 - A fresh d4 weather roll at the start of every quarter, with a clearly displayed result and DM re-roll
 - DM controls to restart the current quarter timer or reset all quarters after confirmation
 - A DM-adjusted Heat scale that resets to 0 each quarter and automatically triggers eligible levels at quarter-specific thresholds
-- Persistent, cumulative Heat 1–3 environmental conditions that remain active when the scale resets or falls, with clickable town interactions
+- Persistent, cumulative Heat 1–3 environmental conditions that remain active when the scale resets or falls, with condition-specific town artwork and clickable interactions
 - A lower Quarter 4 pursuit threshold that does not auto-alert the adventurer
 - A final Adventurer Pursuit locked to the town map with all triggered Heat terrain intact
 - A shared d6 Goblin Urge every five real-world minutes, with cumulative ability-check penalties until satisfied
@@ -28,7 +28,7 @@ A dependency-free browser virtual tabletop for running the Goblin Heist campaign
 - Initial and generated sleeping villagers placed on open bed squares, while explicit PDF exceptions such as taproom patrons, defense-die awakenings, and a late stable hand can remain awake
 - Generic DM wake checks with no goblin selection: d20 + 6 against DC 10 + residents, failing about one in three checks in typical 1–6-resident rooms
 - DM-controlled resident waking; movement, proximity, and wake-check results never wake anyone automatically
-- Right-click stat blocks for visible creatures, with DM HP controls synchronized to the main dashboard
+- Right-click combat stat blocks for visible creatures, with a large 20-segment HP scale, exact current/maximum HP, low-HP coloring, and DM damage/healing controls synchronized to the map, roster, and dashboard
 - Cats throughout town and interiors, plus villagers, mastiffs, Bodacious, and other PDF creatures available for placement
 - Automatic fog removal around goblins when they move or are placed on the town map, with nearly opaque hidden fog
 - Town-only fog brushes; interiors reveal only rooms whose doors are open
@@ -60,6 +60,8 @@ The DM workspace is organized into four responsive regions rather than a narrow 
 3. **Campaign deck** — full-width **Adventure quarters**, **Adventurer Pursuit**, and **Environmental Heat** panels.
 4. **Optional tools** — a collapsed **Campaign tools** disclosure containing setup, the cozy heist, random tables, and Goblin Urge. Open its summary to use the larger two-column layout and 13px rule text.
 
+Every main module heading has a short DM-facing guide explaining what to do at the table: choose locations, move and inspect creatures, resolve entry, read rooms, run the quarter, adjust Pursuit, award Heat scale, or narrate an Urge. Optional campaign subsections have the same concise guidance.
+
 Player view and watch-only Extended Display Mode hide every DM-only region. Campaign tools are closed by default; the quarter clocks and Goblin Urge schedule remain active, while the separate real-time-pressure countdown and session-elapsed timer have been removed.
 
 ### Adventure quarters
@@ -84,6 +86,8 @@ The final chase always uses the town map and preserves every triggered Heat cond
 ### Environmental Heat
 
 Triggered Heat is persistent and cumulative: Heat 2 retains Heat 1, and Heat 3 retains both earlier levels. The scale itself resets each quarter and is separate from that persistent environmental state. The panel shows the current score, DM adjustment controls, live quarterly thresholds, all conditions, interactions, improvised loot, and logs. Conditions create opportunities—stealing spud guns, hiding behind barricades, riding reindeer, or using fireworks as distractions—rather than merely adding penalties.
+
+Each level also transforms the town artwork rather than only adding a label. Heat 1 adds glowing Christmas lights, watching windows, dogs, and snowball fights. Heat 2 adds spud guns, floodlight beams, barricades, tripwires, patrols, and snow forts. Heat 3 adds potato artillery, searchlight beams, heavy barricades, reindeer, fireworks and smoke, and crowds. Every condition appears at all of its defined map positions, while the existing markers remain clickable for improvisation. DM artwork renders above fog so you can run the encounter; player artwork renders beneath fog so hidden squares stay hidden.
 
 ## Location workbench and worldbuilding
 
@@ -144,7 +148,7 @@ Each building has one ordinary-looking furniture square containing a magic house
 
 Found items persist across quarter transitions. Reset quarters makes them hidden again, and Reset everything restores the complete initial baseline.
 
-Residents never wake because of movement or proximity. The DM uses **Roll wake check · DC …** beside a sleeping resident in **Location world**; no goblin or actor is selected. The app rolls d20 + 6 against the location DC of 10 + residents, even while the DM is inspecting the building from another map. In typical 1–6-resident rooms, 39 of 120 possible rolls fail (32.5%). The result is recorded, but the resident stays asleep until the DM explicitly wakes them. Initial and generated sleeping villagers occupy open bed squares. Defense-die awakenings, Barman and taproom patrons, and a late stable hand remain intentional PDF-driven awake exceptions, and the DM can change sleep directly. Right-clicking a visible token opens its stat block; DM HP and sleep controls there update the same token shown in the main dashboard.
+Residents never wake because of movement or proximity. The DM uses **Roll wake check · DC …** beside a sleeping resident in **Location world**; no goblin or actor is selected. The app rolls d20 + 6 against the location DC of 10 + residents, even while the DM is inspecting the building from another map. In typical 1–6-resident rooms, 39 of 120 possible rolls fail (32.5%). The result is recorded, but the resident stays asleep until the DM explicitly wakes them. Initial and generated sleeping villagers occupy open bed squares. Defense-die awakenings, Barman and taproom patrons, and a late stable hand remain intentional PDF-driven awake exceptions, and the DM can change sleep directly. Right-clicking a visible token opens its combat stat block and 20-segment HP scale; DM damage, healing, and sleep controls there update the same token shown on the map, roster, and main dashboard.
 
 ## Heat interactions
 
@@ -166,8 +170,8 @@ Loot and distraction effects are recorded in the DM panel. Distractions can redu
 | Award or correct Heat scale | Use ±1 in Town Heat; eligible levels trigger automatically at the current quarter’s scale threshold |
 | Interact with the environment | Click a triggered town marker or its DM-panel interaction button |
 | Select a creature | Click its map token or DM roster row; scroll the compact Creatures list as needed |
-| Open a stat block | Right-click a visible map token or DM roster row |
-| Modify HP or sleep | Use the stat block or main DM dashboard controls; both update the same token |
+| Open a combat stat block and HP scale | Right-click a visible map token or DM roster row |
+| Modify HP or sleep | Use −5/−1 for damage and +1/+5 for healing in the stat block, or the main DM dashboard; the 20-segment scale and every token view update together |
 | Roll a resident wake check | Use Roll wake check · DC … beside a sleeping resident in Location world; no goblin is selected |
 | Wake or put a resident to sleep | Use the DM sleep toggle; movement and wake-check results never wake residents automatically |
 | Move a creature | Select it, then click an open square; arrow keys also work |
@@ -239,9 +243,9 @@ This is a local tabletop prototype, not a networked Owlbear Rodeo replacement. P
 - `src/data.js` — PDF characters, the four-goblin starting lineup, weather, Heat conditions and quarterly trigger thresholds, Urges, grids, maps, beds, portals, doors, location rules, NPC prompts, room prose, exact cozy placements, and deterministic world/trap content
 - `src/model.js` — pure movement, vision, quarters, Heat, pursuit, Urges, physical entry checks, generic wake checks, bed placement, prepopulated worlds, cozy placement, save migration, and quarter/Urge scheduling
 - `src/room-images.js` — gritty interior artwork with worn floorboards, stained plaster, dark furniture, cozy storage, windows, and household-item furniture aligned to map coordinates
-- `src/app.js` — SVG rendering, responsive map/tools/workbench regions, dedicated Quarter/Pursuit/Heat deck, DM-only trap zones, simplified entry and world panels, found dialogs, compact roster, and browser interactions
+- `src/app.js` — SVG rendering, DM-facing module guidance, responsive map/tools/workbench regions, dedicated Quarter/Pursuit/Heat deck, condition-specific town Heat artwork, combat stat blocks with segmented HP scales, DM-only trap zones, simplified entry and world panels, found dialogs, compact roster, and browser interactions
 - `src/display-sync.js` — revisioned same-browser display publishing, requests, and storage fallback
 - `assets/maps/` — supplied Little Humbleton town artwork
 - `tests/model.test.js` — Node test suite for campaign rules, Heat-scale thresholds and resets, generic wake-check odds, starting lineup, bed placement, room prose, exact cozy locations, content, trap areas, migrations, and map data
-- `tests/display-sync.test.js` — fake-browser layout/deck, prose/editing, cozy-generation, off-map NPC, physical-roll, found-popup, reset, display synchronization, and watch-only regression tests
+- `tests/display-sync.test.js` — fake-browser layout/deck, DM guidance, combat HP scales, condition-specific Heat artwork and fog order, prose/editing, cozy-generation, off-map NPC, physical-roll, found-popup, reset, display synchronization, and watch-only regression tests
 - `scripts/` — loopback development server, syntax checks, and static build
