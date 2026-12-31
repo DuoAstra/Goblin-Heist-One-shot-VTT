@@ -439,6 +439,12 @@ test('watch mode renders newer DM state, rejects stale state, and never writes o
           : null,
       },
     });
+    document.querySelector('#selected-panel').dispatch('click', {
+      target: { closest: (selector) => selector === '[data-inspector-attack]' ? { dataset: { inspectorAttack: 'town-stubtoe' } } : null },
+    });
+    document.querySelector('#selected-panel').dispatch('change', {
+      target: { closest: (selector) => selector === '[data-inspector-weapon-category]' ? { dataset: { inspectorWeaponCategory: 'town-stubtoe' }, value: 'rope' } : null },
+    });
     document.querySelector('#map-container').dispatch('contextmenu', { target });
     const dmTarget = {
       closest: (selector) => {
@@ -566,7 +572,7 @@ test('right-click stat blocks show weapons, nonlethal outcomes, and a live HP sc
     assert.match(content.innerHTML, new RegExp(cat.name));
     assert.match(content.innerHTML, /Cat/);
     assert.match(content.innerHTML, /inspector-hp-scale low/);
-    assert.match(content.innerHTML, /0 HP · Fled · nonlethal/);
+    assert.match(content.innerHTML, /0 HP · Choose K\/O or fled · nonlethal/);
     assertScale(cat, 0);
     assert.ok(content.innerHTML.includes('<strong>Claws</strong>'));
     assert.ok(content.innerHTML.includes('d20 +3 vs AC'));
@@ -594,6 +600,63 @@ test('right-click stat blocks show weapons, nonlethal outcomes, and a live HP sc
     assert.equal(inspector.open, true);
     assert.match(content.innerHTML, new RegExp(token.name));
     assertScale(token, token.hp - 1);
+  });
+});
+
+test('DM dashboard edits weapons, rolls attack damage, and leaves NPC outcomes to DM discretion', async () => {
+  const saved = createInitialState();
+  const attacker = saved.maps.town.tokens.find((token) => token.id === 'town-stubtoe');
+  const target = saved.maps.town.tokens.find((token) => token.id === 'town-villager-watch');
+  const targetFor = (selector, dataset, value) => ({
+    closest: (candidate) => candidate === selector ? { dataset, ...(value === undefined ? {} : { value }) } : null,
+  });
+  const randomRun = (values, run) => {
+    const original = Math.random;
+    let index = 0;
+    Math.random = () => values[Math.min(index++, values.length - 1)];
+    try {
+      run();
+    } finally {
+      Math.random = original;
+    }
+  };
+  await withFakeBrowser({ savedState: saved }, async ({ storage, document }) => {
+    const selected = document.querySelector('#selected-panel');
+    const latestState = () => JSON.parse(storage.writes.filter((write) => write.key === 'goblin-heist-vtt:v9').at(-1).value);
+    document.querySelector('#token-list').dispatch('click', { target: targetFor('[data-select-token]', { selectToken: attacker.id }) });
+    selected.dispatch('change', { target: targetFor('[data-inspector-weapon-category]', { inspectorWeaponCategory: attacker.id }, 'heavy-improvised') });
+    selected.dispatch('change', { target: targetFor('[data-inspector-weapon-name]', { inspectorWeaponName: attacker.id }, 'Frying pan') });
+    assert.equal(latestState().maps.town.tokens.find((token) => token.id === attacker.id).weaponId, 'heavy-improvised');
+    assert.equal(latestState().maps.town.tokens.find((token) => token.id === attacker.id).weaponName, 'Frying pan');
+    const writesBeforeTarget = storage.writes.length;
+    selected.dispatch('change', { target: targetFor('[data-inspector-target]', { inspectorTarget: attacker.id }, target.id) });
+    assert.equal(storage.writes.length, writesBeforeTarget, 'target selection is local and does not write campaign state');
+    randomRun([0.999999, 0.999999], () => {
+      selected.dispatch('click', { target: targetFor('[data-inspector-attack]', { inspectorAttack: attacker.id }) });
+    });
+    assert.equal(latestState().maps.town.tokens.find((token) => token.id === target.id).hp, 5);
+    assert.match(selected.innerHTML, /data-inspector-attack-result/);
+    assert.match(selected.innerHTML, /d20 20 \+ 3 = 23 vs AC 12/);
+    assert.match(selected.innerHTML, /rolls 6 = 6 nonlethal · 6 HP applied \(11 → 5\)/);
+    document.querySelector('#map-container').dispatch('contextmenu', { target: targetFor('[data-token-id]', { tokenId: attacker.id }) });
+    assert.match(document.querySelector('#token-inspector-content').innerHTML, /d20 20 \+ 3 = 23 vs AC 12/);
+    const writesBeforeMiss = storage.writes.length;
+    randomRun([0], () => {
+      selected.dispatch('click', { target: targetFor('[data-inspector-attack]', { inspectorAttack: attacker.id }) });
+    });
+    assert.equal(storage.writes.length, writesBeforeMiss, 'a miss does not write campaign state');
+    assert.match(selected.innerHTML, /Miss · Stubtoe → Night watchman/);
+    assert.match(selected.innerHTML, /No damage/);
+    randomRun([0.999999, 0.999999], () => {
+      selected.dispatch('click', { target: targetFor('[data-inspector-attack]', { inspectorAttack: attacker.id }) });
+    });
+    assert.equal(latestState().maps.town.tokens.find((token) => token.id === target.id).hp, 0);
+    assert.equal(latestState().maps.town.tokens.find((token) => token.id === target.id).combatOutcome, null);
+    assert.match(selected.innerHTML, /0 HP · Choose K\/O or fled · DM discretion/);
+    document.querySelector('#token-list').dispatch('click', { target: targetFor('[data-select-token]', { selectToken: target.id }) });
+    assert.match(selected.innerHTML, /0 HP outcome · DM discretion · never death/);
+    selected.dispatch('click', { target: targetFor('[data-inspector-outcome]', { inspectorOutcome: 'ko', tokenId: target.id }) });
+    assert.equal(latestState().maps.town.tokens.find((token) => token.id === target.id).combatOutcome, 'ko');
   });
 });
 

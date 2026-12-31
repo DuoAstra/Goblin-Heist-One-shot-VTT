@@ -22,6 +22,7 @@ import {
   getAdventurer,
   getCharacterTemplate,
   getMapDefinition,
+  getWeaponCategory,
   npcWorldNotes,
 } from './data.js';
 
@@ -30,13 +31,9 @@ export const TOKEN_KINDS = new Set(['player', 'enemy', 'npc']);
 
 const defaultColors = { player: '#55c7b4', enemy: '#e46f61', npc: '#d7aa5b' };
 
-function defaultCombatOutcome(token) {
-  return token.kind === 'player' ? 'ko' : 'fled';
-}
-
 function tokenCombatOutcome(token, hp) {
   if (hp > 0) return null;
-  return ['ko', 'fled'].includes(token.combatOutcome) ? token.combatOutcome : defaultCombatOutcome(token);
+  return ['ko', 'fled'].includes(token.combatOutcome) ? token.combatOutcome : null;
 }
 
 function tokenWeapon(token, mapId) {
@@ -916,6 +913,52 @@ export function setCombatOutcome(state, tokenId, outcome) {
   });
 }
 
+export function rollWeaponAttack(state, attackerId, targetId, random = Math.random) {
+  const mapId = state.currentMapId;
+  const map = state.maps[mapId];
+  const attacker = map.tokens.find((item) => item.id === attackerId);
+  const target = map.tokens.find((item) => item.id === targetId);
+  if (!attacker || !target) throw new Error('Both creatures must be on this map.');
+  if (attacker.id === target.id) throw new Error('Choose a different target.');
+  if (attacker.hp === 0) throw new Error('The attacker is already out of combat.');
+  if (target.hp === 0) throw new Error('The target is already out of combat.');
+  if (!Number.isInteger(target.ac)) throw new Error('The target needs a known AC before rolling an attack.');
+  const weapon = getWeaponCategory(attacker.weaponId);
+  const attackRoll = Math.floor(random() * 20) + 1;
+  const attackTotal = attackRoll + weapon.attack;
+  const hit = attackTotal >= target.ac;
+  const damageMatch = /^(\d+)d(\d+)$/.exec(weapon.damage);
+  if (hit && weapon.damage !== '0' && !damageMatch) throw new Error('That weapon has invalid damage dice.');
+  const damageRolls = hit && damageMatch
+    ? Array.from({ length: Number(damageMatch[1]) }, () => Math.floor(random() * Number(damageMatch[2])) + 1)
+    : [];
+  const damage = damageRolls.reduce((total, roll) => total + roll, 0);
+  const nextState = damage > 0 ? adjustHp(state, targetId, -damage) : state;
+  const updatedTarget = nextState.maps[mapId].tokens.find((item) => item.id === targetId);
+  const result = {
+    attackerId: attacker.id,
+    attackerName: attacker.name,
+    targetId: target.id,
+    targetName: target.name,
+    weaponId: weapon.id,
+    weaponName: attacker.weaponName || weapon.name,
+    attackRoll,
+    attackModifier: weapon.attack,
+    attackTotal,
+    targetAc: target.ac,
+    hit,
+    damageExpression: weapon.damage,
+    damageRolls,
+    damage,
+    hpBefore: target.hp,
+    hpAfter: updatedTarget.hp,
+    hpLost: target.hp - updatedTarget.hp,
+    combatOutcome: updatedTarget.combatOutcome ?? null,
+    effect: hit ? weapon.effect : '',
+  };
+  return { state: nextState, result };
+}
+
 export function updateTokenDetails(state, tokenId, patch, mapId = state.currentMapId) {
   const map = state.maps[mapId];
   const token = map.tokens.find((item) => item.id === tokenId);
@@ -931,6 +974,17 @@ export function updateTokenDetails(state, tokenId, patch, mapId = state.currentM
   }
   if (Object.hasOwn(patch, 'notes')) {
     update.notes = String(patch.notes).slice(0, 2000);
+  }
+  if (Object.hasOwn(patch, 'weaponId')) {
+    const category = WEAPON_CATEGORIES.find((candidate) => candidate.id === patch.weaponId);
+    if (!category) throw new Error('That weapon category does not exist.');
+    update.weaponId = category.id;
+    if (!Object.hasOwn(patch, 'weaponName')) update.weaponName = category.name;
+  }
+  if (Object.hasOwn(patch, 'weaponName')) {
+    const weaponName = String(patch.weaponName ?? '').trim();
+    if (!weaponName || weaponName.length > 80) throw new Error('Weapon name must be between 1 and 80 characters.');
+    update.weaponName = weaponName;
   }
   if (Object.hasOwn(patch, 'gubbinId')) {
     const gubbinId = patch.gubbinId;

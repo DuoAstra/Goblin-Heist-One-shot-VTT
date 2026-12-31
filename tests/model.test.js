@@ -63,6 +63,7 @@ import {
   rollSpecialCozies,
   rollSpecialEvent,
   rollStealthCheck,
+  rollWeaponAttack,
   rollWeather,
   setAdventurer,
   setAllFog,
@@ -219,7 +220,8 @@ test('quick start and view-mode controls preserve Heat and 2×2 trap guidance', 
   }
   assert.match(html, /One-page DM reference/);
   assert.match(html, /id="weapon-guide-content"/);
-  assert.match(html, /All damage is nonlethal: at 0 HP, players default to K\/O and NPCs or enemies default to fled/);
+  assert.match(html, /Roll attack d20; hits calculate and apply nonlethal damage/);
+  assert.match(html, /At 0 HP, the DM chooses K\/O or fled for any creature, including NPCs—nothing is automatic/);
   assert.match(html, /Nonlethal weapon guide · pillows, pans, rope, apples &amp; more/);
   assert.match(html, /Heat thresholds · scale resets each quarter; triggered conditions remain/);
   assert.match(html, /<tr><td>2<\/td><td>6 if not active<\/td><td>9<\/td><td>—<\/td><\/tr>/);
@@ -682,18 +684,18 @@ test('HP, exhaustion, gubbins, and removal update only the selected token', () =
   const state = createInitialState();
   const damaged = adjustHp(state, 'town-stubtoe', -99);
   assert.equal(damaged.maps.town.tokens.find((token) => token.id === 'town-stubtoe').hp, 0);
-  assert.equal(damaged.maps.town.tokens.find((token) => token.id === 'town-stubtoe').combatOutcome, 'ko');
+  assert.equal(damaged.maps.town.tokens.find((token) => token.id === 'town-stubtoe').combatOutcome, null);
   const healed = adjustHp(damaged, 'town-stubtoe', 99);
   assert.equal(healed.maps.town.tokens.find((token) => token.id === 'town-stubtoe').hp, 10);
   assert.equal(healed.maps.town.tokens.find((token) => token.id === 'town-stubtoe').combatOutcome, null);
-  const villagerFled = adjustHp(state, 'town-villager-watch', -99);
-  assert.equal(villagerFled.maps.town.tokens.find((token) => token.id === 'town-villager-watch').combatOutcome, 'fled');
-  const villagerKo = setCombatOutcome(villagerFled, 'town-villager-watch', 'ko');
+  const villagerZero = adjustHp(state, 'town-villager-watch', -99);
+  assert.equal(villagerZero.maps.town.tokens.find((token) => token.id === 'town-villager-watch').combatOutcome, null);
+  const villagerKo = setCombatOutcome(villagerZero, 'town-villager-watch', 'ko');
   assert.equal(villagerKo.maps.town.tokens.find((token) => token.id === 'town-villager-watch').combatOutcome, 'ko');
   const villagerHealed = adjustHp(villagerKo, 'town-villager-watch', 1);
   assert.equal(villagerHealed.maps.town.tokens.find((token) => token.id === 'town-villager-watch').combatOutcome, null);
   assert.throws(() => setCombatOutcome(state, 'town-stubtoe', 'ko'), /0 HP/);
-  assert.throws(() => setCombatOutcome(villagerFled, 'town-villager-watch', 'dead'), /K\/O or fled/);
+  assert.throws(() => setCombatOutcome(villagerZero, 'town-villager-watch', 'dead'), /K\/O or fled/);
   const exhausted = updateTokenDetails(healed, 'town-stubtoe', { exhaustion: 6, gubbinId: 11 });
   const token = exhausted.maps.town.tokens.find((item) => item.id === 'town-stubtoe');
   assert.equal(token.exhaustion, 6);
@@ -703,6 +705,62 @@ test('HP, exhaustion, gubbins, and removal update only the selected token', () =
   const removed = removeToken(exhausted, 'town-stubtoe');
   assert.equal(removed.maps.town.tokens.some((item) => item.id === 'town-stubtoe'), false);
   assert.throws(() => removeToken(removed, 'town-stubtoe'), /not on this map/);
+});
+
+test('dashboard attack mechanics calculate every weapon category and leave 0-HP outcomes to the DM', () => {
+  const base = createInitialState();
+  const attackerId = 'town-stubtoe';
+  const targetId = 'town-villager-watch';
+  const edited = updateTokenDetails(base, attackerId, { weaponId: 'heavy-improvised' });
+  assert.equal(edited.maps.town.tokens.find((token) => token.id === attackerId).weaponName, 'Heavy improvised');
+  const named = updateTokenDetails(edited, attackerId, { weaponName: 'Frying pan' });
+  assert.equal(named.maps.town.tokens.find((token) => token.id === attackerId).weaponName, 'Frying pan');
+  assert.throws(() => updateTokenDetails(base, attackerId, { weaponId: 'missing' }), /weapon category does not exist/);
+  assert.throws(() => updateTokenDetails(base, attackerId, { weaponName: '' }), /between 1 and 80/);
+  for (const category of WEAPON_CATEGORIES) {
+    const armed = updateTokenDetails(base, attackerId, { weaponId: category.id, weaponName: category.name });
+    const { state: next, result } = rollWeaponAttack(armed, attackerId, targetId, high);
+    assert.equal(result.attackRoll, 20, category.id);
+    assert.equal(result.attackModifier, category.attack, category.id);
+    assert.equal(result.attackTotal, 20 + category.attack, category.id);
+    assert.equal(result.targetAc, 12, category.id);
+    assert.equal(result.hit, true, category.id);
+    if (category.damage === '0') {
+      assert.equal(result.damage, 0, category.id);
+      assert.deepEqual(result.damageRolls, [], category.id);
+      assert.equal(next, armed, category.id);
+      assert.match(result.effect, /restrained/, category.id);
+    } else {
+      const sides = Number(category.damage.split('d')[1]);
+      assert.deepEqual(result.damageRolls, [sides], category.id);
+      assert.equal(result.damage, sides, category.id);
+      assert.equal(result.hpBefore, 11, category.id);
+      assert.equal(result.hpAfter, 11 - sides, category.id);
+      assert.equal(result.hpLost, sides, category.id);
+      assert.equal(next.maps.town.tokens.find((token) => token.id === targetId).hp, 11 - sides, category.id);
+    }
+  }
+  const miss = rollWeaponAttack(named, attackerId, targetId, low);
+  assert.equal(miss.result.hit, false);
+  assert.equal(miss.result.attackTotal, 4);
+  assert.equal(miss.result.damage, 0);
+  assert.deepEqual(miss.result.damageRolls, []);
+  assert.equal(miss.state, named);
+  const zeroBase = adjustHp(named, targetId, -10);
+  const zero = rollWeaponAttack(zeroBase, attackerId, targetId, high);
+  assert.equal(zero.result.damage, 6);
+  assert.equal(zero.result.hpBefore, 1);
+  assert.equal(zero.result.hpAfter, 0);
+  assert.equal(zero.result.hpLost, 1);
+  assert.equal(zero.result.combatOutcome, null);
+  assert.equal(zero.state.maps.town.tokens.find((token) => token.id === targetId).combatOutcome, null);
+  const npcKo = setCombatOutcome(zero.state, targetId, 'ko');
+  assert.equal(npcKo.maps.town.tokens.find((token) => token.id === targetId).combatOutcome, 'ko');
+  assert.throws(() => rollWeaponAttack(named, attackerId, attackerId, high), /different target/);
+  const noAc = addToken(named, { name: 'No AC', kind: 'npc', maxHp: 5 });
+  assert.throws(() => rollWeaponAttack(noAc.state, attackerId, noAc.token.id, high), /known AC/);
+  const unconscious = adjustHp(named, attackerId, -99);
+  assert.throws(() => rollWeaponAttack(unconscious, attackerId, targetId, high), /attacker is already out of combat/);
 });
 
 test('weather, adventurer selection, and pursuit follow campaign choices', () => {
