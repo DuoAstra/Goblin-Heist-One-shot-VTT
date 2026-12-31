@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DISPLAY_SYNC_KEY, createDisplayBridge, readDisplayEnvelope } from '../src/display-sync.js';
-import { HEAT_CONDITIONS, LOCATION_COZIES, MAPS, REQUIRED_COZIES, WEATHER } from '../src/data.js';
+import { HEAT_CONDITIONS, LOCATION_COZIES, MAPS, REQUIRED_COZIES, WEAPON_CATEGORIES, WEATHER, getWeaponCategory } from '../src/data.js';
 import { addToken, createInitialState, rollLocation } from '../src/model.js';
 
 class FakeStorage {
@@ -432,6 +432,13 @@ test('watch mode renders newer DM state, rejects stale state, and never writes o
     document.querySelector('#view-toggle').dispatch('click');
     document.querySelector('#view-mode-toggle').dispatch('click');
     document.querySelector('#quick-start-open').dispatch('click');
+    document.querySelector('#token-inspector-content').dispatch('click', {
+      target: {
+        closest: (selector) => selector === '[data-inspector-outcome]'
+          ? { dataset: { inspectorOutcome: 'ko', tokenId: 'town-stubtoe' } }
+          : null,
+      },
+    });
     document.querySelector('#map-container').dispatch('contextmenu', { target });
     const dmTarget = {
       closest: (selector) => {
@@ -505,10 +512,11 @@ test('watch mode applies storage fallback snapshots without saving them back', a
   });
 });
 
-test('right-click stat blocks provide a live combat HP scale and synchronize damage', async () => {
+test('right-click stat blocks show weapons, nonlethal outcomes, and a live HP scale', async () => {
   const saved = createInitialState();
   const token = saved.maps.town.tokens.find((item) => item.kind === 'player');
   const cat = saved.maps.town.tokens.find((item) => item.templateId === 'cat');
+  const watchman = saved.maps.town.tokens.find((item) => item.id === 'town-villager-watch');
   cat.hp = 0;
   await withFakeBrowser({ savedState: saved }, async ({ storage, document }) => {
     const content = document.querySelector('#token-inspector-content');
@@ -531,6 +539,17 @@ test('right-click stat blocks provide a live combat HP scale and synchronize dam
     assert.match(content.innerHTML, /25%/);
     assert.match(content.innerHTML, /75%/);
     assertScale(token, token.hp);
+    const tokenWeapon = getWeaponCategory(token.weaponId);
+    assert.ok(content.innerHTML.includes('data-inspector-weapon'));
+    assert.ok(content.innerHTML.includes(`<strong>${token.weaponName}</strong>`));
+    assert.ok(content.innerHTML.includes(`d20 +${tokenWeapon.attack} vs AC`));
+    assert.ok(content.innerHTML.includes(`${tokenWeapon.damage} nonlethal`));
+    const guide = document.querySelector('#weapon-guide-content').innerHTML;
+    assert.equal((guide.match(/data-weapon-category=/g) ?? []).length, WEAPON_CATEGORIES.length);
+    for (const category of WEAPON_CATEGORIES) {
+      assert.ok(guide.includes(`data-weapon-category="${category.id}"`), category.id);
+      assert.ok(guide.includes(category.examples), category.id);
+    }
     const hpTarget = {
       closest: (selector) => selector === '[data-inspector-hp-delta]'
         ? { dataset: { inspectorHpDelta: '-1', tokenId: token.id } }
@@ -547,8 +566,29 @@ test('right-click stat blocks provide a live combat HP scale and synchronize dam
     assert.match(content.innerHTML, new RegExp(cat.name));
     assert.match(content.innerHTML, /Cat/);
     assert.match(content.innerHTML, /inspector-hp-scale low/);
-    assert.match(content.innerHTML, /0 HP · no hit points remaining/);
+    assert.match(content.innerHTML, /0 HP · Fled · nonlethal/);
     assertScale(cat, 0);
+    assert.ok(content.innerHTML.includes('<strong>Claws</strong>'));
+    assert.ok(content.innerHTML.includes('d20 +3 vs AC'));
+    assert.ok(content.innerHTML.includes('data-inspector-outcome="ko"'));
+    assert.ok(content.innerHTML.includes('data-inspector-outcome="fled"'));
+    const outcomeTarget = {
+      closest: (selector) => selector === '[data-inspector-outcome]'
+        ? { dataset: { inspectorOutcome: 'ko', tokenId: cat.id } }
+        : null,
+    };
+    content.dispatch('click', { target: outcomeTarget });
+    const outcomeWrite = storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1);
+    const outcomeState = JSON.parse(outcomeWrite.value).state;
+    assert.equal(outcomeState.maps.town.tokens.find((item) => item.id === cat.id).combatOutcome, 'ko');
+    assert.match(content.innerHTML, /0 HP · K\/O · nonlethal/);
+    const watchmanTarget = { closest: (selector) => selector === '[data-token-id]' ? { dataset: { tokenId: watchman.id } } : null };
+    document.querySelector('#map-container').dispatch('contextmenu', { target: watchmanTarget });
+    const watchmanWeapon = getWeaponCategory(watchman.weaponId);
+    const watchmanDamage = watchmanWeapon.damage === '0' ? 'No HP damage' : `${watchmanWeapon.damage} nonlethal`;
+    assert.ok(content.innerHTML.includes(`<strong>${watchman.weaponName}</strong>`));
+    assert.ok(content.innerHTML.includes(`d20 +${watchmanWeapon.attack} vs AC`));
+    assert.ok(content.innerHTML.includes(watchmanDamage));
     const rosterTarget = { closest: (selector) => selector === '[data-select-token]' ? { dataset: { selectToken: token.id } } : null };
     document.querySelector('#token-list').dispatch('contextmenu', { target: rosterTarget });
     assert.equal(inspector.open, true);

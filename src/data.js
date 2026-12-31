@@ -11,7 +11,7 @@ export const WEATHER = Object.freeze([
 export const ADVENTURERS = Object.freeze([
   { id: 'bill', name: 'Bill Bash', role: 'Fighter', threshold: 8, hp: 85, ac: 14, speed: 30, color: '#e46f61', kind: 'enemy', ability: 'Doorknocker · Juggernaut', mechanics: 'Doorknocker: while Pursuit is 2+, each 10 real-world minutes in one location gives a cumulative 25% chance Bill knocks and wakes inhabitants. Juggernaut: advantage pushing through barriers; thrown items slow him 5 ft rather than 10 ft.' },
   { id: 'elyn', name: 'Elyn Vinespeaker', role: 'Cleric', threshold: 7, hp: 65, ac: 10, speed: 35, color: '#e5b567', kind: 'enemy', ability: 'Hometown Advantage · Inspire Villagers · Pacifist', mechanics: 'Hometown Advantage: if a confrontation ends without capture, reduce Pursuit by 1 instead of 2. Inspire Villagers: 1d4 arrive after three rounds. First threshold reached: weather improves one step. Pacifist: goblins at 0 HP nearby are unconscious and captured rather than killed.' },
-  { id: 'shrike', name: 'Shrike', role: 'Rogue', threshold: 6, hp: 55, ac: 15, speed: 30, color: '#c39be8', kind: 'enemy', ability: 'Trapper · Ambusher · Cunning Action', mechanics: 'Trapper: outdoor travel gives each goblin a 25% trap chance for 1d6 piercing and restrained (escape DC 12); spot DC 12, or 14 in blizzard. Ambusher: no preparation round and goblins are surprised. Cunning Action: bonus-action Dash, Disengage, or Hide.' },
+  { id: 'shrike', name: 'Shrike', role: 'Rogue', threshold: 6, hp: 55, ac: 15, speed: 30, color: '#c39be8', kind: 'enemy', ability: 'Trapper · Ambusher · Cunning Action', mechanics: 'Trapper: outdoor travel gives each goblin a 25% trap chance for 1d6 nonlethal piercing and restrained (escape DC 12); spot DC 12, or 14 in blizzard. Ambusher: no preparation round and goblins are surprised. Cunning Action: bonus-action Dash, Disengage, or Hide.' },
   { id: 'hanna', name: 'Hanna Hilltopple', role: 'Wizard', threshold: 5, hp: 35, ac: 11, speed: 25, color: '#78a9e8', kind: 'enemy', ability: 'Magical Wards · Watchful Familiar · Lucky', mechanics: 'Magical Wards: house and store doors gain +5 defense DC; entering the stable adds +1 Pursuit. Watchful Familiar: outdoors requires DC 13 group Stealth or +1 Pursuit; Hanna grants three preparation rounds at threshold. Lucky: reroll a d20 natural 1.' },
 ]);
 
@@ -26,6 +26,55 @@ export const GOBLINS = Object.freeze([
 
 export const INITIAL_GOBLIN_IDS = Object.freeze(['sweet-baboo', 'peepers', 'stubtoe', 'chunkz']);
 export const WAKE_CHECK_MODIFIER = 6;
+
+export const WEAPON_CATEGORIES = Object.freeze([
+  { id: 'soft', name: 'Soft or food', attack: 2, damage: '1d2', range: '5 ft melee or 20 ft thrown', examples: 'Pillows, stuffed toys, apples, carrots, snowballs', effect: 'Nonlethal damage; thrown food can also create a distraction.' },
+  { id: 'light-improvised', name: 'Light improvised', attack: 3, damage: '1d4', range: '5 ft melee or 20 ft thrown', examples: 'Tankards, mugs, books, bottles, wooden spoons and toys', effect: 'Nonlethal damage.' },
+  { id: 'heavy-improvised', name: 'Heavy improvised', attack: 3, damage: '1d6', range: '5 ft melee', examples: 'Frying pans, pots, rolling pins, firewood, chair legs', effect: 'Nonlethal damage; describe a loud clang or crash.' },
+  { id: 'rope', name: 'Rope or restraint', attack: 2, damage: '0', range: '5 ft melee or 20 ft thrown', examples: 'Rope, belts, scarves, straps, harnesses', effect: 'On a hit, the target is restrained until it escapes with a DC 10 Strength or Dexterity check. No HP damage.' },
+  { id: 'natural', name: 'Natural or unarmed', attack: 3, damage: '1d4', range: '5 ft melee', examples: 'Fists, claws, bites, headbutts, hooves', effect: 'Nonlethal damage.' },
+  { id: 'manufactured', name: 'Manufactured melee', attack: 4, damage: '1d6', range: '5 ft melee', examples: 'Scimitars, clubs, quarterstaffs, shortswords', effect: 'Nonlethal damage by table rule.' },
+  { id: 'ranged', name: 'Manufactured ranged', attack: 4, damage: '1d8', range: '80/320 ft · loading', examples: 'Light crossbows with blunted bolts and other PDF ranged weapons', effect: 'Nonlethal damage by table rule; apply loading where relevant.' },
+]);
+
+const TEMPLATE_WEAPONS = Object.freeze({
+  bill: { weaponId: 'manufactured', weaponName: 'Heavy club' },
+  elyn: { weaponId: 'manufactured', weaponName: 'Quarterstaff' },
+  shrike: { weaponId: 'manufactured', weaponName: 'Shortsword' },
+  hanna: { weaponId: 'manufactured', weaponName: 'Quarterstaff' },
+  bodacious: { weaponId: 'natural', weaponName: 'Headbutt' },
+  cat: { weaponId: 'natural', weaponName: 'Claws' },
+  mastiff: { weaponId: 'natural', weaponName: 'Bite' },
+  santa: { weaponId: 'soft', weaponName: 'Sack of toys' },
+});
+
+const VILLAGER_WEAPONS = Object.freeze([
+  { weaponId: 'heavy-improvised', weaponName: 'Frying pan' },
+  { weaponId: 'soft', weaponName: 'Pillow' },
+  { weaponId: 'rope', weaponName: 'Rope' },
+  { weaponId: 'soft', weaponName: 'Apple' },
+  { weaponId: 'light-improvised', weaponName: 'Tankard' },
+  { weaponId: 'heavy-improvised', weaponName: 'Rolling pin' },
+  { weaponId: 'light-improvised', weaponName: 'Wooden spoon' },
+  { weaponId: 'manufactured', weaponName: 'Scimitar' },
+  { weaponId: 'ranged', weaponName: 'Light crossbow · blunted bolts' },
+  { weaponId: 'heavy-improvised', weaponName: 'Firewood' },
+]);
+
+export function getWeaponCategory(weaponId) {
+  return WEAPON_CATEGORIES.find((category) => category.id === weaponId) ?? WEAPON_CATEGORIES.find((category) => category.id === 'natural');
+}
+
+export function defaultWeaponForToken(token, mapId = 'town') {
+  if (token.templateId === 'villager') {
+    const key = `${mapId}:${token.id}`;
+    const hash = Array.from(key).reduce((total, character) => ((total * 31) + character.codePointAt(0)) >>> 0, 7);
+    return { ...VILLAGER_WEAPONS[hash % VILLAGER_WEAPONS.length] };
+  }
+  if (TEMPLATE_WEAPONS[token.templateId]) return { ...TEMPLATE_WEAPONS[token.templateId] };
+  if (/horse|mule/i.test(token.name ?? '')) return { weaponId: 'natural', weaponName: 'Hooves' };
+  return { weaponId: 'natural', weaponName: 'Unarmed strike' };
+}
 
 export const SANTA = Object.freeze({
   id: 'santa',
@@ -319,9 +368,9 @@ export const GUBBINS = Object.freeze([
   { name: 'Brass Earhorn', description: 'Hear through a wall with a DC 10 Wisdom (Perception) check.' },
   { name: 'Vermin Loincloth', description: '3 uses · Summon a bat, frog, or rat for one hour.' },
   { name: 'Kobold Gold', description: 'Fake coins totaling 50gp · DC 14 Intelligence (Investigation) reveals the deceit.' },
-  { name: 'Bangstik', description: 'Start a small fire dealing 1d4 damage per round.' },
+  { name: 'Bangstik', description: 'Start a small fire dealing 1d4 nonlethal damage per round.' },
   { name: 'Ogre Floss', description: '60 ft of rope that reconnects itself after being cut.' },
-  { name: 'Goblin Medicine', description: '1 use · Drink then slap a dead goblin to cast revivify.' },
+  { name: 'Goblin Medicine', description: '1 use · Drink then slap a 0 HP goblin to help them recover 1 HP.' },
   { name: 'The Only Blanket', description: 'Immune to extreme cold · Refusing to share grants 1d6 + 4 temporary HP.' },
   { name: 'Nap Dust', description: '1 use · A 15 ft cone must save DC 12 or sleep for 10 minutes.' },
   { name: 'Dramatico Exito', description: '1 use · A 15 ft explosion of smoke and ball bearings.' },

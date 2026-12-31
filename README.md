@@ -46,7 +46,8 @@ DM trap overlays remain visible in both modes and cover **at most 2 × 2 grid sq
 - Initial and generated sleeping villagers placed on open bed squares, while explicit PDF exceptions such as taproom patrons, defense-die awakenings, and a late stable hand can remain awake
 - Generic DM wake checks with no goblin selection: d20 + 6 against DC 10 + residents, failing about one in three checks in typical 1–6-resident rooms
 - DM-controlled resident waking; movement, proximity, and wake-check results never wake anyone automatically
-- Right-click combat stat blocks for visible creatures, with a large 20-segment HP scale, exact current/maximum HP, low-HP coloring, and DM damage/healing controls synchronized to the map, roster, and dashboard
+- Right-click combat stat blocks for visible creatures, with exact weapon names and attack stats, a large 20-segment HP scale, nonlethal K/O or fled outcomes, and DM damage/healing controls synchronized to the map, roster, and dashboard
+- Seven app-defined weapon categories covering pillows, pans, rope, apples, natural attacks, and manufactured weapons; every initial and generated villager receives a deterministic weapon
 - Cats throughout town and interiors, plus villagers, mastiffs, Bodacious, and other PDF creatures available for placement
 - Automatic fog removal around goblins when they move or are placed on the town map, with nearly opaque hidden fog
 - Town-only fog brushes; interiors reveal only rooms whose doors are open
@@ -107,6 +108,27 @@ Triggered Heat is persistent and cumulative: Heat 2 retains Heat 1, and Heat 3 r
 
 Each level also transforms the town artwork rather than only adding a label. Heat 1 adds glowing Christmas lights, watching windows, dogs, and snowball fights. Heat 2 adds spud guns, floodlight beams, barricades, tripwires, patrols, and snow forts. Heat 3 adds potato artillery, searchlight beams, heavy barricades, reindeer, fireworks and smoke, and crowds. Every condition appears at all of its defined map positions, while the existing markers remain clickable for improvisation. DM artwork renders above fog so you can run the encounter; player artwork renders beneath fog so hidden squares stay hidden.
 
+## Nonlethal combat and improvised weapons
+
+All combat is nonlethal. These weapon categories are **app-defined table aids, not PDF stats**. They keep object combat quick and consistent:
+
+1. Roll **d20 + the category’s fixed attack bonus** against the target’s AC. Do not add Strength, Dexterity, or another ability modifier.
+2. Roll the listed damage as **nonlethal damage**. Existing special abilities still apply, but they cannot make the VTT’s HP rules lethal.
+3. At **0 HP**, the creature is out of the fight, never dead. Goblins and other player tokens default to **K/O**; NPCs and enemies default to **fled**. The DM can switch either outcome with the stat-block buttons.
+4. Healing above 0 HP clears the outcome. A fled token remains on the map until the DM narrates its escape and moves or removes it.
+
+| Category | Object examples | Attack | Damage | Range and effect |
+| --- | --- | --- | --- | --- |
+| Soft or food | Pillows, stuffed toys, apples, carrots, snowballs | d20 + 2 vs AC | 1d2 nonlethal | 5 ft melee or 20 ft thrown; thrown food can distract |
+| Light improvised | Tankards, mugs, books, bottles, wooden spoons and toys | d20 + 3 vs AC | 1d4 nonlethal | 5 ft melee or 20 ft thrown |
+| Heavy improvised | Frying pans, pots, rolling pins, firewood, chair legs | d20 + 3 vs AC | 1d6 nonlethal | 5 ft melee; describe a loud clang or crash |
+| Rope or restraint | Rope, belts, scarves, straps, harnesses | d20 + 2 vs AC | No HP damage | 5 ft melee or 20 ft thrown; on a hit, restrained until a DC 10 Strength or Dexterity escape check |
+| Natural or unarmed | Fists, claws, bites, headbutts, hooves | d20 + 3 vs AC | 1d4 nonlethal | 5 ft melee |
+| Manufactured melee | Scimitars, clubs, quarterstaffs, shortswords | d20 + 4 vs AC | 1d6 nonlethal | 5 ft melee |
+| Manufactured ranged | Light crossbows with blunted bolts and other PDF ranged weapons | d20 + 4 vs AC | 1d8 nonlethal | 80/320 ft; apply loading where relevant |
+
+Every initial and generated villager receives a deterministic weapon such as a frying pan, pillow, rope, apple, tankard, rolling pin, wooden spoon, scimitar, blunted light crossbow, or firewood. Other creatures receive template-appropriate natural or manufactured weapons, with unarmed as the fallback. Right-clicking a token shows its exact object, category, attack, damage, range, and effect beside the HP scale. **Quick start → Nonlethal weapon guide** contains the same category table, generated from the shared data rather than duplicated stats.
+
 ## Location workbench and worldbuilding
 
 The workbench contains two DM-only areas. Player view and watch-only Extended Display Mode hide both.
@@ -166,7 +188,7 @@ Each building has one ordinary-looking furniture square containing a magic house
 
 Found items persist across quarter transitions. Reset quarters makes them hidden again, and Reset everything restores the complete initial baseline.
 
-Residents never wake because of movement or proximity. The DM uses **Roll wake check · DC …** beside a sleeping resident in **Location world**; no goblin or actor is selected. The app rolls d20 + 6 against the location DC of 10 + residents, even while the DM is inspecting the building from another map. In typical 1–6-resident rooms, 39 of 120 possible rolls fail (32.5%). The result is recorded, but the resident stays asleep until the DM explicitly wakes them. Initial and generated sleeping villagers occupy open bed squares. Defense-die awakenings, Barman and taproom patrons, and a late stable hand remain intentional PDF-driven awake exceptions, and the DM can change sleep directly. Right-clicking a visible token opens its combat stat block and 20-segment HP scale; DM damage, healing, and sleep controls there update the same token shown on the map, roster, and main dashboard.
+Residents never wake because of movement or proximity. The DM uses **Roll wake check · DC …** beside a sleeping resident in **Location world**; no goblin or actor is selected. The app rolls d20 + 6 against the location DC of 10 + residents, even while the DM is inspecting the building from another map. In typical 1–6-resident rooms, 39 of 120 possible rolls fail (32.5%). The result is recorded, but the resident stays asleep until the DM explicitly wakes them. Initial and generated sleeping villagers occupy open bed squares. Defense-die awakenings, Barman and taproom patrons, and a late stable hand remain intentional PDF-driven awake exceptions, and the DM can change sleep directly. Right-clicking a visible token opens its exact weapon and attack stats, combat stat block, and 20-segment HP scale. DM nonlethal damage, healing, K/O or fled outcome, and sleep controls there update the same token shown on the map, roster, and main dashboard.
 
 ## Heat interactions
 
@@ -183,6 +205,7 @@ Loot and distraction effects are recorded in the DM panel. Distractions can redu
 | Action | Control |
 | --- | --- |
 | Open the one-page DM guide | Use Quick start in the top bar |
+| Look up an improvised weapon | Open Quick start → Nonlethal weapon guide, or right-click the creature carrying it |
 | Switch Streamlined or Full Mode | Use Mode: Streamlined / Mode: Full; campaign state and scoring do not change |
 | Choose streamlined or PDF scoring | Use Scoring rule in Campaign tools → Cozy heist |
 | Begin or transition a quarter | Use Begin/Advance Quarter in Adventure quarters; transitions also occur automatically |
@@ -191,8 +214,9 @@ Loot and distraction effects are recorded in the DM panel. Distractions can redu
 | Award or correct Heat scale | Use ±1 in Town Heat; eligible levels trigger automatically at the current quarter’s scale threshold |
 | Interact with the environment | Click a triggered town marker or its DM-panel interaction button |
 | Select a creature | Click its map token or DM roster row; scroll the compact Creatures list as needed |
-| Open a combat stat block and HP scale | Right-click a visible map token or DM roster row |
-| Modify HP or sleep | Use −5/−1 for damage and +1/+5 for healing in the stat block, or the main DM dashboard; the 20-segment scale and every token view update together |
+| Open a combat stat block, weapon stats, and HP scale | Right-click a visible map token or DM roster row |
+| Modify HP or sleep | Use −5/−1 for nonlethal damage and +1/+5 for healing in the stat block, or the main DM dashboard; the 20-segment scale and every token view update together |
+| Record a nonlethal 0-HP outcome | At 0 HP, use K/O or Fled in the right-click stat block; players default to K/O and NPCs/enemies to fled, and healing clears the outcome |
 | Roll a resident wake check | Use Roll wake check · DC … beside a sleeping resident in Location world; no goblin is selected |
 | Wake or put a resident to sleep | Use the DM sleep toggle; movement and wake-check results never wake residents automatically |
 | Move a creature | Select it, then click an open square; arrow keys also work |
@@ -228,7 +252,7 @@ Use this mode when one computer has two screens and the second screen is only fo
 3. Drag the new browser window to the extended monitor. Press F11 if you want it full-screen; the browser cannot choose the monitor automatically.
 4. Continue running the campaign in the DM tab. The display tab follows the current player-visible map, fog, tokens, doors, weather, Heat, and found household magic live.
 
-The display opens at `?display=player` and is strictly read-only. It cannot move creatures, open doors, trigger interactions, change maps, views, scoring, or DM complexity, advance campaign timers, or write campaign saves or view preferences. DM-only trap outlines are not rendered. Quarter advancement and the Full Mode Urge schedule remain in the DM tab. Close the display tab to stop the second screen.
+The display opens at `?display=player` and is strictly read-only. It cannot move creatures, open doors, trigger interactions, change HP or combat outcomes, change maps, views, scoring, or DM complexity, advance campaign timers, or write campaign saves or view preferences. DM-only trap outlines are not rendered. Quarter advancement and the Full Mode Urge schedule remain in the DM tab. Close the display tab to stop the second screen.
 
 Synchronization uses `BroadcastChannel`, with browser storage events as a fallback. It requires the same browser profile and origin on the same computer; use one authoritative DM tab. It does not synchronize different browsers, computers, or remote players and does not require a backend.
 
@@ -254,20 +278,20 @@ The production app is written to `dist/` as static files. `vercel.json` configur
 
 ## Save data and scope
 
-Version 9 game state is stored under `goblin-heist-vtt:v9` in browser local storage. The independent view preference uses `goblin-heist-vtt:view-mode`: new games default to Streamlined, while existing saves default to Full until the DM changes it. Scoring is saved separately inside campaign state as `cozy.scoringMode`; older saves without that field retain PDF scoring. Extended Display Mode publishes revisioned snapshots under `goblin-heist-vtt:display-sync`; watch-only tabs read these snapshots but never write campaign saves, display snapshots, or view preferences. Versions 1–8 are migrated sequentially where possible, restoring built-in resident/ambient roles and adding Chapter 2, prepopulated world, trap-area, and NPC-note fields without discarding custom tokens, nonempty DM writing, or campaign progress. Version 9 removes obsolete executable-hook state and gives previously discovered cozies deterministic exact locations. Missing prompts are added without duplicating existing prompt names. Legacy revealed/taken/used magic states migrate to the simpler found state. Loading a save preserves its current tokens, positions, and sleep states; historical wake checks drop obsolete goblin actor labels without changing their numeric results. The new four-goblin starting lineup applies only to new games and **Reset everything**. Normalization discards the obsolete session-elapsed and countdown fields from older saves without resetting their maps, tokens, or campaign progress.
+Version 9 game state is stored under `goblin-heist-vtt:v9` in browser local storage. The independent view preference uses `goblin-heist-vtt:view-mode`: new games default to Streamlined, while existing saves default to Full until the DM changes it. Scoring is saved separately inside campaign state as `cozy.scoringMode`; older saves without that field retain PDF scoring. Extended Display Mode publishes revisioned snapshots under `goblin-heist-vtt:display-sync`; watch-only tabs read these snapshots but never write campaign saves, display snapshots, or view preferences. Versions 1–8 are migrated sequentially where possible, restoring built-in resident/ambient roles and adding Chapter 2, prepopulated world, trap-area, and NPC-note fields without discarding custom tokens, nonempty DM writing, or campaign progress. Version 9 removes obsolete executable-hook state and gives previously discovered cozies deterministic exact locations. Missing prompts are added without duplicating existing prompt names. Legacy revealed/taken/used magic states migrate to the simpler found state. Loading a save preserves its current tokens, positions, HP, notes, and sleep states; missing weapon assignments and nonlethal 0-HP outcomes are added without resetting those values. Historical wake checks drop obsolete goblin actor labels without changing their numeric results. The new four-goblin starting lineup applies only to new games and **Reset everything**. Normalization discards the obsolete session-elapsed and countdown fields from older saves without resetting their maps, tokens, or campaign progress.
 
-Obsolete shopkeeper, Whisker, and fixed-family placements that contradict Chapter 2 are removed during migration. Town tokens and fog are scaled to the 30 × 20 grid without leaving gaps in fully hidden maps. Found magic, generated defenses and residents, room locks, physical and automatic entry checks, stealth checks, cozy discovery and exact locations, inventory, world descriptions, contents, trap areas centered and clamped to at most 2 × 2 without changing tokens or notes, NPC notes, pursuit, the current quarter’s Heat scale, and interaction logs persist in the save. Quarter transitions reset the scale without clearing triggered conditions. Reset quarters clears transient quarter, weather, Heat, pursuit, Urge, household magic, and improvised-loot state while preserving maps and cozy/location progress. Reset everything restores the current prepopulated Little Humbleton setup, including the four initial goblins, three outdoor non-player tokens, and sleeping initial residents on beds.
+Obsolete shopkeeper, Whisker, and fixed-family placements that contradict Chapter 2 are removed during migration. Town tokens and fog are scaled to the 30 × 20 grid without leaving gaps in fully hidden maps. Found magic, generated defenses and residents, room locks, physical and automatic entry checks, stealth checks, cozy discovery and exact locations, inventory, world descriptions, contents, trap areas centered and clamped to at most 2 × 2 without changing tokens or notes, NPC notes, weapon assignments, nonlethal combat outcomes, pursuit, the current quarter’s Heat scale, and interaction logs persist in the save. Quarter transitions reset the scale without clearing triggered conditions. Reset quarters clears transient quarter, weather, Heat, pursuit, Urge, household magic, and improvised-loot state while preserving maps and cozy/location progress. Reset everything restores the current prepopulated Little Humbleton setup, including the four initial goblins, three outdoor non-player tokens, and sleeping initial residents on beds.
 
 This is a local tabletop prototype, not a networked Owlbear Rodeo replacement. Player view and watch-only mode are not security boundaries. Extended Display Mode is the single same-browser, same-computer exception to the local-only scope. Real-time shared sessions across devices, authenticated DM/player permissions, remote map uploads, and remotely synchronized timers require a backend.
 
 ## Project structure
 
-- `src/data.js` — PDF characters, the four-goblin starting lineup, weather, Heat conditions and quarterly trigger thresholds, Urges, grids, maps, beds, portals, doors, location rules, NPC prompts, room prose, exact cozy placements, and deterministic world/trap content
-- `src/model.js` — pure movement, vision, quarters, Heat, pursuit, Urges, physical entry checks, generic wake checks, bed placement, prepopulated worlds, cozy placement and scoring options, centered 2 × 2 trap normalization, save migration, and quarter/Urge scheduling
+- `src/data.js` — PDF characters, the four-goblin starting lineup, nonlethal weapon categories and deterministic assignments, weather, Heat conditions and quarterly trigger thresholds, Urges, grids, maps, beds, portals, doors, location rules, NPC prompts, room prose, exact cozy placements, and deterministic world/trap content
+- `src/model.js` — pure movement, vision, quarters, Heat, pursuit, Urges, physical entry checks, generic wake checks, weapon assignment, nonlethal HP outcomes, bed placement, prepopulated worlds, cozy placement and scoring options, centered 2 × 2 trap normalization, save migration, and quarter/Urge scheduling
 - `src/room-images.js` — gritty interior artwork with worn floorboards, stained plaster, dark furniture, cozy storage, windows, and household-item furniture aligned to map coordinates
-- `src/app.js` — SVG rendering, Streamlined and Full display modes, one-page Quick Start, DM-facing module guidance, manual Streamlined Urges, responsive map/tools/workbench regions, dedicated Quarter/Pursuit/Heat deck, condition-specific town Heat artwork, combat stat blocks with segmented HP scales, DM-only 2 × 2 trap zones, simplified entry and world panels, found dialogs, compact roster, and browser interactions
+- `src/app.js` — SVG rendering, Streamlined and Full display modes, one-page Quick Start, DM-facing module guidance, manual Streamlined Urges, responsive map/tools/workbench regions, dedicated Quarter/Pursuit/Heat deck, condition-specific town Heat artwork, combat stat blocks with weapon stats, segmented HP scales and nonlethal outcomes, the collapsible weapon guide, DM-only 2 × 2 trap zones, simplified entry and world panels, found dialogs, compact roster, and browser interactions
 - `src/display-sync.js` — revisioned same-browser display publishing, requests, and storage fallback
 - `assets/maps/` — supplied Little Humbleton town artwork
-- `tests/model.test.js` — Node test suite for campaign rules, Heat-scale thresholds and resets, generic wake-check odds, starting lineup, bed placement, room prose, exact cozy locations, content, trap areas, migrations, and map data
-- `tests/display-sync.test.js` — fake-browser Streamlined/Full defaults and switching, manual Urges, independent scoring, Quick Start, combat HP scales, condition-specific Heat artwork and fog order, 2 × 2 trap visibility, prose/editing, cozy-generation, off-map NPC, physical-roll, found-popup, reset, display synchronization, and watch-only regression tests
+- `tests/model.test.js` — Node test suite for campaign rules, Heat-scale thresholds and resets, generic wake-check odds, weapon categories and villager assignments, nonlethal outcomes, starting lineup, bed placement, room prose, exact cozy locations, content, trap areas, migrations, and map data
+- `tests/display-sync.test.js` — fake-browser Streamlined/Full defaults and switching, manual Urges, independent scoring, Quick Start, weapon stats and nonlethal combat outcomes, combat HP scales, condition-specific Heat artwork and fog order, 2 × 2 trap visibility, prose/editing, cozy-generation, off-map NPC, physical-roll, found-popup, reset, display synchronization, and watch-only regression tests
 - `scripts/` — loopback development server, syntax checks, and static build

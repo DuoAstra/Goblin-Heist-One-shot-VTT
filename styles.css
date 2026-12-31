@@ -5637,3 +5637,165 @@ body.watch-display .map-container {
     padding: 14px;
   }
 }
+
+.quick-start-weapons {
+  margin: 0 0 12px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.quick-start-weapons summary {
+  padding: 11px;
+  cursor: pointer;
+  color: var(--accent-bright);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.quick-start-weapons[open] summary {
+  border-bottom: 1px solid var(--border);
+}
+
+#weapon-guide-content {
+  padding: 10px;
+}
+
+.weapon-guide-table-wrap {
+  overflow-x: auto;
+}
+
+.quick-start-weapons table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10px;
+}
+
+.quick-start-weapons th,
+.quick-start-weapons td {
+  padding: 7px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.quick-start-weapons th {
+  color: var(--accent-bright);
+}
+
+.quick-start-weapons td strong,
+.quick-start-weapons td span {
+  display: block;
+}
+
+.quick-start-weapons td span {
+  margin-top: 4px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.inspector-weapon {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: rgba(111, 159, 146, 0.05);
+}
+
+.inspector-weapon-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.inspector-weapon-heading span,
+.inspector-outcome-controls > span {
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.inspector-weapon-heading strong {
+  color: var(--accent-bright);
+  font-size: 17px;
+  text-align: right;
+}
+
+.inspector-weapon > p {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.inspector-weapon-stats {
+  margin: 10px 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.inspector-weapon-stats span {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  background: rgba(0, 0, 0, 0.14);
+  font-size: 9px;
+}
+
+.inspector-weapon-stats strong {
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.inspector-weapon .inspector-weapon-effect {
+  margin-bottom: 0;
+}
+
+.inspector-outcome-controls {
+  margin: 12px 0;
+  padding: 10px;
+  border: 1px solid rgba(228, 111, 97, 0.42);
+  border-radius: 8px;
+}
+
+.inspector-outcome-controls > span {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--enemy);
+}
+
+.inspector-outcome-controls > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.inspector-outcome-controls .active {
+  border-color: var(--accent-bright);
+  color: var(--accent-bright);
+  background: rgba(111, 159, 146, 0.16);
+}
+
+@media (max-width: 600px) {
+  .inspector-weapon-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .inspector-weapon-heading strong {
+    text-align: left;
+  }
+
+  .inspector-weapon-stats {
+    grid-template-columns: 1fr;
+  }
+}
