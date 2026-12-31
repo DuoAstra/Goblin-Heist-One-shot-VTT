@@ -12,14 +12,17 @@ import {
   SPECIAL_COZY_OPTIONS,
   SPECIAL_EVENTS,
   WAKE_CHECK_MODIFIER,
+  WEAPON_CATEGORIES,
   WEATHER,
   WORLD_ATMOSPHERE_PROMPTS,
   WORLD_CONTENT_PROMPTS,
   WORLD_TRAP_AREAS,
   WORLD_TRAP_PROMPTS,
+  defaultWeaponForToken,
   getAdventurer,
   getCharacterTemplate,
   getMapDefinition,
+  getWeaponCategory,
   npcWorldNotes,
 } from './data.js';
 
@@ -27,6 +30,20 @@ export const STATE_VERSION = 9;
 export const TOKEN_KINDS = new Set(['player', 'enemy', 'npc']);
 
 const defaultColors = { player: '#55c7b4', enemy: '#e46f61', npc: '#d7aa5b' };
+
+function tokenCombatOutcome(token, hp) {
+  if (hp > 0) return null;
+  return ['ko', 'fled'].includes(token.combatOutcome) ? token.combatOutcome : null;
+}
+
+function tokenWeapon(token, mapId) {
+  const fallback = defaultWeaponForToken(token, mapId);
+  const category = WEAPON_CATEGORIES.find((candidate) => candidate.id === token.weaponId);
+  const weaponId = category?.id ?? fallback.weaponId;
+  const defaultName = weaponId === fallback.weaponId ? fallback.weaponName : category?.name ?? fallback.weaponName;
+  const weaponName = String(token.weaponName ?? defaultName).trim().slice(0, 80) || defaultName;
+  return { weaponId, weaponName };
+}
 
 export function cellKey(x, y) {
   return `${x},${y}`;
@@ -203,7 +220,7 @@ export function createInitialState() {
   const maps = {};
   for (const map of MAPS) {
     maps[map.id] = {
-      tokens: map.tokens.map((token) => ({ ...token })),
+      tokens: map.tokens.map((token) => ({ ...token, ...tokenWeapon(token, map.id), combatOutcome: null })),
       doors: createDoors(map),
       fog: startingFog(map),
     };
@@ -792,9 +809,11 @@ export function addToken(state, details) {
   const role = ['player', 'resident', 'ambient', 'custom'].includes(details.role) ? details.role : kind === 'player' ? 'player' : 'custom';
   const color = typeof details.color === 'string' && /^#[0-9a-f]{6}$/i.test(details.color) ? details.color : defaultColors[kind];
   const notes = kind === 'player' ? '' : String(String(details.notes ?? '').trim() ? details.notes : npcWorldNotes(mapId, id)).slice(0, 2000);
+  const templateId = typeof details.templateId === 'string' ? details.templateId.slice(0, 80) : null;
+  const weapon = tokenWeapon({ ...details, id, templateId }, mapId);
   const token = {
     id,
-    templateId: typeof details.templateId === 'string' ? details.templateId.slice(0, 80) : null,
+    templateId,
     name,
     kind,
     role,
@@ -811,6 +830,8 @@ export function addToken(state, details) {
     exhaustion: Number.isInteger(details.exhaustion) ? Math.max(0, Math.min(6, details.exhaustion)) : 0,
     sleeping: details.sleeping === true,
     gubbinId: details.gubbinId ?? null,
+    ...weapon,
+    combatOutcome: null,
   };
   let nextMap = { tokens: [...map.tokens, token] };
   if (definition.fogMode === 'town' && kind === 'player') {
@@ -872,8 +893,70 @@ export function adjustHp(state, tokenId, delta) {
   }
   const hp = Math.max(0, Math.min(token.maxHp, token.hp + delta));
   return updateMap(state, mapId, {
-    tokens: map.tokens.map((item) => item.id === tokenId ? { ...item, hp } : item),
+    tokens: map.tokens.map((item) => {
+      if (item.id !== tokenId) return item;
+      const updated = { ...item, hp };
+      return { ...updated, combatOutcome: tokenCombatOutcome(updated, hp) };
+    }),
   });
+}
+
+export function setCombatOutcome(state, tokenId, outcome) {
+  if (!['ko', 'fled'].includes(outcome)) throw new Error('Choose K/O or fled.');
+  const mapId = state.currentMapId;
+  const map = state.maps[mapId];
+  const token = map.tokens.find((item) => item.id === tokenId);
+  if (!token) throw new Error('That creature is not on this map.');
+  if (token.hp !== 0) throw new Error('Reduce the creature to 0 HP before choosing a nonlethal outcome.');
+  return updateMap(state, mapId, {
+    tokens: map.tokens.map((item) => item.id === tokenId ? { ...item, combatOutcome: outcome } : item),
+  });
+}
+
+export function rollWeaponAttack(state, attackerId, targetId, random = Math.random) {
+  const mapId = state.currentMapId;
+  const map = state.maps[mapId];
+  const attacker = map.tokens.find((item) => item.id === attackerId);
+  const target = map.tokens.find((item) => item.id === targetId);
+  if (!attacker || !target) throw new Error('Both creatures must be on this map.');
+  if (attacker.id === target.id) throw new Error('Choose a different target.');
+  if (attacker.hp === 0) throw new Error('The attacker is already out of combat.');
+  if (target.hp === 0) throw new Error('The target is already out of combat.');
+  if (!Number.isInteger(target.ac)) throw new Error('The target needs a known AC before rolling an attack.');
+  const weapon = getWeaponCategory(attacker.weaponId);
+  const attackRoll = Math.floor(random() * 20) + 1;
+  const attackTotal = attackRoll + weapon.attack;
+  const hit = attackTotal >= target.ac;
+  const damageMatch = /^(\d+)d(\d+)$/.exec(weapon.damage);
+  if (hit && weapon.damage !== '0' && !damageMatch) throw new Error('That weapon has invalid damage dice.');
+  const damageRolls = hit && damageMatch
+    ? Array.from({ length: Number(damageMatch[1]) }, () => Math.floor(random() * Number(damageMatch[2])) + 1)
+    : [];
+  const damage = damageRolls.reduce((total, roll) => total + roll, 0);
+  const nextState = damage > 0 ? adjustHp(state, targetId, -damage) : state;
+  const updatedTarget = nextState.maps[mapId].tokens.find((item) => item.id === targetId);
+  const result = {
+    attackerId: attacker.id,
+    attackerName: attacker.name,
+    targetId: target.id,
+    targetName: target.name,
+    weaponId: weapon.id,
+    weaponName: attacker.weaponName || weapon.name,
+    attackRoll,
+    attackModifier: weapon.attack,
+    attackTotal,
+    targetAc: target.ac,
+    hit,
+    damageExpression: weapon.damage,
+    damageRolls,
+    damage,
+    hpBefore: target.hp,
+    hpAfter: updatedTarget.hp,
+    hpLost: target.hp - updatedTarget.hp,
+    combatOutcome: updatedTarget.combatOutcome ?? null,
+    effect: hit ? weapon.effect : '',
+  };
+  return { state: nextState, result };
 }
 
 export function updateTokenDetails(state, tokenId, patch, mapId = state.currentMapId) {
@@ -891,6 +974,17 @@ export function updateTokenDetails(state, tokenId, patch, mapId = state.currentM
   }
   if (Object.hasOwn(patch, 'notes')) {
     update.notes = String(patch.notes).slice(0, 2000);
+  }
+  if (Object.hasOwn(patch, 'weaponId')) {
+    const category = WEAPON_CATEGORIES.find((candidate) => candidate.id === patch.weaponId);
+    if (!category) throw new Error('That weapon category does not exist.');
+    update.weaponId = category.id;
+    if (!Object.hasOwn(patch, 'weaponName')) update.weaponName = category.name;
+  }
+  if (Object.hasOwn(patch, 'weaponName')) {
+    const weaponName = String(patch.weaponName ?? '').trim();
+    if (!weaponName || weaponName.length > 80) throw new Error('Weapon name must be between 1 and 80 characters.');
+    update.weaponName = weaponName;
   }
   if (Object.hasOwn(patch, 'gubbinId')) {
     const gubbinId = patch.gubbinId;
@@ -1371,7 +1465,7 @@ function normalizeToken(token, mapId) {
   const hp = Math.round(Number(token.hp));
   const color = typeof token.color === 'string' && /^#[0-9a-f]{6}$/i.test(token.color) ? token.color : defaultColors[token.kind];
   const gubbinIndex = Number(token.gubbinId);
-  return {
+  const normalized = {
     id: token.id.slice(0, 80),
     templateId: typeof token.templateId === 'string' ? token.templateId.slice(0, 80) : null,
     name: String(token.name ?? 'Unnamed').trim().slice(0, 40) || 'Unnamed',
@@ -1391,6 +1485,11 @@ function normalizeToken(token, mapId) {
     exhaustion: Number.isInteger(token.exhaustion) ? Math.max(0, Math.min(6, token.exhaustion)) : 0,
     sleeping: token.sleeping === true,
     gubbinId: token.gubbinId !== null && Number.isInteger(gubbinIndex) && gubbinIndex >= 0 && gubbinIndex < GUBBINS.length ? String(gubbinIndex) : null,
+  };
+  return {
+    ...normalized,
+    ...tokenWeapon({ ...token, ...normalized }, mapId),
+    combatOutcome: tokenCombatOutcome({ ...token, ...normalized }, normalized.hp),
   };
 }
 

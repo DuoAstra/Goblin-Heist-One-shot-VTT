@@ -18,8 +18,10 @@ import {
   SANTA,
   SPECIAL_COZY_OPTIONS,
   WAKE_CHECK_MODIFIER,
+  WEAPON_CATEGORIES,
   getAdventurer,
   getMapDefinition,
+  getWeaponCategory,
 } from '../src/data.js';
 import { renderRoomArt } from '../src/room-images.js';
 import {
@@ -61,12 +63,14 @@ import {
   rollSpecialCozies,
   rollSpecialEvent,
   rollStealthCheck,
+  rollWeaponAttack,
   rollWeather,
   setAdventurer,
   setAllFog,
   setCozyPoints,
   setCozyRequired,
   setScoringMode,
+  setCombatOutcome,
   setDmMode,
   setDoor,
   setFogCell,
@@ -215,6 +219,10 @@ test('quick start and view-mode controls preserve Heat and 2×2 trap guidance', 
     assert.ok(html.includes(`id="${id}"`), id);
   }
   assert.match(html, /One-page DM reference/);
+  assert.match(html, /id="weapon-guide-content"/);
+  assert.match(html, /Roll attack d20; hits calculate and apply nonlethal damage/);
+  assert.match(html, /At 0 HP, the DM chooses K\/O or fled for any creature, including NPCs—nothing is automatic/);
+  assert.match(html, /Nonlethal weapon guide · pillows, pans, rope, apples &amp; more/);
   assert.match(html, /Heat thresholds · scale resets each quarter; triggered conditions remain/);
   assert.match(html, /<tr><td>2<\/td><td>6 if not active<\/td><td>9<\/td><td>—<\/td><\/tr>/);
   assert.match(html, /<tr><td>3<\/td><td>3<\/td><td>6<\/td><td>9<\/td><\/tr>/);
@@ -222,6 +230,68 @@ test('quick start and view-mode controls preserve Heat and 2×2 trap guidance', 
   assert.match(html, /DM trap overlays cover at most 2 × 2 squares/);
   assert.match(css, /body\.streamlined-mode \.full-mode-only\s*\{[^}]*display: none !important;/s);
   assert.match(css, /\.quick-start-grid\s*\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/s);
+});
+
+test('weapon categories cover household objects with fixed nonlethal attack stats', () => {
+  assert.equal(WEAPON_CATEGORIES.length, 7);
+  assert.equal(new Set(WEAPON_CATEGORIES.map((category) => category.id)).size, WEAPON_CATEGORIES.length);
+  for (const category of WEAPON_CATEGORIES) {
+    assert.ok(Number.isInteger(category.attack), category.id);
+    assert.match(category.damage, /^(?:\d+d\d+|0)$/, category.id);
+    assert.ok(category.examples.length > 20, category.id);
+    assert.match(category.effect, /nonlethal|no hp damage/i, category.id);
+    assert.equal(getWeaponCategory(category.id), category);
+  }
+  const examples = WEAPON_CATEGORIES.map((category) => category.examples.toLowerCase()).join(' ');
+  for (const example of ['pillows', 'frying pans', 'rope', 'apples']) assert.match(examples, new RegExp(example));
+  assert.equal(getWeaponCategory('missing').id, 'natural');
+});
+
+test('every initial and generated villager has a known weapon and legacy tokens keep their state', () => {
+  const checkVillagers = (tokens, label) => {
+    const villagers = tokens.filter((token) => token.templateId === 'villager');
+    for (const token of villagers) {
+      const category = getWeaponCategory(token.weaponId);
+      assert.ok(WEAPON_CATEGORIES.includes(category), `${label}/${token.id}`);
+      assert.ok(token.weaponName.length > 0, `${label}/${token.id}`);
+      assert.ok(Number.isInteger(category.attack), `${label}/${token.id}`);
+      assert.match(category.damage, /^(?:\d+d\d+|0)$/, `${label}/${token.id}`);
+    }
+    return villagers.length;
+  };
+  const initial = createInitialState();
+  const initialTokens = Object.values(initial.maps).flatMap((map) => map.tokens);
+  assert.ok(checkVillagers(initialTokens, 'initial') > 0);
+  for (const token of initialTokens) {
+    assert.ok(WEAPON_CATEGORIES.includes(getWeaponCategory(token.weaponId)), token.id);
+    assert.ok(token.weaponName.length > 0, token.id);
+    assert.equal(token.combatOutcome, null, token.id);
+  }
+  for (const map of MAPS.filter((candidate) => candidate.parent)) {
+    const generated = rollLocation(createInitialState(), map.id, low);
+    const count = checkVillagers(generated.maps[map.id].tokens, map.id);
+    if (map.id === 'general-store') assert.equal(count, 0, map.id);
+    else assert.ok(count > 0, map.id);
+  }
+  const legacy = createInitialState();
+  const expectedWatchmanWeapon = {
+    weaponId: legacy.maps.town.tokens.find((token) => token.id === 'town-villager-watch').weaponId,
+    weaponName: legacy.maps.town.tokens.find((token) => token.id === 'town-villager-watch').weaponName,
+  };
+  const snapshot = Object.values(legacy.maps).flatMap((map) => map.tokens).map(({ id, x, y, hp, maxHp, sleeping, notes }) => ({ id, x, y, hp, maxHp, sleeping, notes }));
+  for (const map of Object.values(legacy.maps)) {
+    for (const token of map.tokens) {
+      delete token.weaponId;
+      delete token.weaponName;
+      delete token.combatOutcome;
+    }
+  }
+  const normalized = normalizeState(legacy);
+  const normalizedSnapshot = Object.values(normalized.maps).flatMap((map) => map.tokens).map(({ id, x, y, hp, maxHp, sleeping, notes }) => ({ id, x, y, hp, maxHp, sleeping, notes }));
+  assert.deepEqual(normalizedSnapshot, snapshot);
+  const watchman = normalized.maps.town.tokens.find((token) => token.id === 'town-villager-watch');
+  assert.deepEqual({ weaponId: watchman.weaponId, weaponName: watchman.weaponName }, expectedWatchmanWeapon);
+  assert.deepEqual(normalizeState(normalized), normalized);
 });
 
 test('hidden fog is nearly opaque in both DM and player views', () => {
@@ -614,8 +684,18 @@ test('HP, exhaustion, gubbins, and removal update only the selected token', () =
   const state = createInitialState();
   const damaged = adjustHp(state, 'town-stubtoe', -99);
   assert.equal(damaged.maps.town.tokens.find((token) => token.id === 'town-stubtoe').hp, 0);
+  assert.equal(damaged.maps.town.tokens.find((token) => token.id === 'town-stubtoe').combatOutcome, null);
   const healed = adjustHp(damaged, 'town-stubtoe', 99);
   assert.equal(healed.maps.town.tokens.find((token) => token.id === 'town-stubtoe').hp, 10);
+  assert.equal(healed.maps.town.tokens.find((token) => token.id === 'town-stubtoe').combatOutcome, null);
+  const villagerZero = adjustHp(state, 'town-villager-watch', -99);
+  assert.equal(villagerZero.maps.town.tokens.find((token) => token.id === 'town-villager-watch').combatOutcome, null);
+  const villagerKo = setCombatOutcome(villagerZero, 'town-villager-watch', 'ko');
+  assert.equal(villagerKo.maps.town.tokens.find((token) => token.id === 'town-villager-watch').combatOutcome, 'ko');
+  const villagerHealed = adjustHp(villagerKo, 'town-villager-watch', 1);
+  assert.equal(villagerHealed.maps.town.tokens.find((token) => token.id === 'town-villager-watch').combatOutcome, null);
+  assert.throws(() => setCombatOutcome(state, 'town-stubtoe', 'ko'), /0 HP/);
+  assert.throws(() => setCombatOutcome(villagerZero, 'town-villager-watch', 'dead'), /K\/O or fled/);
   const exhausted = updateTokenDetails(healed, 'town-stubtoe', { exhaustion: 6, gubbinId: 11 });
   const token = exhausted.maps.town.tokens.find((item) => item.id === 'town-stubtoe');
   assert.equal(token.exhaustion, 6);
@@ -625,6 +705,62 @@ test('HP, exhaustion, gubbins, and removal update only the selected token', () =
   const removed = removeToken(exhausted, 'town-stubtoe');
   assert.equal(removed.maps.town.tokens.some((item) => item.id === 'town-stubtoe'), false);
   assert.throws(() => removeToken(removed, 'town-stubtoe'), /not on this map/);
+});
+
+test('dashboard attack mechanics calculate every weapon category and leave 0-HP outcomes to the DM', () => {
+  const base = createInitialState();
+  const attackerId = 'town-stubtoe';
+  const targetId = 'town-villager-watch';
+  const edited = updateTokenDetails(base, attackerId, { weaponId: 'heavy-improvised' });
+  assert.equal(edited.maps.town.tokens.find((token) => token.id === attackerId).weaponName, 'Heavy improvised');
+  const named = updateTokenDetails(edited, attackerId, { weaponName: 'Frying pan' });
+  assert.equal(named.maps.town.tokens.find((token) => token.id === attackerId).weaponName, 'Frying pan');
+  assert.throws(() => updateTokenDetails(base, attackerId, { weaponId: 'missing' }), /weapon category does not exist/);
+  assert.throws(() => updateTokenDetails(base, attackerId, { weaponName: '' }), /between 1 and 80/);
+  for (const category of WEAPON_CATEGORIES) {
+    const armed = updateTokenDetails(base, attackerId, { weaponId: category.id, weaponName: category.name });
+    const { state: next, result } = rollWeaponAttack(armed, attackerId, targetId, high);
+    assert.equal(result.attackRoll, 20, category.id);
+    assert.equal(result.attackModifier, category.attack, category.id);
+    assert.equal(result.attackTotal, 20 + category.attack, category.id);
+    assert.equal(result.targetAc, 12, category.id);
+    assert.equal(result.hit, true, category.id);
+    if (category.damage === '0') {
+      assert.equal(result.damage, 0, category.id);
+      assert.deepEqual(result.damageRolls, [], category.id);
+      assert.equal(next, armed, category.id);
+      assert.match(result.effect, /restrained/, category.id);
+    } else {
+      const sides = Number(category.damage.split('d')[1]);
+      assert.deepEqual(result.damageRolls, [sides], category.id);
+      assert.equal(result.damage, sides, category.id);
+      assert.equal(result.hpBefore, 11, category.id);
+      assert.equal(result.hpAfter, 11 - sides, category.id);
+      assert.equal(result.hpLost, sides, category.id);
+      assert.equal(next.maps.town.tokens.find((token) => token.id === targetId).hp, 11 - sides, category.id);
+    }
+  }
+  const miss = rollWeaponAttack(named, attackerId, targetId, low);
+  assert.equal(miss.result.hit, false);
+  assert.equal(miss.result.attackTotal, 4);
+  assert.equal(miss.result.damage, 0);
+  assert.deepEqual(miss.result.damageRolls, []);
+  assert.equal(miss.state, named);
+  const zeroBase = adjustHp(named, targetId, -10);
+  const zero = rollWeaponAttack(zeroBase, attackerId, targetId, high);
+  assert.equal(zero.result.damage, 6);
+  assert.equal(zero.result.hpBefore, 1);
+  assert.equal(zero.result.hpAfter, 0);
+  assert.equal(zero.result.hpLost, 1);
+  assert.equal(zero.result.combatOutcome, null);
+  assert.equal(zero.state.maps.town.tokens.find((token) => token.id === targetId).combatOutcome, null);
+  const npcKo = setCombatOutcome(zero.state, targetId, 'ko');
+  assert.equal(npcKo.maps.town.tokens.find((token) => token.id === targetId).combatOutcome, 'ko');
+  assert.throws(() => rollWeaponAttack(named, attackerId, attackerId, high), /different target/);
+  const noAc = addToken(named, { name: 'No AC', kind: 'npc', maxHp: 5 });
+  assert.throws(() => rollWeaponAttack(noAc.state, attackerId, noAc.token.id, high), /known AC/);
+  const unconscious = adjustHp(named, attackerId, -99);
+  assert.throws(() => rollWeaponAttack(unconscious, attackerId, targetId, high), /attacker is already out of combat/);
 });
 
 test('weather, adventurer selection, and pursuit follow campaign choices', () => {

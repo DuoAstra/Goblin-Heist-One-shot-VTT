@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DISPLAY_SYNC_KEY, createDisplayBridge, readDisplayEnvelope } from '../src/display-sync.js';
-import { HEAT_CONDITIONS, LOCATION_COZIES, MAPS, REQUIRED_COZIES, WEATHER } from '../src/data.js';
+import { HEAT_CONDITIONS, LOCATION_COZIES, MAPS, REQUIRED_COZIES, WEAPON_CATEGORIES, WEATHER, getWeaponCategory } from '../src/data.js';
 import { addToken, createInitialState, rollLocation } from '../src/model.js';
 
 class FakeStorage {
@@ -432,6 +432,19 @@ test('watch mode renders newer DM state, rejects stale state, and never writes o
     document.querySelector('#view-toggle').dispatch('click');
     document.querySelector('#view-mode-toggle').dispatch('click');
     document.querySelector('#quick-start-open').dispatch('click');
+    document.querySelector('#token-inspector-content').dispatch('click', {
+      target: {
+        closest: (selector) => selector === '[data-inspector-outcome]'
+          ? { dataset: { inspectorOutcome: 'ko', tokenId: 'town-stubtoe' } }
+          : null,
+      },
+    });
+    document.querySelector('#selected-panel').dispatch('click', {
+      target: { closest: (selector) => selector === '[data-inspector-attack]' ? { dataset: { inspectorAttack: 'town-stubtoe' } } : null },
+    });
+    document.querySelector('#selected-panel').dispatch('change', {
+      target: { closest: (selector) => selector === '[data-inspector-weapon-category]' ? { dataset: { inspectorWeaponCategory: 'town-stubtoe' }, value: 'rope' } : null },
+    });
     document.querySelector('#map-container').dispatch('contextmenu', { target });
     const dmTarget = {
       closest: (selector) => {
@@ -505,10 +518,11 @@ test('watch mode applies storage fallback snapshots without saving them back', a
   });
 });
 
-test('right-click stat blocks provide a live combat HP scale and synchronize damage', async () => {
+test('right-click stat blocks show weapons, nonlethal outcomes, and a live HP scale', async () => {
   const saved = createInitialState();
   const token = saved.maps.town.tokens.find((item) => item.kind === 'player');
   const cat = saved.maps.town.tokens.find((item) => item.templateId === 'cat');
+  const watchman = saved.maps.town.tokens.find((item) => item.id === 'town-villager-watch');
   cat.hp = 0;
   await withFakeBrowser({ savedState: saved }, async ({ storage, document }) => {
     const content = document.querySelector('#token-inspector-content');
@@ -531,6 +545,17 @@ test('right-click stat blocks provide a live combat HP scale and synchronize dam
     assert.match(content.innerHTML, /25%/);
     assert.match(content.innerHTML, /75%/);
     assertScale(token, token.hp);
+    const tokenWeapon = getWeaponCategory(token.weaponId);
+    assert.ok(content.innerHTML.includes('data-inspector-weapon'));
+    assert.ok(content.innerHTML.includes(`<strong>${token.weaponName}</strong>`));
+    assert.ok(content.innerHTML.includes(`d20 +${tokenWeapon.attack} vs AC`));
+    assert.ok(content.innerHTML.includes(`${tokenWeapon.damage} nonlethal`));
+    const guide = document.querySelector('#weapon-guide-content').innerHTML;
+    assert.equal((guide.match(/data-weapon-category=/g) ?? []).length, WEAPON_CATEGORIES.length);
+    for (const category of WEAPON_CATEGORIES) {
+      assert.ok(guide.includes(`data-weapon-category="${category.id}"`), category.id);
+      assert.ok(guide.includes(category.examples), category.id);
+    }
     const hpTarget = {
       closest: (selector) => selector === '[data-inspector-hp-delta]'
         ? { dataset: { inspectorHpDelta: '-1', tokenId: token.id } }
@@ -547,13 +572,91 @@ test('right-click stat blocks provide a live combat HP scale and synchronize dam
     assert.match(content.innerHTML, new RegExp(cat.name));
     assert.match(content.innerHTML, /Cat/);
     assert.match(content.innerHTML, /inspector-hp-scale low/);
-    assert.match(content.innerHTML, /0 HP · no hit points remaining/);
+    assert.match(content.innerHTML, /0 HP · Choose K\/O or fled · nonlethal/);
     assertScale(cat, 0);
+    assert.ok(content.innerHTML.includes('<strong>Claws</strong>'));
+    assert.ok(content.innerHTML.includes('d20 +3 vs AC'));
+    assert.ok(content.innerHTML.includes('data-inspector-outcome="ko"'));
+    assert.ok(content.innerHTML.includes('data-inspector-outcome="fled"'));
+    const outcomeTarget = {
+      closest: (selector) => selector === '[data-inspector-outcome]'
+        ? { dataset: { inspectorOutcome: 'ko', tokenId: cat.id } }
+        : null,
+    };
+    content.dispatch('click', { target: outcomeTarget });
+    const outcomeWrite = storage.writes.filter((write) => write.key === DISPLAY_SYNC_KEY).at(-1);
+    const outcomeState = JSON.parse(outcomeWrite.value).state;
+    assert.equal(outcomeState.maps.town.tokens.find((item) => item.id === cat.id).combatOutcome, 'ko');
+    assert.match(content.innerHTML, /0 HP · K\/O · nonlethal/);
+    const watchmanTarget = { closest: (selector) => selector === '[data-token-id]' ? { dataset: { tokenId: watchman.id } } : null };
+    document.querySelector('#map-container').dispatch('contextmenu', { target: watchmanTarget });
+    const watchmanWeapon = getWeaponCategory(watchman.weaponId);
+    const watchmanDamage = watchmanWeapon.damage === '0' ? 'No HP damage' : `${watchmanWeapon.damage} nonlethal`;
+    assert.ok(content.innerHTML.includes(`<strong>${watchman.weaponName}</strong>`));
+    assert.ok(content.innerHTML.includes(`d20 +${watchmanWeapon.attack} vs AC`));
+    assert.ok(content.innerHTML.includes(watchmanDamage));
     const rosterTarget = { closest: (selector) => selector === '[data-select-token]' ? { dataset: { selectToken: token.id } } : null };
     document.querySelector('#token-list').dispatch('contextmenu', { target: rosterTarget });
     assert.equal(inspector.open, true);
     assert.match(content.innerHTML, new RegExp(token.name));
     assertScale(token, token.hp - 1);
+  });
+});
+
+test('DM dashboard edits weapons, rolls attack damage, and leaves NPC outcomes to DM discretion', async () => {
+  const saved = createInitialState();
+  const attacker = saved.maps.town.tokens.find((token) => token.id === 'town-stubtoe');
+  const target = saved.maps.town.tokens.find((token) => token.id === 'town-villager-watch');
+  const targetFor = (selector, dataset, value) => ({
+    closest: (candidate) => candidate === selector ? { dataset, ...(value === undefined ? {} : { value }) } : null,
+  });
+  const randomRun = (values, run) => {
+    const original = Math.random;
+    let index = 0;
+    Math.random = () => values[Math.min(index++, values.length - 1)];
+    try {
+      run();
+    } finally {
+      Math.random = original;
+    }
+  };
+  await withFakeBrowser({ savedState: saved }, async ({ storage, document }) => {
+    const selected = document.querySelector('#selected-panel');
+    const latestState = () => JSON.parse(storage.writes.filter((write) => write.key === 'goblin-heist-vtt:v9').at(-1).value);
+    document.querySelector('#token-list').dispatch('click', { target: targetFor('[data-select-token]', { selectToken: attacker.id }) });
+    selected.dispatch('change', { target: targetFor('[data-inspector-weapon-category]', { inspectorWeaponCategory: attacker.id }, 'heavy-improvised') });
+    selected.dispatch('change', { target: targetFor('[data-inspector-weapon-name]', { inspectorWeaponName: attacker.id }, 'Frying pan') });
+    assert.equal(latestState().maps.town.tokens.find((token) => token.id === attacker.id).weaponId, 'heavy-improvised');
+    assert.equal(latestState().maps.town.tokens.find((token) => token.id === attacker.id).weaponName, 'Frying pan');
+    const writesBeforeTarget = storage.writes.length;
+    selected.dispatch('change', { target: targetFor('[data-inspector-target]', { inspectorTarget: attacker.id }, target.id) });
+    assert.equal(storage.writes.length, writesBeforeTarget, 'target selection is local and does not write campaign state');
+    randomRun([0.999999, 0.999999], () => {
+      selected.dispatch('click', { target: targetFor('[data-inspector-attack]', { inspectorAttack: attacker.id }) });
+    });
+    assert.equal(latestState().maps.town.tokens.find((token) => token.id === target.id).hp, 5);
+    assert.match(selected.innerHTML, /data-inspector-attack-result/);
+    assert.match(selected.innerHTML, /d20 20 \+ 3 = 23 vs AC 12/);
+    assert.match(selected.innerHTML, /rolls 6 = 6 nonlethal · 6 HP applied \(11 → 5\)/);
+    document.querySelector('#map-container').dispatch('contextmenu', { target: targetFor('[data-token-id]', { tokenId: attacker.id }) });
+    assert.match(document.querySelector('#token-inspector-content').innerHTML, /d20 20 \+ 3 = 23 vs AC 12/);
+    const writesBeforeMiss = storage.writes.length;
+    randomRun([0], () => {
+      selected.dispatch('click', { target: targetFor('[data-inspector-attack]', { inspectorAttack: attacker.id }) });
+    });
+    assert.equal(storage.writes.length, writesBeforeMiss, 'a miss does not write campaign state');
+    assert.match(selected.innerHTML, /Miss · Stubtoe → Night watchman/);
+    assert.match(selected.innerHTML, /No damage/);
+    randomRun([0.999999, 0.999999], () => {
+      selected.dispatch('click', { target: targetFor('[data-inspector-attack]', { inspectorAttack: attacker.id }) });
+    });
+    assert.equal(latestState().maps.town.tokens.find((token) => token.id === target.id).hp, 0);
+    assert.equal(latestState().maps.town.tokens.find((token) => token.id === target.id).combatOutcome, null);
+    assert.match(selected.innerHTML, /0 HP · Choose K\/O or fled · DM discretion/);
+    document.querySelector('#token-list').dispatch('click', { target: targetFor('[data-select-token]', { selectToken: target.id }) });
+    assert.match(selected.innerHTML, /0 HP outcome · DM discretion · never death/);
+    selected.dispatch('click', { target: targetFor('[data-inspector-outcome]', { inspectorOutcome: 'ko', tokenId: target.id }) });
+    assert.equal(latestState().maps.town.tokens.find((token) => token.id === target.id).combatOutcome, 'ko');
   });
 });
 

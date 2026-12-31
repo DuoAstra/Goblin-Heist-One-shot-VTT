@@ -14,9 +14,11 @@ import {
   SANTA,
   SPECIAL_COZIES,
   WAKE_CHECK_MODIFIER,
+  WEAPON_CATEGORIES,
   WEATHER,
   getAdventurer,
   getMapDefinition,
+  getWeaponCategory,
   getWeather,
 } from './data.js';
 import { renderRoomArt } from './room-images.js';
@@ -56,12 +58,14 @@ import {
   rollSpecialCozies,
   rollStealthCheck,
   rollSpecialEvent,
+  rollWeaponAttack,
   rollWeather,
   setAdventurer,
   setAllFog,
   setCozyPoints,
   setCozyRequired,
   setScoringMode,
+  setCombatOutcome,
   setDmMode,
   setDoor,
   setFogCell,
@@ -87,6 +91,7 @@ const elements = {
   quickStartOpen: document.querySelector('#quick-start-open'),
   quickStartDialog: document.querySelector('#quick-start-dialog'),
   quickStartClose: document.querySelector('#quick-start-close'),
+  weaponGuideContent: document.querySelector('#weapon-guide-content'),
   openDisplay: document.querySelector('#open-display'),
   viewToggle: document.querySelector('#view-toggle'),
   viewToggleLabel: document.querySelector('#view-toggle-label'),
@@ -173,6 +178,8 @@ function loadViewMode() {
 
 let viewMode = loadViewMode();
 let manualUrgeRoll = null;
+let attackTargetId = null;
+let lastAttackResult = null;
 
 function streamlinedView() {
   return viewMode === 'streamlined';
@@ -313,6 +320,78 @@ function showToast(message) {
   toastTimeout = setTimeout(() => elements.toast.classList.remove('visible'), 3200);
 }
 
+function handleAttackButton(event) {
+  const button = event.target.closest('[data-inspector-attack]');
+  if (!button) return false;
+  if (watchOnly || !state.dmMode) return true;
+  try {
+    const { state: nextState, result } = rollWeaponAttack(state, button.dataset.inspectorAttack, attackTargetId, Math.random);
+    lastAttackResult = result;
+    const damageMessage = result.damage > 0 ? `${result.damage} nonlethal damage · ${result.hpLost} HP applied` : 'no HP damage';
+    const message = result.hit
+      ? `${result.attackerName} hits ${result.targetName} · ${result.attackTotal} vs AC ${result.targetAc} · ${damageMessage}.`
+      : `${result.attackerName} misses ${result.targetName} · ${result.attackTotal} vs AC ${result.targetAc}.`;
+    if (nextState === state) {
+      render();
+      showToast(message);
+    } else {
+      commit(nextState, message);
+    }
+  } catch (error) {
+    showToast(error.message);
+  }
+  return true;
+}
+
+function handleOutcomeButton(event) {
+  const button = event.target.closest('[data-inspector-outcome]');
+  if (!button) return false;
+  if (watchOnly || !state.dmMode) return true;
+  const token = currentRuntimeMap().tokens.find((item) => item.id === button.dataset.tokenId);
+  if (!token) return true;
+  const outcome = button.dataset.inspectorOutcome;
+  try {
+    commit(setCombatOutcome(state, token.id, outcome), `${token.name} · 0 HP ${outcome === 'ko' ? 'K/O' : 'fled'} · DM discretion · nonlethal.`);
+  } catch (error) {
+    showToast(error.message);
+  }
+  return true;
+}
+
+function handleAttackChange(event) {
+  const target = event.target.closest('[data-inspector-target]');
+  if (target) {
+    if (watchOnly || !state.dmMode) return true;
+    attackTargetId = target.value;
+    lastAttackResult = null;
+    render();
+    return true;
+  }
+  const category = event.target.closest('[data-inspector-weapon-category]');
+  if (category) {
+    if (watchOnly || !state.dmMode) return true;
+    lastAttackResult = null;
+    try {
+      commit(updateTokenDetails(state, category.dataset.inspectorWeaponCategory, { weaponId: category.value }));
+    } catch (error) {
+      showToast(error.message);
+    }
+    return true;
+  }
+  const name = event.target.closest('[data-inspector-weapon-name]');
+  if (name) {
+    if (watchOnly || !state.dmMode) return true;
+    lastAttackResult = null;
+    try {
+      commit(updateTokenDetails(state, name.dataset.inspectorWeaponName, { weaponName: name.value }));
+    } catch (error) {
+      showToast(error.message);
+    }
+    return true;
+  }
+  return false;
+}
+
 function navigateTo(mapId) {
   if (watchOnly) return;
   entryMapId = mapId;
@@ -345,6 +424,10 @@ function selectToken(tokenId, focusMap = false) {
   if (watchOnly) return;
   const token = currentRuntimeMap().tokens.find((item) => item.id === tokenId);
   if (!isTokenVisible(token) || (!state.dmMode && token.kind !== 'player')) return;
+  if (selectedTokenId !== tokenId) {
+    attackTargetId = null;
+    lastAttackResult = null;
+  }
   selectedTokenId = tokenId;
   if (focusMap) focusTokenAfterRender = tokenId;
   render();
@@ -789,6 +872,48 @@ function renderMap() {
   }
 }
 
+function renderOutcomeControls(token) {
+  if (token.hp !== 0) return '';
+  return `<div class="inspector-outcome-controls" role="group" aria-label="Nonlethal outcome for ${escapeHtml(token.name)}"><span>0 HP outcome · DM discretion · never death</span><div><button class="button secondary${token.combatOutcome === 'ko' ? ' active' : ''}" type="button" data-inspector-outcome="ko" data-token-id="${escapeHtml(token.id)}" aria-pressed="${token.combatOutcome === 'ko'}">K/O</button><button class="button secondary${token.combatOutcome === 'fled' ? ' active' : ''}" type="button" data-inspector-outcome="fled" data-token-id="${escapeHtml(token.id)}" aria-pressed="${token.combatOutcome === 'fled'}">Fled</button></div></div>`;
+}
+
+function renderAttackResult(result) {
+  if (!result) return '';
+  const damageDetail = !result.hit
+    ? 'No damage.'
+    : result.damageExpression === '0'
+      ? result.effect
+      : `${escapeHtml(result.damageExpression)} · rolls ${result.damageRolls.join(' + ')} = ${result.damage} nonlethal · ${result.hpLost} HP applied (${result.hpBefore} → ${result.hpAfter})`;
+  const outcomeDetail = result.hpAfter === 0
+    ? `<p>0 HP · ${result.combatOutcome === 'ko' ? 'K/O' : result.combatOutcome === 'fled' ? 'Fled' : 'Choose K/O or fled'} · DM discretion.</p>`
+    : '';
+  return `<section class="inspector-attack-result ${result.hit ? 'hit' : 'miss'}" data-inspector-attack-result role="status"><strong>${result.hit ? 'Hit' : 'Miss'} · ${escapeHtml(result.attackerName)} → ${escapeHtml(result.targetName)}</strong><p>${escapeHtml(result.weaponName)} · d20 ${result.attackRoll} + ${result.attackModifier} = ${result.attackTotal} vs AC ${result.targetAc}</p><p>${damageDetail}</p>${outcomeDetail}</section>`;
+}
+
+function renderAttackPanel(token) {
+  if (!state.dmMode || watchOnly || token.hp === 0) return '';
+  const targets = currentRuntimeMap().tokens.filter((candidate) => candidate.id !== token.id && candidate.hp > 0);
+  if (!targets.some((candidate) => candidate.id === attackTargetId)) {
+    attackTargetId = targets.find((candidate) => Number.isInteger(candidate.ac))?.id ?? targets[0]?.id ?? null;
+  }
+  const target = targets.find((candidate) => candidate.id === attackTargetId) ?? null;
+  const weapon = getWeaponCategory(token.weaponId);
+  const weaponName = token.weaponName || weapon.name;
+  const result = lastAttackResult?.attackerId === token.id ? lastAttackResult : null;
+  return `<section class="inspector-attack-panel" data-attack-panel="${escapeHtml(token.id)}">
+    <div class="inspector-attack-heading"><h3>Roll an attack</h3><span>Nonlethal</span></div>
+    <p class="attack-weapon-summary"><strong>${escapeHtml(weaponName)}</strong> · d20 +${weapon.attack} vs AC · ${weapon.damage === '0' ? 'no HP damage' : `${escapeHtml(weapon.damage)} nonlethal`} · ${escapeHtml(weapon.range)}</p>
+    <div class="inspector-weapon-editor">
+      <label class="compact-field">Weapon name<input type="text" maxlength="80" value="${escapeHtml(weaponName)}" data-inspector-weapon-name="${escapeHtml(token.id)}"></label>
+      <label class="compact-field">Category<select data-inspector-weapon-category="${escapeHtml(token.id)}">${WEAPON_CATEGORIES.map((category) => `<option value="${escapeHtml(category.id)}"${category.id === weapon.id ? ' selected' : ''}>${escapeHtml(category.name)}</option>`).join('')}</select></label>
+    </div>
+    <label class="compact-field">Target<select data-inspector-target="${escapeHtml(token.id)}"${targets.length ? '' : ' disabled'}>${targets.length ? targets.map((candidate) => `<option value="${escapeHtml(candidate.id)}"${candidate.id === attackTargetId ? ' selected' : ''}>${escapeHtml(candidate.name)} · AC ${candidate.ac ?? '?'} · ${candidate.hp}/${candidate.maxHp} HP</option>`).join('') : '<option value="">No other creatures above 0 HP</option>'}</select></label>
+    <button class="button primary full-width" type="button" data-inspector-attack="${escapeHtml(token.id)}"${!target || !Number.isInteger(target.ac) ? ' disabled' : ''}>Roll attack d20</button>
+    <p class="rules-note">Type the object players name and choose its category. Hits roll and apply the weapon’s nonlethal damage automatically. Rope and restraint effects remain DM-narrated.</p>
+    ${renderAttackResult(result)}
+  </section>`;
+}
+
 function renderSelected() {
   const token = currentToken();
   if (!token || !isTokenVisible(token)) {
@@ -797,7 +922,7 @@ function renderSelected() {
       <div class="empty-selection">
         <div class="empty-selection-icon" aria-hidden="true">⌖</div>
         <h2>No creature selected</h2>
-        <p class="module-guide">Choose a token to move it, or right-click any visible creature for its combat stat block, HP scale, and linked damage controls.</p>
+        <p class="module-guide">Choose a token to move it, or right-click any visible creature for its weapon stats, combat stat block, HP scale, and nonlethal outcome controls.</p>
       </div>
     `;
     return;
@@ -810,12 +935,13 @@ function renderSelected() {
       <div class="selected-heading-copy"><h2>${escapeHtml(token.name)}</h2><p>${escapeHtml(formatKind(token))}${token.sleeping ? ' · Sleeping' : ''}</p></div>
       <span class="selected-position">SQ ${token.x + 1}·${token.y + 1}</span>
     </div>
-    <p class="module-guide">Click an open square to move this creature. Right-click its map token whenever you need the full combat stat block and HP scale.</p>
+    <p class="module-guide">Click an open square to move this creature. Right-click its map token for weapon stats, the full combat stat block, HP scale, and nonlethal outcomes.</p>
     <div class="hp-label-row"><span>Hit points</span><strong>${token.hp} / ${token.maxHp}</strong></div>
     <div class="hp-track" aria-label="${token.hp} of ${token.maxHp} hit points"><span class="${hpRatio <= 0.25 ? 'low' : ''}" style="width: ${hpRatio * 100}%"></span></div>
     <div class="token-traits"><span>AC ${token.ac ?? '—'}</span><span>Speed ${token.speed ?? '—'} ft</span><span>Stealth ${token.stealth >= 0 ? '+' : ''}${token.stealth ?? 0}</span><span>Exhaustion ${token.exhaustion}</span></div>
     ${token.ability ? `<p class="token-ability">${escapeHtml(token.ability)}</p>` : ''}
     ${state.dmMode ? `
+      ${renderAttackPanel(token)}${renderOutcomeControls(token)}
       <div class="hp-editor">
         <button type="button" data-hp-delta="-1" data-token-id="${escapeHtml(token.id)}" aria-label="Decrease ${escapeHtml(token.name)} HP"${token.hp === 0 ? ' disabled' : ''}>−</button>
         <span><strong>${token.hp}</strong> current HP</span>
@@ -1360,6 +1486,18 @@ function renderMagicDialog() {
   `;
 }
 
+function renderWeaponGuide() {
+  elements.weaponGuideContent.innerHTML = `
+    <p class="rules-note">App-defined table aids, not PDF stats. Roll d20 + the listed attack against AC; do not add another ability modifier. Every HP loss is nonlethal. Select a creature on the DM dashboard to edit its weapon and roll an attack. At 0 HP, the DM chooses K/O or fled for any creature.</p>
+    <div class="weapon-guide-table-wrap">
+      <table>
+        <thead><tr><th>Category & examples</th><th>Attack</th><th>Damage</th><th>Range & effect</th></tr></thead>
+        <tbody>${WEAPON_CATEGORIES.map((category) => `<tr data-weapon-category="${escapeHtml(category.id)}"><td><strong>${escapeHtml(category.name)}</strong><span>${escapeHtml(category.examples)}</span></td><td>d20 +${category.attack} vs AC</td><td>${category.damage === '0' ? 'No HP damage' : `${escapeHtml(category.damage)} nonlethal`}</td><td>${escapeHtml(category.range)}<span>${escapeHtml(category.effect)}</span></td></tr>`).join('')}</tbody>
+      </table>
+    </div>
+  `;
+}
+
 function renderTokenInspector() {
   if (!elements.tokenInspector.open) return;
   const token = currentToken();
@@ -1369,7 +1507,10 @@ function renderTokenInspector() {
   }
   const hpRatio = Math.max(0, Math.min(1, token.hp / token.maxHp));
   const hpSegments = Array.from({ length: 20 }, (_, index) => `<span class="inspector-hp-segment${index < Math.ceil(hpRatio * 20) ? ' active' : ''}"></span>`).join('');
-  const hpStatus = token.hp === 0 ? '0 HP · no hit points remaining' : hpRatio <= 0.25 ? 'Low HP · 25% or less' : hpRatio < 0.5 ? 'Below half HP' : hpRatio < 1 ? 'Above half HP' : 'Full HP';
+  const weapon = getWeaponCategory(token.weaponId);
+  const weaponName = token.weaponName || weapon.name;
+  const outcomeLabel = token.combatOutcome === 'ko' ? 'K/O' : token.combatOutcome === 'fled' ? 'Fled' : 'Choose K/O or fled';
+  const hpStatus = token.hp === 0 ? `0 HP · ${outcomeLabel} · nonlethal` : hpRatio <= 0.25 ? 'Low HP · 25% or less' : hpRatio < 0.5 ? 'Below half HP' : hpRatio < 1 ? 'Above half HP' : 'Full HP';
   const gubbin = token.gubbinId === null ? null : GUBBINS[Number(token.gubbinId)];
   elements.tokenInspectorContent.innerHTML = `
     <div class="selected-heading">
@@ -1390,15 +1531,27 @@ function renderTokenInspector() {
       <span>AC<strong>${token.ac ?? '—'}</strong></span><span>Speed<strong>${token.speed ?? '—'} ft</strong></span>
       <span>Stealth<strong>${token.stealth >= 0 ? '+' : ''}${token.stealth ?? 0}</strong></span><span>Exhaustion<strong>${token.exhaustion}</strong></span>
     </div>
+    <section class="inspector-weapon" data-inspector-weapon>
+      <div class="inspector-weapon-heading"><span>Weapon</span><strong>${escapeHtml(weaponName)}</strong></div>
+      <p>${escapeHtml(weapon.name)} · ${escapeHtml(weapon.examples)}</p>
+      <div class="inspector-weapon-stats">
+        <span>Attack<strong>d20 +${weapon.attack} vs AC</strong></span>
+        <span>Damage<strong>${weapon.damage === '0' ? 'No HP damage' : `${escapeHtml(weapon.damage)} nonlethal`}</strong></span>
+        <span>Range<strong>${escapeHtml(weapon.range)}</strong></span>
+      </div>
+      <p class="inspector-weapon-effect">${escapeHtml(weapon.effect)}</p>
+    </section>
     <p class="token-ability">${escapeHtml(token.ability || 'No special abilities recorded.')}</p>
     ${gubbin ? `<p class="gubbin-note"><strong>${escapeHtml(gubbin.name)}</strong> · ${escapeHtml(gubbin.description)}</p>` : ''}
     ${state.dmMode ? `
+      ${renderAttackPanel(token)}
       <div class="inspector-hp-controls" role="group" aria-label="Modify ${escapeHtml(token.name)} HP">
         ${[-5, -1, 1, 5].map((delta) => `<button type="button" data-inspector-hp-delta="${delta}" data-token-id="${escapeHtml(token.id)}"${(delta < 0 && token.hp === 0) || (delta > 0 && token.hp === token.maxHp) ? ' disabled' : ''}>${delta > 0 ? '+' : ''}${delta} HP</button>`).join('')}
       </div>
+      ${renderOutcomeControls(token)}
       ${token.kind !== 'player' ? `<button class="button secondary full-width" type="button" data-inspector-sleep="${escapeHtml(token.id)}">${token.sleeping ? 'Wake at DM discretion' : 'Put to sleep'}</button>` : ''}
-      <p class="rules-note">Use −5 or −1 for damage and +1 or +5 for healing. Only HP changes here; the creature’s other stats stay as written.</p>
-    ` : '<p class="rules-note">Stat block shared by the DM · HP controls remain DM-only.</p>'}
+      <p class="rules-note">Use −5 or −1 for nonlethal damage and +1 or +5 for healing. At 0 HP the DM chooses K/O or fled for any creature, including NPCs; healing above 0 clears the outcome. Fled tokens remain until you narrate their escape.</p>
+    ` : '<p class="rules-note">Stat block and weapon shared by the DM · HP and outcome controls remain DM-only.</p>'}
   `;
 }
 
@@ -1414,6 +1567,10 @@ function openTokenInspector(tokenId) {
   if (watchOnly) return;
   const token = currentRuntimeMap().tokens.find((item) => item.id === tokenId);
   if (!isTokenVisible(token)) return;
+  if (selectedTokenId !== tokenId) {
+    attackTargetId = null;
+    lastAttackResult = null;
+  }
   selectedTokenId = tokenId;
   render();
   if (!elements.tokenInspector.open) elements.tokenInspector.showModal();
@@ -1438,6 +1595,7 @@ function render() {
   renderEntry();
   renderWorld();
   renderMagicDialog();
+  renderWeaponGuide();
   renderTokenInspector();
 }
 
@@ -1748,6 +1906,7 @@ elements.rosterFilters.addEventListener('click', (event) => {
 });
 
 elements.selectedPanel.addEventListener('click', (event) => {
+  if (handleAttackButton(event) || handleOutcomeButton(event)) return;
   const hpButton = event.target.closest('[data-hp-delta]');
   if (hpButton && state.dmMode) {
     try {
@@ -1793,6 +1952,7 @@ elements.selectedPanel.addEventListener('click', (event) => {
 });
 
 elements.selectedPanel.addEventListener('change', (event) => {
+  if (handleAttackChange(event)) return;
   const select = event.target.closest('[data-token-gubbin]');
   if (!select || !state.dmMode) return;
   try {
@@ -2199,6 +2359,7 @@ elements.magicDialog.addEventListener('click', (event) => {
 });
 elements.tokenInspectorClose.addEventListener('click', () => elements.tokenInspector.close());
 elements.tokenInspectorContent.addEventListener('click', (event) => {
+  if (handleAttackButton(event) || handleOutcomeButton(event)) return;
   const hpButton = event.target.closest('[data-inspector-hp-delta]');
   if (hpButton && state.dmMode && !watchOnly) {
     try {
@@ -2219,6 +2380,9 @@ elements.tokenInspectorContent.addEventListener('click', (event) => {
       showToast(error.message);
     }
   }
+});
+elements.tokenInspectorContent.addEventListener('change', (event) => {
+  handleAttackChange(event);
 });
 elements.tokenInspector.addEventListener('click', (event) => {
   if (event.target === elements.tokenInspector) elements.tokenInspector.close();
